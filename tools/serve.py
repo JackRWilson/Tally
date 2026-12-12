@@ -33,8 +33,13 @@ HIDDEN = ("/backups", "/tools", "/.git", "/.claude")
 handoff = {"data": None}  # tasks passed over from a file:// copy of the page
 
 
+def all_backups():
+    """Backup files, oldest first."""
+    return sorted((p for p in BACKUPS.glob("*-backup-*.json") if NAME_RE.match(p.name)), key=lambda p: p.name[-15:])
+
+
 def latest_backup():
-    files = sorted((p for p in BACKUPS.glob("*-backup-*.json") if NAME_RE.match(p.name)), key=lambda p: p.name[-15:])
+    files = all_backups()
     return files[-1] if files else None
 
 
@@ -83,6 +88,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not f:
                 return self._json(404, {"error": "no backups"})
             return self._json(200, json.loads(f.read_text(encoding="utf-8")))
+        if path == "/api/backups":
+            return self._json(200, [{"name": p.name, "date": p.name[-15:-5], "size": p.stat().st_size} for p in reversed(all_backups())])
+        if path.startswith("/api/backups/"):
+            name = path[len("/api/backups/"):]
+            f = BACKUPS / name
+            if not NAME_RE.match(name) or not f.is_file():
+                return self._json(404, {"error": "no such backup"})
+            return self._json(200, json.loads(f.read_text(encoding="utf-8")))
         if path == "/api/handoff":
             data, handoff["data"] = handoff["data"], None
             return self._json(200, data) if data else self._json(404, {"error": "nothing waiting"})
@@ -110,8 +123,7 @@ class Handler(SimpleHTTPRequestHandler):
                 tmp = target.with_suffix(".tmp")
                 tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
                 tmp.replace(target)
-                old = sorted((p for p in BACKUPS.glob("*-backup-*.json") if NAME_RE.match(p.name)), key=lambda p: p.name[-15:])[:-KEEP]
-                for p in old:
+                for p in all_backups()[:-KEEP]:
                     p.unlink()
                 return self._json(200, {"ok": True, "file": target.name})
 

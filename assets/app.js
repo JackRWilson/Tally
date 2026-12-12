@@ -821,7 +821,42 @@
       ? `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`
       : 'Backups only work when the calendar is opened with “Open Tally.cmd”. You can still download a copy.';
     $('#backup-now').hidden = !viaHelper;
+    $('#load-backup-row').hidden = !viaHelper;
+    if (viaHelper) renderBackupList();
   }
+
+  /** Fill the "Load a backup" list from the backups folder (newest first). */
+  async function renderBackupList() {
+    const sel = $('#backup-list');
+    try {
+      const res = await fetch('/api/backups');
+      if (!res.ok) throw new Error(res.status === 404 ? 'restart the helper to see backups' : `helper said ${res.status}`);
+      const files = await res.json();
+      sel.replaceChildren(...files.map((f) => el('option', { value: f.name },
+        `${parseKey(f.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${f.date === todayKey() ? ' (today)' : ''}${f.name.startsWith('todo-') ? ' · from before the rename' : ''}`)));
+      if (!files.length) sel.append(el('option', { value: '' }, 'No backups yet'));
+    } catch (e) {
+      sel.replaceChildren(el('option', { value: '' }, `Couldn't list backups: ${e.message}`));
+    }
+    $('#load-backup').disabled = !sel.value;
+  }
+
+  $('#load-backup').addEventListener('click', async () => {
+    const name = $('#backup-list').value;
+    if (!name) return;
+    const label = $('#backup-list').selectedOptions[0].textContent;
+    if (!confirm(`Replace everything with the backup from ${label}? (You can undo with Ctrl+Z.)`)) return;
+    try {
+      const res = await fetch(`/api/backups/${encodeURIComponent(name)}`);
+      if (!res.ok) throw new Error(`helper said ${res.status}`);
+      const data = await res.json();
+      mutate(() => { state = normalize(data); }, `Loaded the backup from ${label}`);
+      applyTheme();
+      settingsDialog.close();
+    } catch (err) {
+      toast('Could not load backup: ' + err.message);
+    }
+  });
 
   function onBackupAction() {
     if (backupState === 'file') return moveToHelper();
