@@ -242,7 +242,7 @@
     const { y, m } = view;
     document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
     $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
-    document.title = `Tally · ${MONTH_NAMES[m]} ${y}`;
+    document.title = "Tally";
 
     const first = new Date(y, m, 1);
     const startKey = addDays(dateKey(first), -first.getDay());
