@@ -35,7 +35,7 @@ handoff = {"data": None}  # tasks passed over from a file:// copy of the page
 
 def all_backups():
     """Backup files, oldest first."""
-    return sorted((p for p in BACKUPS.glob("*-backup-*.json") if NAME_RE.match(p.name)), key=lambda p: p.name[-15:])
+    return sorted((p for p in BACKUPS.glob("*-backup-*.json") if NAME_RE.match(p.name)), key=lambda p: (p.name[-15:], p.name.startswith("tally")))  # same day: current name counts as newer
 
 
 def latest_backup():

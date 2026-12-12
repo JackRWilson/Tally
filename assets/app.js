@@ -4,6 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
+  const APP_VERSION = '1.5.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -133,6 +134,7 @@
   const isFirstRun = localStorage.getItem(STORAGE_KEY) === null;
 
   const undoStack = [];
+  const redoStack = [];
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { toast('Could not save: ' + e.message); }
@@ -142,6 +144,7 @@
   function mutate(fn, message) {
     undoStack.push(JSON.stringify(state));
     if (undoStack.length > 100) undoStack.shift();
+    redoStack.length = 0;
     fn();
     persist();
     render();
@@ -149,35 +152,56 @@
   }
   function undo() {
     if (!undoStack.length) return toast('Nothing to undo');
+    redoStack.push(JSON.stringify(state));
     state = normalize(JSON.parse(undoStack.pop()));
     persist();
     applyTheme();
     render();
     toast('Undone');
   }
+  function redo() {
+    if (!redoStack.length) return toast('Nothing to redo');
+    undoStack.push(JSON.stringify(state));
+    state = normalize(JSON.parse(redoStack.pop()));
+    persist();
+    applyTheme();
+    render();
+    toast('Redone');
+  }
 
   // ---------- View ----------
   let view = (() => {
     try {
       const v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
-      if (v && Number.isInteger(v.y) && Number.isInteger(v.m)) return { ...v, mode: v.mode === 'year' ? 'year' : 'month' };
+      if (v && Number.isInteger(v.y) && Number.isInteger(v.m)) {
+        return { y: v.y, m: v.m, d: Number.isInteger(v.d) ? v.d : 1, mode: ['week', 'year'].includes(v.mode) ? v.mode : 'month' };
+      }
     } catch (e) { /* ignore */ }
     const t = new Date();
-    return { y: t.getFullYear(), m: t.getMonth(), mode: 'month' };
+    return { y: t.getFullYear(), m: t.getMonth(), d: t.getDate(), mode: 'month' };
   })();
+  /** The day the view is centred on (picks the week shown in week view). */
+  const viewDate = () => new Date(view.y, view.m, view.d || 1);
+  const dateView = (d) => ({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate() });
   function setView(v) {
     view = { ...view, ...v };
     sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
     render();
   }
-  /** Arrows step a month at a time in month view, a year at a time in year view. */
+  /** Arrows step a week, month or year at a time, depending on the view. */
   function goMonth(delta) {
+    if (view.mode === 'week') {
+      const d = viewDate(); d.setDate(d.getDate() + 7 * delta);
+      return setView(dateView(d));
+    }
     const d = new Date(view.y, view.m + delta * (view.mode === 'year' ? 12 : 1), 1);
-    setView({ y: d.getFullYear(), m: d.getMonth() });
+    const t = new Date();
+    // Landing on this month? Centre on today, so switching to week view shows this week.
+    if (d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth()) d.setDate(t.getDate());
+    setView(dateView(d));
   }
   function goToday() {
-    const t = new Date();
-    setView({ y: t.getFullYear(), m: t.getMonth() });
+    setView(dateView(new Date()));
   }
 
   // ---------- Recurring rules ----------
@@ -248,26 +272,39 @@
 
   function render() {
     const { y, m } = view;
-    const isYear = view.mode === 'year';
+    const isYear = view.mode === 'year', isWeek = view.mode === 'week';
     document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
-    $('#month-title').textContent = isYear ? String(y) : `${MONTH_NAMES[m]} ${y}`;
     document.title = 'Tally';
-    $('#view-month').setAttribute('aria-pressed', String(!isYear));
-    $('#view-year').setAttribute('aria-pressed', String(isYear));
-    const unit = isYear ? 'year' : 'month';
+    for (const mode of ['week', 'month', 'year']) $(`#view-${mode}`).setAttribute('aria-pressed', String(view.mode === mode));
+    const unit = view.mode;
+    $('#undo-btn').disabled = !undoStack.length;
+    $('#redo-btn').disabled = !redoStack.length;
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
     $('#theme-btn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
-    if (isYear) return renderYear();
-    calendarEl.className = 'calendar';
+    if (isYear) {
+      $('#month-title').textContent = String(y);
+      return renderYear();
+    }
+    calendarEl.className = 'calendar' + (isWeek ? ' week' : '');
 
-    const first = new Date(y, m, 1);
-    const startKey = addDays(dateKey(first), -first.getDay());
-    const daysInMonth = new Date(y, m + 1, 0).getDate();
-    const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
+    let startKey, weeks;
+    let minRows = Math.max(1, Number(state.settings.minRows) || 1);
+    if (isWeek) {
+      const vd = viewDate();
+      startKey = addDays(dateKey(vd), -vd.getDay());
+      weeks = 1;
+      // One week gets the whole screen: enough rows to reach the bottom bar.
+      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 22));
+      $('#month-title').textContent = weekTitle(startKey);
+    } else {
+      const first = new Date(y, m, 1);
+      startKey = addDays(dateKey(first), -first.getDay());
+      weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+      $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
+    }
     const today = todayKey();
-    const minRows = Math.max(1, Number(state.settings.minRows) || 1);
 
     const frag = document.createDocumentFragment();
     DAY_NAMES.forEach((n) => frag.append(el('div', { class: 'dow' }, n)));
@@ -281,7 +318,8 @@
     for (let i = 0; i < weeks * 7; i++) {
       const k = addDays(startKey, i);
       const d = parseKey(k);
-      const outside = d.getMonth() !== m;
+      const otherMonth = d.getMonth() !== m;
+      const outside = otherMonth && !isWeek; // week view doesn't shade other-month days
       const items = dayItems[i];
       const list = el('ul', { class: 'tasks' });
       for (const it of items) list.append(renderItem(it, k));
@@ -292,12 +330,21 @@
         class: 'day' + (outside ? ' outside' : '') + (k === today ? ' today' : ''),
         dataset: { date: k },
         // Spill-over days use their own month's check-off color.
-        style: outside ? `--month:${state.settings.monthColors[d.getMonth()]}` : null,
+        style: otherMonth ? `--month:${state.settings.monthColors[d.getMonth()]}` : null,
       },
       el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
       list));
     }
     calendarEl.replaceChildren(frag);
+  }
+
+  /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
+  function weekTitle(startKey) {
+    const a = parseKey(startKey), b = parseKey(addDays(startKey, 6));
+    const mon = (d) => MONTH_NAMES[d.getMonth()].slice(0, 3);
+    if (a.getFullYear() !== b.getFullYear()) return `${mon(a)} ${a.getDate()}, ${a.getFullYear()} – ${mon(b)} ${b.getDate()}, ${b.getFullYear()}`;
+    if (a.getMonth() !== b.getMonth()) return `${mon(a)} ${a.getDate()} – ${mon(b)} ${b.getDate()}, ${b.getFullYear()}`;
+    return `${MONTH_NAMES[a.getMonth()]} ${a.getDate()} – ${b.getDate()}, ${a.getFullYear()}`;
   }
 
   /** Twelve small months. A day with tasks is tinted in its month's color;
@@ -372,8 +419,8 @@
     if (view.mode === 'year') {
       const pick = e.target.closest('.mini-day, .mini-head');
       if (!pick) return;
-      const m = pick.dataset.date ? parseKey(pick.dataset.date).getMonth() : Number(pick.dataset.month);
-      return setView({ m, mode: 'month' });
+      if (pick.dataset.date) return setView({ ...dateView(parseKey(pick.dataset.date)), mode: 'month' });
+      return setView({ m: Number(pick.dataset.month), d: 1, mode: 'month' });
     }
     if (e.target.matches('input')) return;
     const day = e.target.closest('.day');
@@ -681,7 +728,6 @@
     $('#set-min-rows').value = state.settings.minRows;
     renderMonthColorInputs();
     renderTagEditor();
-    renderBackupInfo();
     renderImportInfo();
     settingsDialog.showModal();
   }
@@ -849,7 +895,8 @@
     btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
     btn.textContent = backupState === 'file' ? '⚠ Backups off'
       : backupState === 'error' ? '⚠ Backup helper not running'
-        : backedUpToday ? '✓ Backed up today' : 'Backing up…';
+        : backedUpToday ? `✓ Backed up ${fmtClock(new Date(state.meta.lastBackupAt))}` : 'Backing up…';
+    btn.title = 'Backups';
 
     let text = '', action = '';
     if (!bannerDismissed && backupState === 'file') {
@@ -864,13 +911,27 @@
     $('#backup-banner-btn').textContent = action;
   }
 
+  /** Date -> '4:49pm' */
+  const fmtClock = (d) => `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? 'am' : 'pm'}`;
+
+  const backupDialog = $('#backup-dialog');
+  function openBackups() {
+    renderBackupInfo();
+    backupDialog.showModal();
+  }
+
   function renderBackupInfo() {
     const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString() : 'never';
-    $('#set-backup-info').textContent = viaHelper
-      ? `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`
-      : 'Backups only work when the calendar is opened with “Open Tally.cmd”. You can still download a copy.';
+    $('#set-backup-info').textContent = backupState === 'file'
+      ? 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time). You can still download a copy.'
+      : backupState === 'error'
+        ? 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.'
+        : `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`;
+    const fix = backupState === 'file' ? 'Move my tasks' : backupState === 'error' ? 'Try again' : '';
+    $('#backup-fix-row').hidden = !fix;
+    $('#backup-fix').textContent = fix;
     $('#backup-now').hidden = !viaHelper;
-    $('#load-backup-row').hidden = !viaHelper;
+    $('#load-backup-section').hidden = !viaHelper;
     if (viaHelper) renderBackupList();
   }
 
@@ -901,7 +962,7 @@
       const data = await res.json();
       mutate(() => { state = normalize(data); }, `Loaded the backup from ${label}`);
       applyTheme();
-      settingsDialog.close();
+      backupDialog.close();
     } catch (err) {
       toast('Could not load backup: ' + err.message);
     }
@@ -914,9 +975,10 @@
 
   $('#backup-banner-btn').addEventListener('click', onBackupAction);
   $('#backup-banner-close').addEventListener('click', () => { bannerDismissed = true; renderBackupStatus(); });
-  $('#backup-status').addEventListener('click', () => {
-    if (backupState === 'ok') return openSettings();
-    onBackupAction();
+  $('#backup-status').addEventListener('click', openBackups);
+  $('#backup-fix').addEventListener('click', async () => {
+    await onBackupAction();
+    renderBackupInfo();
   });
   $('#backup-now').addEventListener('click', async () => {
     if (await writeBackup()) toast('Backed up');
@@ -933,7 +995,7 @@
       if (!confirm(`Replace everything with the backup "${file.name}"? (You can undo with Ctrl+Z.)`)) return;
       mutate(() => { state = normalize(data); }, `Restored ${file.name}`);
       applyTheme();
-      settingsDialog.close();
+      backupDialog.close();
     } catch (err) {
       toast('Could not restore: ' + err.message);
     }
@@ -964,11 +1026,15 @@
     const t = e.target;
     const typing = (t instanceof Element && t.matches('input, select, textarea, [contenteditable]')) || document.querySelector('dialog[open]');
     if (typing) return;
-    if (e.key === 'ArrowLeft') goMonth(-1);
-    else if (e.key === 'ArrowRight') goMonth(1);
-    else if (e.key === 't' || e.key === 'T') goToday();
-    else if (e.key === 'y' || e.key === 'Y') setView({ mode: 'year' });
-    else if (e.key === 'm' || e.key === 'M') setView({ mode: 'month' });
+    const mod = e.ctrlKey || e.metaKey || e.altKey;
+    const key = e.key.toLowerCase();
+    if (!mod && e.key === 'ArrowLeft') goMonth(-1);
+    else if (!mod && e.key === 'ArrowRight') goMonth(1);
+    else if (!mod && key === 't') goToday();
+    else if (!mod && key === 'y') setView({ mode: 'year' });
+    else if (!mod && key === 'm') setView({ mode: 'month' });
+    else if (!mod && key === 'w') setView({ mode: 'week' });
+    else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && hoverTask && !getSelection().toString()) {
       e.preventDefault();
@@ -983,6 +1049,17 @@
   $('#next-month').addEventListener('click', () => goMonth(1));
   $('#today-btn').addEventListener('click', goToday);
   $('#view-month').addEventListener('click', () => setView({ mode: 'month' }));
+  $('#view-week').addEventListener('click', () => setView({ mode: 'week' }));
+  $('#undo-btn').addEventListener('click', undo);
+  $('#redo-btn').addEventListener('click', redo);
+  $('#app-version').textContent = `Tally v${APP_VERSION}`;
+  // Week view sizes its rows to the window, so redraw when the window changes size.
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (view.mode !== 'week') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (!calendarEl.querySelector('.slot input')) render(); }, 150);
+  });
   $('#view-year').addEventListener('click', () => setView({ mode: 'year' }));
 
   // ---------- Start ----------

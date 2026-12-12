@@ -27,15 +27,15 @@
   <header class="topbar">
     <div class="topbar-left">
       <span class="brand"><img src="assets/favicon-96x96.png" alt="" width="24" height="24">Tally</span>
-      <button id="today-btn" class="btn">Today</button>
+      <button id="today-btn" class="btn btn-today" title="Go to today (T)">Today</button>
       <div class="seg" role="group" aria-label="View">
+        <button id="view-week" class="seg-btn" title="Week view (W)">Week</button>
         <button id="view-month" class="seg-btn" title="Month view (M)">Month</button>
         <button id="view-year" class="seg-btn" title="Year view (Y)">Year</button>
       </div>
     </div>
     <h1 id="month-title" class="month-title"></h1>
     <div class="topbar-right">
-      <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
       <button id="theme-btn" class="btn btn-icon" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
       <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
     </div>
@@ -53,6 +53,17 @@
     <div id="calendar" class="calendar"></div>
     <button id="next-month" class="side-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
   </main>
+
+  <footer class="statusbar">
+    <div class="sb-group">
+      <button id="undo-btn" class="btn btn-quiet" title="Undo (Ctrl+Z)">&#8630; Undo</button>
+      <button id="redo-btn" class="btn btn-quiet" title="Redo (Ctrl+Y)">&#8631; Redo</button>
+    </div>
+    <div class="sb-group">
+      <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
+      <span id="app-version" class="sb-version"></span>
+    </div>
+  </footer>
 
   <div id="toast" class="toast" hidden></div>
 
@@ -145,25 +156,42 @@
       </section>
 
       <section class="settings-section">
-        <h3>Backups</h3>
-        <p id="set-backup-info" class="note"></p>
-        <div id="load-backup-row" class="field inline">
-          <span>Load a backup</span>
+        <h3>Spreadsheet import</h3>
+        <p id="set-import-info" class="note"></p>
+        <button type="button" id="import-sheet" class="btn">Import spreadsheet tasks</button>
+      </section>
+
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Backups (opened from the backup status in the bottom bar) -->
+  <dialog id="backup-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Backups</h2>
+      <p id="set-backup-info" class="note"></p>
+      <div id="backup-fix-row" class="button-row" hidden>
+        <button type="button" id="backup-fix" class="btn btn-primary"></button>
+      </div>
+
+      <section id="load-backup-section" class="settings-section">
+        <h3>Load a backup</h3>
+        <div class="field inline">
           <select id="backup-list" aria-label="Saved backups"></select>
           <button type="button" id="load-backup" class="btn">Load</button>
         </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>Save and restore</h3>
         <div class="button-row">
           <button type="button" id="backup-now" class="btn">Back up now</button>
           <button type="button" id="download-backup" class="btn">Download a copy</button>
           <label class="btn">Restore from file…<input id="restore-file" type="file" accept=".json,application/json"
               hidden></label>
         </div>
-      </section>
-
-      <section class="settings-section">
-        <h3>Spreadsheet import</h3>
-        <p id="set-import-info" class="note"></p>
-        <button type="button" id="import-sheet" class="btn">Import spreadsheet tasks</button>
       </section>
 
       <div class="dialog-actions">
