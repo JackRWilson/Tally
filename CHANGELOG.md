@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.7.1
+- Keyboard actions (Enter, Delete, Ctrl+C/X/V…) always use the highlight box, never the mouse position
+- Clicking a day's date bar or empty space moves the highlight there
+- Hover is a faint grey tint; a message appears if a key needs a highlight first
+
 ## 1.7.0
 - Smooth animated transitions between periods and between week, month and year views
 - Optional description on tasks, marked with a small ≡ on the task

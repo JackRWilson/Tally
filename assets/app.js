@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.7.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.7.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -471,7 +471,6 @@
     const k = day.dataset.date;
     if (task) {
       cursor = { k, i: [...day.querySelectorAll('.task')].indexOf(task) };
-      lastInput = 'key'; // Ctrl+C / X / V now act on the clicked task
       paintCursor(false);
       if (e.ctrlKey || e.metaKey) { // Ctrl+click adds or removes it from the selection
         const key = keyOf(task);
@@ -482,12 +481,14 @@
       clearSelection();
       return; // a single click just highlights; double-click opens the editor
     }
+    if (e.ctrlKey || e.metaKey) return; // Ctrl+click on empty space keeps the selection
+    clearSelection();
+    cursor = { k, i: day.querySelectorAll('.task').length };
     const slot = e.target.closest('.slot');
-    if (slot) {
-      clearSelection();
-      cursor = { k, i: day.querySelectorAll('.task').length };
-      return startInlineAdd(k, slot);
-    }
+    if (slot) return startInlineAdd(k, slot);
+    // Date bar or other empty space: put the highlight on the day's empty row,
+    // ready for Ctrl+V or Enter.
+    paintCursor(false);
   });
   calendarEl.addEventListener('dblclick', (e) => {
     if (view.mode === 'year' || e.shiftKey || e.target.matches('input')) return;
@@ -516,7 +517,6 @@
   // Up from a day's top row goes to the bottom of the day above; left/right go
   // to the neighbouring day. Enter edits (or adds), Space checks off, Esc hides it.
   let cursor = null;       // { k: date, i: row index; i === number of tasks means the empty row }
-  let lastInput = 'mouse'; // copy/paste uses the cursor after keyboard use, the pointer after mouse use
   const dayEl = (k) => calendarEl.querySelector(`.day[data-date="${k}"]`);
   function cursorEl() {
     const day = cursor && dayEl(cursor.k);
@@ -693,18 +693,10 @@
   }
 
   // ---------- Copy / paste ----------
-  // Copy a task (Ctrl+C while hovering it, or "Copy" in its dialog), then paste
-  // it onto any day: hover the day and press Ctrl+V, or click an empty row and
-  // press Ctrl+V. Tag and time come along; pasted copies start unchecked.
+  // Keyboard actions only ever use the highlight box (or the selection), never
+  // the mouse position: copy the highlighted task, click or arrow to a day,
+  // then Ctrl+V. Tag, time and description come along; copies start unchecked.
   let copied = null;       // [{ text, tag, time, notes }]
-  let hoverTask = null;    // .task under the pointer
-  let hoverDay = null;     // .day under the pointer
-  calendarEl.addEventListener('mouseover', (e) => {
-    lastInput = 'mouse';
-    hoverTask = e.target.closest('.task');
-    hoverDay = e.target.closest('.day');
-  });
-  calendarEl.addEventListener('mouseleave', () => { hoverTask = hoverDay = null; });
 
   function itemAt(k, kind, id) {
     const src = kind === 'rec' ? findRule(id) : findTask(k, id);
@@ -716,7 +708,7 @@
     if (!items.length) return;
     copied = items;
     try { navigator.clipboard.writeText(items.map((i) => i.text).join('\n')).catch(() => {}); } catch (e) { /* not allowed here */ }
-    if (!quiet) toast(`Copied ${itemsLabel(items)}. Hover a day and press Ctrl+V to paste`);
+    if (!quiet) toast(`Copied ${itemsLabel(items)}. Click a day and press Ctrl+V to paste`);
   }
   function pasteTo(k) {
     if (!copied) return;
@@ -1356,15 +1348,15 @@
     const key = e.key.toLowerCase();
     const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
     const hasCursor = view.mode !== 'year' && cursor && cursorEl();
+    // Keys pressed on the page itself (not on a focused button or link).
+    const onPage = !(t instanceof Element) || t === document.body || t === document.documentElement;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && arrow && view.mode !== 'year') {
       e.preventDefault();
-      lastInput = 'key';
       jumpCursor(...arrow);
     }
     else if (!mod && arrow && (hasCursor || (view.mode !== 'year' && arrow[1]))) {
       // Up/Down start the cursor; once it's showing, Left/Right move it too.
       e.preventDefault();
-      lastInput = 'key';
       moveCursor(...arrow);
     }
     else if (!mod && e.key === 'ArrowLeft') goMonth(-1);
@@ -1374,6 +1366,7 @@
       if (cursorEl().classList.contains('task')) cycleTag(cursor.k, cursorEl());
     }
     else if (!mod && e.key === 'Enter' && hasCursor) { e.preventDefault(); cursorEnter(); }
+    else if (!mod && e.key === 'Enter' && onPage && view.mode !== 'year') toast('Click a day or task first');
     else if (!mod && e.key === 'Delete' && selectedList().length) { e.preventDefault(); removeMany(selectedList()); }
     else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
     else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
@@ -1393,23 +1386,21 @@
       copyItems(items, true);
       removeMany(list, `Cut ${itemsLabel(items)}. Press Ctrl+V on a day to paste`);
     }
-    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString()) {
-      // Highlighted task after keyboard use (or a click); otherwise the one under the pointer.
-      const cur = (lastInput === 'key' || !hoverTask) && cursorEl();
-      const src = cur && cur.classList.contains('task') ? cur : hoverTask;
-      if (!src || !src.isConnected) return;
+    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString() && onPage) {
+      // The highlighted task, never the one under the mouse.
+      const src = hasCursor && cursorEl();
       e.preventDefault();
+      if (!src || !src.classList.contains('task')) return toast('Click a task first');
       const k = src.closest('.day').dataset.date;
       const item = itemAt(k, src.dataset.kind, src.dataset.id);
       if (!item) return;
       if (key === 'c') return copyItems([item]);
       copyItems([item], true); // cut: copy, then remove it from this day
       removeTask(k, src.dataset.kind, src.dataset.id, `Cut "${item.text}". Press Ctrl+V on a day to paste it`);
-    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && copied) {
-      const k = lastInput === 'key' && cursorEl() ? cursor.k : hoverDay && hoverDay.dataset.date;
-      if (!k) return;
+    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && copied && onPage) {
       e.preventDefault();
-      pasteTo(k);
+      if (!hasCursor) return toast('Click a day first');
+      pasteTo(cursor.k);
     }
   });
 

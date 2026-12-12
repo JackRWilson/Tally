@@ -116,7 +116,7 @@
       <div class="dialog-actions">
         <div class="left">
           <button type="button" id="task-delete" class="btn btn-danger">Delete</button>
-          <button type="button" id="task-copy" class="btn" title="Copy, then hover a day and press Ctrl+V">Copy</button>
+          <button type="button" id="task-copy" class="btn" title="Copy, then click a day and press Ctrl+V">Copy</button>
           <button type="button" id="task-skip" class="btn">Skip this day</button>
           <button type="button" id="task-end" class="btn btn-danger">Stop repeating</button>
         </div>
@@ -209,9 +209,9 @@
       <section class="settings-section">
         <h3>Copy, undo</h3>
         <table class="shortcuts">
-          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the selected, highlighted or hovered task(s)</td></tr>
-          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the selected, highlighted or hovered task(s) (paste with Ctrl+V)</td></tr>
-          <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>Paste onto the highlighted or hovered day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the selected tasks, or the highlighted one</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the selected tasks, or the highlighted one (paste with Ctrl+V)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>Paste onto the highlighted day</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo</td></tr>
           <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
@@ -220,7 +220,7 @@
       <section class="settings-section">
         <h3>Mouse</h3>
         <table class="shortcuts">
-          <tr><td>Click</td><td>Highlight a task</td></tr>
+          <tr><td>Click</td><td>Move the highlight to a task, or to a day’s empty row. Keys always act on the highlight, never on where the mouse is</td></tr>
           <tr><td>Double-click</td><td>Open the task’s editing window</td></tr>
           <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
           <tr><td>Drag</td><td>Move a task to another day</td></tr>

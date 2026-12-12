@@ -243,7 +243,7 @@ button, input, select { font: inherit; color: inherit; }
 .task::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: 3px; z-index: -1;
 }
-.task:hover::after { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.task:hover::after { background: color-mix(in srgb, var(--text) 4%, transparent); } /* faint grey: just shows what a click hits */
 .task.done::after { background: var(--done-bg); }
 
 .task input[type="checkbox"] {
@@ -280,7 +280,7 @@ button, input, select { font: inherit; color: inherit; }
 .slot { cursor: text; background: var(--slot-bg); }
 .slot:hover::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .slot input {
   width: calc(100% - 8px); margin: 1px 4px; border: 0; border-radius: var(--radius-sm);
