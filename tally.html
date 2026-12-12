@@ -58,6 +58,7 @@
     <div class="sb-group">
       <button id="undo-btn" class="btn btn-quiet" title="Undo (Ctrl+Z)">&#8630; Undo</button>
       <button id="redo-btn" class="btn btn-quiet" title="Redo (Ctrl+Y)">&#8631; Redo</button>
+      <button id="shortcuts-btn" class="btn btn-quiet" title="Keyboard shortcuts (?)">&#9000; Shortcuts</button>
     </div>
     <div class="sb-group">
       <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
@@ -161,6 +162,66 @@
         <button type="button" id="import-sheet" class="btn">Import spreadsheet tasks</button>
       </section>
 
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Keyboard shortcuts (? key or the bottom bar) -->
+  <dialog id="shortcuts-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Keyboard shortcuts</h2>
+      <section class="settings-section">
+        <h3>Moving around</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Previous / next month, week or year (when no task is highlighted)</td></tr>
+          <tr><td><kbd>T</kbd></td><td>Go to today</td></tr>
+          <tr><td><kbd>W</kbd> <span class="or">or</span> <kbd>M</kbd> <span class="or">or</span> <kbd>Y</kbd></td><td>Week, month or year view</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Highlighted task</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>↑&#xFE0E;</kbd> <span class="or">or</span> <kbd>↓&#xFE0E;</kbd></td><td>Show the highlight, then move up and down (into the day above or below at the ends)</td></tr>
+          <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Move to the day before or after</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>↑&#xFE0E;</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>↓&#xFE0E;</kbd></td><td>Jump to the first or last task of the day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>→&#xFE0E;</kbd></td><td>Jump to the start or end of the week</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Edit the task’s wording (or add a task on an empty row)</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Change the tag: Normal → Urgent → Relaxed → Normal</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Check off / uncheck</td></tr>
+          <tr><td><kbd>Delete</kbd></td><td>Delete the task (a repeating task is skipped for that day)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Hide the highlight</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Typing a task</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Enter</kbd></td><td>Save (on a new row, saves and starts the next one)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Copy, undo</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the highlighted or hovered task</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the highlighted or hovered task (paste it with Ctrl+V)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>Paste onto the highlighted or hovered day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Mouse</h3>
+        <table class="shortcuts">
+          <tr><td>Click</td><td>Highlight a task</td></tr>
+          <tr><td>Double-click</td><td>Open the task’s editing window</td></tr>
+          <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
+          <tr><td>Drag</td><td>Move a task to another day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + drag</td><td>Copy a task to another day</td></tr>
+        </table>
+      </section>
       <div class="dialog-actions">
         <div class="right"><button class="btn btn-primary">Done</button></div>
       </div>

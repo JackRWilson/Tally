@@ -53,6 +53,7 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; }
+body { padding-bottom: 30px; } /* room for the fixed bottom bar */
 
 body {
   font-family: var(--font);
@@ -67,6 +68,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Top bar ---------- */
 .topbar {
+  position: sticky; top: 0; z-index: 8;   /* stays at the top while scrolling */
+  background: var(--page);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -146,7 +149,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---------- Bottom bar ---------- */
 /* Stays pinned to the bottom of the window while the page scrolls. */
 .statusbar {
-  position: sticky; bottom: 0; z-index: 6;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;  /* always on screen */
   display: flex; justify-content: space-between; align-items: center;
   padding: 3px 12px; font-size: 12px;
   background: var(--page); border-top: 1px solid var(--day-border);
@@ -156,6 +159,7 @@ button, input, select { font: inherit; color: inherit; }
 .statusbar .btn:not(:disabled):hover { color: var(--text); }
 .statusbar .btn:disabled { opacity: 1; } /* same gray as the version number */
 .statusbar .btn.ok { color: var(--ok); }
+.backup-time { color: var(--text-dim); } /* same as the version number */
 .statusbar .btn.warn { color: var(--danger); }
 .sb-version { color: var(--text-dim); padding: 0 4px 0 10px; border-left: 1px solid var(--day-border); margin-left: 6px; user-select: none; }
 
@@ -186,7 +190,7 @@ button, input, select { font: inherit; color: inherit; }
    gaps between columns so tasks don't show through. */
 .dow {
   text-align: center; font-weight: 700; font-size: 13px; padding: 4px 0 4px;
-  position: sticky; top: 0; z-index: 5;
+  position: sticky; top: var(--topbar-h, 52px); z-index: 5;
   background: var(--page); box-shadow: 0 0 0 3px var(--page);
 }
 
@@ -312,6 +316,14 @@ button, input, select { font: inherit; color: inherit; }
 :root:not([data-theme="dark"]) .mini-day.all-done { color: #202124; }
 .mini-day.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 
+/* Keyboard cursor */
+.task.cursor, .slot.cursor { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.task, .slot { scroll-margin: calc(var(--topbar-h, 52px) + 40px) 0 44px; }
+.task .edit-text {
+  flex: 1; min-width: 0; margin: 1px 6px 1px 0; padding: 1px 6px; font-size: 12px;
+  border: 0; border-radius: 4px; outline: 0; box-shadow: inset 0 0 0 2px var(--accent); background: var(--cell);
+}
+
 /* Drag and drop */
 .task.dragging { opacity: .4; }
 .day.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
@@ -379,6 +391,17 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .tag-editor { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .tag-editor .tag-row { display: flex; gap: 8px; align-items: center; }
 .tag-editor input[type="text"] { flex: 1; border: 1px solid var(--day-border); border-radius: var(--radius-btn); padding: 5px 9px; background: var(--cell); }
+/* Keyboard shortcuts page */
+.shortcuts { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+.shortcuts td { padding: 5px 0; vertical-align: top; border-bottom: 1px solid var(--grid); }
+.shortcuts .or { color: var(--text-dim); font-size: 11px; padding: 0 2px; }
+.shortcuts tr:last-child td { border-bottom: 0; }
+.shortcuts td:first-child { width: 210px; white-space: nowrap; color: var(--text-dim); }
+kbd {
+  display: inline-block; min-width: 20px; padding: 1px 6px; text-align: center;
+  font: 700 11px/16px var(--font); color: var(--text); font-variant-emoji: text;
+  background: var(--cell); border: 1px solid var(--day-border); border-bottom-width: 2px; border-radius: 5px;
+}
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 1100px) { .calendar.year { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

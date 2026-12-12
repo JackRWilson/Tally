@@ -3,6 +3,17 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.6.0
+- Arrow keys move a highlight between tasks and days; Enter edits, Space checks off, Esc hides it
+- Ctrl+arrows jump to the first/last task of a day or the start/end of the week
+- Shift+click or Shift+Enter cycles a task's tag: Urgent, Relaxed, Normal
+- Delete key removes the highlighted task (repeating tasks skip that day)
+- Keyboard shortcuts page (? key or the bottom bar)
+- Ctrl+X cuts a task to paste elsewhere
+- Click highlights a task; double-click opens its editing window
+- Tags listed Urgent, Normal, Relaxed
+- Top bar stays at the top while scrolling; bottom bar always on screen
+
 ## 1.5.0
 - Week view (Week / Month / Year switch, W key)
 - Bottom bar with undo, redo, backup status (with time) and version

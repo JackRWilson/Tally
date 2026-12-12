@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.5.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.6.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -31,10 +31,12 @@
   const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
     '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
   const DEFAULT_TAGS = [
-    { id: 'relaxed', name: 'Relaxed', color: '#4285f4' },
-    { id: 'normal', name: 'Normal', color: '#7f8790' },
     { id: 'urgent', name: 'Urgent', color: '#d93025' },
+    { id: 'normal', name: 'Normal', color: '#7f8790' },
+    { id: 'relaxed', name: 'Relaxed', color: '#4285f4' },
   ];
+  // Shift+click a task: Normal -> Urgent -> Relaxed -> Normal.
+  const TAG_CYCLE = { normal: 'urgent', urgent: 'relaxed', relaxed: 'normal' };
   const DEFAULT_TAG_ID = 'normal'; // new tasks start with this tag
 
   // ---------- Small helpers ----------
@@ -72,7 +74,7 @@
   // ---------- State ----------
   function defaultState() {
     return {
-      version: 4,
+      version: 5,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
@@ -124,6 +126,13 @@
       const relaxed = s.settings.tags.find((t) => t.id === 'relaxed');
       if (relaxed && (relaxed.color || '').toLowerCase() === '#1e9e8a') relaxed.color = '#4285f4';
       s.version = 4;
+    }
+    if (s.version < 5) {
+      // v5: tags listed Urgent, Normal, Relaxed (any custom tags after them).
+      const order = ['urgent', 'normal', 'relaxed'];
+      s.settings.tags = [...order.map((id) => s.settings.tags.find((t) => t.id === id)).filter(Boolean),
+        ...s.settings.tags.filter((t) => !order.includes(t.id))];
+      s.version = 5;
     }
     return s;
   }
@@ -336,6 +345,7 @@
       list));
     }
     calendarEl.replaceChildren(frag);
+    paintCursor(false);
   }
 
   /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
@@ -426,10 +436,154 @@
     const day = e.target.closest('.day');
     if (!day) return;
     const task = e.target.closest('.task');
-    if (task) return openTaskDialog(day.dataset.date, task.dataset.kind, task.dataset.id);
+    const k = day.dataset.date;
+    if (task) {
+      cursor = { k, i: [...day.querySelectorAll('.task')].indexOf(task) };
+      lastInput = 'key'; // Ctrl+C / X / V now act on the clicked task
+      paintCursor(false);
+      if (e.shiftKey) return cycleTag(k, task);
+      return; // a single click just highlights; double-click opens the editor
+    }
     const slot = e.target.closest('.slot');
-    if (slot) return startInlineAdd(day.dataset.date, slot);
+    if (slot) {
+      cursor = { k, i: day.querySelectorAll('.task').length };
+      return startInlineAdd(k, slot);
+    }
   });
+  calendarEl.addEventListener('dblclick', (e) => {
+    if (view.mode === 'year' || e.shiftKey || e.target.matches('input')) return;
+    const task = e.target.closest('.task');
+    if (!task) return;
+    getSelection().removeAllRanges(); // double-click selects a word; clear it
+    openTaskDialog(task.closest('.day').dataset.date, task.dataset.kind, task.dataset.id);
+  });
+  // Shift+click shouldn't select text.
+  calendarEl.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('.task')) e.preventDefault(); });
+
+  /** Move a task to the next tag in TAG_CYCLE (skipping tags that were removed). */
+  function cycleTag(k, li) {
+    const { kind, id } = li.dataset;
+    const src = kind === 'rec' ? findRule(id) : findTask(k, id);
+    if (!src) return;
+    let next = TAG_CYCLE[src.tag] || 'normal';
+    for (let n = 0; n < 3 && !tagById(next); n++) next = TAG_CYCLE[next];
+    if (!tagById(next)) return;
+    // A repeating task changes from this day on, like editing it in the dialog.
+    mutate(() => { (kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id)).tag = next; });
+  }
+
+  // ---------- Keyboard cursor ----------
+  // Arrow keys move a highlight between tasks (and each day's first empty row).
+  // Up from a day's top row goes to the bottom of the day above; left/right go
+  // to the neighbouring day. Enter edits (or adds), Space checks off, Esc hides it.
+  let cursor = null;       // { k: date, i: row index; i === number of tasks means the empty row }
+  let lastInput = 'mouse'; // copy/paste uses the cursor after keyboard use, the pointer after mouse use
+  const dayEl = (k) => calendarEl.querySelector(`.day[data-date="${k}"]`);
+  function cursorEl() {
+    const day = cursor && dayEl(cursor.k);
+    if (!day) return null;
+    const tasks = day.querySelectorAll('.task');
+    return cursor.i < tasks.length ? tasks[cursor.i] : day.querySelector('.slot');
+  }
+  function paintCursor(scroll) {
+    calendarEl.querySelectorAll('.cursor').forEach((n) => n.classList.remove('cursor'));
+    const n = view.mode === 'year' ? null : cursorEl();
+    if (!n) return;
+    n.classList.add('cursor');
+    if (scroll) n.scrollIntoView({ block: 'nearest' });
+  }
+  function moveCursor(dDays, dRows) {
+    if (view.mode === 'year') return;
+    if (!cursor || !dayEl(cursor.k)) {
+      const t = todayKey();
+      cursor = { k: dayEl(t) ? t : calendarEl.querySelector('.day:not(.outside)').dataset.date, i: 0 };
+    } else {
+      let { k, i } = cursor;
+      if (dRows) {
+        i += dRows;
+        if (i < 0) { k = addDays(k, -7); i = Math.max(0, itemsFor(k).length - 1); }
+        else if (i > itemsFor(k).length) { k = addDays(k, 7); i = 0; }
+      }
+      if (dDays) { k = addDays(k, dDays); i = Math.min(i, itemsFor(k).length); }
+      cursor = { k, i };
+      if (!dayEl(k)) setView(dateView(parseKey(k))); // walked off the page: follow it
+    }
+    paintCursor(true);
+  }
+  function cursorEnter() {
+    const n = cursorEl();
+    if (!n) return;
+    if (n.classList.contains('task')) startInlineEdit(cursor.k, n);
+    else startInlineAdd(cursor.k, n);
+  }
+  /** Ctrl+arrow: first/last task of the day, or start/end of the week. */
+  function jumpCursor(dDays, dRows) {
+    if (view.mode === 'year') return;
+    if (!cursor || !dayEl(cursor.k)) return moveCursor(0, 0);
+    let { k, i } = cursor;
+    if (dRows < 0) i = 0;
+    if (dRows > 0) i = Math.max(0, itemsFor(k).length - 1);
+    if (dDays) {
+      const dow = parseKey(k).getDay();
+      k = addDays(k, dDays < 0 ? -dow : 6 - dow);
+      i = Math.min(i, itemsFor(k).length);
+    }
+    cursor = { k, i };
+    paintCursor(true);
+  }
+  /** Remove a one-off task; a repeating task is skipped for that day. */
+  function removeTask(k, kind, id, message) {
+    if (kind === 'rec') {
+      const r = findRule(id);
+      mutate(() => { (r.skip = r.skip || {})[k] = true; if (r.done) delete r.done[k]; }, message || `Skipped "${r.text}" on ${shortDate(k)}`);
+    } else {
+      const t = findTask(k, id);
+      mutate(() => {
+        state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+        if (!state.tasks[k].length) delete state.tasks[k];
+      }, message || `Deleted "${t.text}"`);
+    }
+    // Keep the highlight on the same row, or the new last task if the bottom one went.
+    if (cursor && cursor.k === k) {
+      cursor.i = Math.min(cursor.i, Math.max(0, itemsFor(k).length - 1));
+      paintCursor(false);
+    }
+  }
+  /** Delete key on the highlighted task. */
+  function cursorDelete() {
+    const n = cursorEl();
+    if (n && n.classList.contains('task')) removeTask(cursor.k, n.dataset.kind, n.dataset.id);
+  }
+  function cursorToggle() {
+    const n = cursorEl();
+    const box = n && n.querySelector('input[type="checkbox"]');
+    if (box) { box.checked = !box.checked; box.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+
+  /** Edit a task's wording in place. Enter saves, Esc cancels. */
+  function startInlineEdit(k, li) {
+    const span = li.querySelector('.text');
+    const old = span.textContent;
+    const input = el('input', { type: 'text', class: 'edit-text', value: old, 'aria-label': 'Edit task' });
+    li.draggable = false;
+    span.replaceWith(input);
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = (save) => {
+      if (finished) return;
+      finished = true;
+      const text = input.value.trim();
+      if (!save || !text || text === old) return render();
+      const { kind, id } = li.dataset;
+      mutate(() => { (kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id)).text = text; });
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
 
   /** Type straight into an empty row, like a spreadsheet. Enter adds and moves to the next row. */
   function startInlineAdd(k, slot) {
@@ -443,6 +597,7 @@
       const text = input.value.trim();
       if (!text) { render(); return; }
       mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+      if (cursor && cursor.k === k) { cursor.i = itemsFor(k).length; paintCursor(false); }
       if (keepGoing) {
         const next = calendarEl.querySelector(`.day[data-date="${k}"] .slot`);
         if (next) startInlineAdd(k, next);
@@ -471,6 +626,7 @@
   let hoverTask = null;    // .task under the pointer
   let hoverDay = null;     // .day under the pointer
   calendarEl.addEventListener('mouseover', (e) => {
+    lastInput = 'mouse';
     hoverTask = e.target.closest('.task');
     hoverDay = e.target.closest('.day');
   });
@@ -893,9 +1049,13 @@
     const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
     btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
     btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
-    btn.textContent = backupState === 'file' ? '⚠ Backups off'
-      : backupState === 'error' ? '⚠ Backup helper not running'
-        : backedUpToday ? `✓ Backed up ${fmtClock(new Date(state.meta.lastBackupAt))}` : 'Backing up…';
+    if (backedUpToday && backupState !== 'file') {
+      // The time is in the normal text color; the rest stays green.
+      btn.replaceChildren('✓ Backed up ', el('span', { class: 'backup-time' }, fmtClock(new Date(state.meta.lastBackupAt))));
+    } else {
+      btn.textContent = backupState === 'file' ? '⚠ Backups off'
+        : backupState === 'error' ? '⚠ Backup helper not running' : 'Backing up…';
+    }
     btn.title = 'Backups';
 
     let text = '', action = '';
@@ -1028,20 +1188,54 @@
     if (typing) return;
     const mod = e.ctrlKey || e.metaKey || e.altKey;
     const key = e.key.toLowerCase();
-    if (!mod && e.key === 'ArrowLeft') goMonth(-1);
+    const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    const hasCursor = view.mode !== 'year' && cursor && cursorEl();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && arrow && view.mode !== 'year') {
+      e.preventDefault();
+      lastInput = 'key';
+      jumpCursor(...arrow);
+    }
+    else if (!mod && arrow && (hasCursor || (view.mode !== 'year' && arrow[1]))) {
+      // Up/Down start the cursor; once it's showing, Left/Right move it too.
+      e.preventDefault();
+      lastInput = 'key';
+      moveCursor(...arrow);
+    }
+    else if (!mod && e.key === 'ArrowLeft') goMonth(-1);
     else if (!mod && e.key === 'ArrowRight') goMonth(1);
+    else if (!mod && e.key === 'Enter' && e.shiftKey && hasCursor) {
+      e.preventDefault();
+      if (cursorEl().classList.contains('task')) cycleTag(cursor.k, cursorEl());
+    }
+    else if (!mod && e.key === 'Enter' && hasCursor) { e.preventDefault(); cursorEnter(); }
+    else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
+    else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
+    else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
+    else if (e.key === 'Escape' && cursor) { cursor = null; paintCursor(false); }
     else if (!mod && key === 't') goToday();
     else if (!mod && key === 'y') setView({ mode: 'year' });
     else if (!mod && key === 'm') setView({ mode: 'month' });
     else if (!mod && key === 'w') setView({ mode: 'week' });
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && hoverTask && !getSelection().toString()) {
+    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString()) {
+      // Highlighted task after keyboard use (or a click); otherwise the one under the pointer.
+      const cur = (lastInput === 'key' || !hoverTask) && cursorEl();
+      const src = cur && cur.classList.contains('task') ? cur : hoverTask;
+      if (!src || !src.isConnected) return;
       e.preventDefault();
-      copyItem(itemAt(hoverTask.closest('.day').dataset.date, hoverTask.dataset.kind, hoverTask.dataset.id));
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && hoverDay && copied) {
+      const k = src.closest('.day').dataset.date;
+      const item = itemAt(k, src.dataset.kind, src.dataset.id);
+      if (!item) return;
+      if (key === 'c') return copyItem(item);
+      copied = item; // cut: copy, then remove it from this day
+      try { navigator.clipboard.writeText(item.text).catch(() => {}); } catch (err) { /* not allowed here */ }
+      removeTask(k, src.dataset.kind, src.dataset.id, `Cut "${item.text}". Press Ctrl+V on a day to paste it`);
+    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && copied) {
+      const k = lastInput === 'key' && cursorEl() ? cursor.k : hoverDay && hoverDay.dataset.date;
+      if (!k) return;
       e.preventDefault();
-      pasteTo(hoverDay.dataset.date);
+      pasteTo(k);
     }
   });
 
@@ -1052,7 +1246,12 @@
   $('#view-week').addEventListener('click', () => setView({ mode: 'week' }));
   $('#undo-btn').addEventListener('click', undo);
   $('#redo-btn').addEventListener('click', redo);
+  $('#shortcuts-btn').addEventListener('click', () => $('#shortcuts-dialog').showModal());
   $('#app-version').textContent = `Tally v${APP_VERSION}`;
+  // The weekday row sticks just under the top bar, so it needs the bar's height.
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--topbar-h', `${entry.target.offsetHeight}px`);
+  }).observe($('.topbar'));
   // Week view sizes its rows to the window, so redraw when the window changes size.
   let resizeTimer = null;
   window.addEventListener('resize', () => {
