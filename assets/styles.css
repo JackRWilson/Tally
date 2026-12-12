@@ -7,7 +7,7 @@
   --radius-sm: 6px;           /* rows, inputs */
   --radius-btn: 8px;
 
-  --page: #f3f4f6;
+  --page: #f3f3f3;
   --cell: #ffffff;
   --cell-outside: #e9e9e9;    /* days outside the month: shaded */
   --date-bar: #d9d9d9;
@@ -15,34 +15,36 @@
   --grid: #ececec;
   --day-border: #c9c9c9;
   --text: #202124;
-  --text-dim: #6b6f75;
+  --text-dim: #6e6e6e;
   --accent: #1a73e8;
   --danger: #c5221f;
   --ok: #188038;
   --done-text: #3c4043;
   --surface: #ffffff;
   --shadow: 0 6px 24px rgba(0, 0, 0, .18);
+  --slot-bg: rgba(0, 0, 0, .035);   /* empty rows you type tasks into */
   color-scheme: light;
 }
 
 /* In dark mode the month's own days are the plain dark cards and the
    spill-over days from other months are the shaded (greyer) ones. */
 :root[data-theme="dark"] {
-  --page: #141518;
-  --cell: #1e2023;
-  --cell-outside: #2c2e33;
-  --date-bar: #2b2e33;
-  --date-bar-outside: #383b41;
-  --grid: #292c30;
-  --day-border: #33363b;
-  --text: #e4e5e7;
-  --text-dim: #8d939b;
+  --page: #161616;
+  --cell: #202020;
+  --cell-outside: #2d2d2d;
+  --date-bar: #2c2c2c;
+  --date-bar-outside: #393939;
+  --grid: #2b2b2b;
+  --day-border: #363636;
+  --text: #e6e6e6;
+  --text-dim: #959595;
   --accent: #8ab4f8;
   --danger: #f28b82;
   --ok: #81c995;
-  --done-text: #c4c7cc;
-  --surface: #25272b;
+  --done-text: #c8c8c8;
+  --surface: #262626;
   --shadow: 0 6px 24px rgba(0, 0, 0, .5);
+  --slot-bg: rgba(0, 0, 0, .2);
   color-scheme: dark;
 }
 
@@ -201,23 +203,33 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Rounded highlight behind the row (hover / done). */
 .task::after {
-  content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm); z-index: -1;
+  content: ""; position: absolute; inset: 2px 4px; border-radius: 3px; z-index: -1;
 }
 .task:hover::after { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .task.done::after { background: var(--done-bg); }
 
 .task input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
   margin: 4px 6px 0 9px; flex: none; cursor: pointer;
-  width: 13px; height: 13px; accent-color: var(--accent);
+  width: 13px; height: 13px; border-radius: 3px;
+  border: 1.5px solid var(--text-dim); background: var(--cell);
+  display: grid; place-content: center;
 }
+.task input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.task input[type="checkbox"]:checked::after {
+  content: ""; width: 7px; height: 4px; margin-top: -2px;
+  border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
+:root[data-theme="dark"] .task input[type="checkbox"]:checked::after { border-color: #102040; }
+.task input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .task .time {
   /* Small tinted pill so the time stands apart from the task text. */
   flex: none; margin: 3px 5px 0 0; padding: 0 5px; border-radius: 999px;
-  font-size: 11px; line-height: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: 10px; line-height: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
   color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .task .text {
-  flex: 1; min-width: 0; padding: 3px 8px 3px 0; line-height: 15px;
+  flex: 1; min-width: 0; padding: 3px 8px 3px 0; line-height: 15px; font-size: 12px;
   overflow-wrap: anywhere; cursor: pointer;
 }
 .task .rep { color: var(--text-dim); font-size: 11px; padding: 3px 8px 0 0; flex: none; }
@@ -226,7 +238,7 @@ button, input, select { font: inherit; color: inherit; }
 .task.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
 .task .task-tag { width: 8px; height: 8px; margin: 7px 9px 0 0; }
 
-.slot { cursor: text; }
+.slot { cursor: text; background: var(--slot-bg); }
 .slot:hover::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
@@ -238,8 +250,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* ---------- Year view ---------- */
-.calendar.year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.calendar.year { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; align-content: stretch; }
 .mini-month {
+  display: flex; flex-direction: column; min-height: 0;
   --done-bg: var(--month);
   border: 1px solid var(--day-border); border-radius: var(--radius);
   background: var(--cell); overflow: hidden;
@@ -253,11 +266,11 @@ button, input, select { font: inherit; color: inherit; }
 }
 .mini-head:hover { background: color-mix(in srgb, var(--month) 50%, var(--date-bar)); }
 .mini-count { font-weight: 400; font-size: 11px; color: var(--text-dim); }
-.mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px 8px 8px; }
+.mini-grid { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto repeat(6, minmax(22px, 1fr)); gap: 3px; padding: 6px 8px 8px; }
 .mini-dow { text-align: center; font-size: 10px; font-weight: 700; color: var(--text-dim); padding-bottom: 2px; }
 .mini-day {
   border: 0; background: transparent; border-radius: var(--radius-sm);
-  height: 24px; font-size: 11px; cursor: pointer; padding: 0; font-variant-numeric: tabular-nums;
+  min-height: 22px; font-size: 12px; cursor: pointer; padding: 0; font-variant-numeric: tabular-nums;
 }
 .mini-day:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .mini-day.has-tasks { background: color-mix(in srgb, var(--done-bg) 35%, transparent); }
