@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>To Do</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script>
+    // Set the theme before first paint so dark mode doesn't flash white.
+    try {
+      var s = JSON.parse(localStorage.getItem('todoCalendar.v1') || '{}').settings || {};
+      var t = s.theme && s.theme !== 'system' ? s.theme
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="today-btn" class="btn">Today</button>
+    </div>
+    <h1 id="month-title" class="month-title"></h1>
+    <div class="topbar-right">
+      <ul id="tag-legend" class="tag-legend" aria-label="Tags"></ul>
+      <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
+      <button id="theme-btn" class="btn btn-icon" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
+      <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
+    </div>
+  </header>
+
+  <div id="backup-banner" class="banner" hidden>
+    <span id="backup-banner-text"></span>
+    <button id="backup-banner-btn" class="btn btn-primary"></button>
+    <button id="backup-banner-close" class="btn btn-quiet" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <main class="layout">
+    <button id="prev-month" class="side-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
+    <div id="calendar" class="calendar"></div>
+    <button id="next-month" class="side-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Edit task -->
+  <dialog id="task-dialog" class="dialog">
+    <form id="task-form" method="dialog">
+      <h2 id="task-dialog-title">Edit task</h2>
+      <label class="field">
+        <span>Task</span>
+        <input id="task-text" type="text" autocomplete="off" required>
+      </label>
+
+      <fieldset class="field">
+        <legend>Tag</legend>
+        <div id="task-tags" class="tag-picker"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>Repeat</span>
+        <select id="task-repeat">
+          <option value="none">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Weekly on…</option>
+          <option value="interval">Every N days</option>
+          <option value="monthly">Monthly on this date</option>
+        </select>
+      </label>
+      <div id="repeat-weekly" class="field weekday-picker" hidden></div>
+      <label id="repeat-interval" class="field inline" hidden>
+        <span>Every</span>
+        <input id="task-every" type="number" min="2" max="365" value="2">
+        <span>days</span>
+      </label>
+      <p id="repeat-note" class="note" hidden>Changes to a repeating task apply from this day forward.</p>
+
+      <div class="dialog-actions">
+        <div class="left">
+          <button type="button" id="task-delete" class="btn btn-danger">Delete</button>
+          <button type="button" id="task-skip" class="btn">Skip this day</button>
+          <button type="button" id="task-end" class="btn btn-danger">Stop repeating</button>
+        </div>
+        <div class="right">
+          <button type="button" id="task-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settings-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Settings</h2>
+
+      <section class="settings-section">
+        <h3>Appearance</h3>
+        <label class="field inline">
+          <span>Theme</span>
+          <select id="set-theme">
+            <option value="system">Match system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <label class="field inline">
+          <span>Minimum rows per day</span>
+          <input id="set-min-rows" type="number" min="1" max="20">
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>Check-off color for each month</h3>
+        <div id="set-month-colors" class="month-colors"></div>
+        <button type="button" id="reset-colors" class="btn btn-quiet">Reset to defaults</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>Tags</h3>
+        <div id="set-tags" class="tag-editor"></div>
+        <button type="button" id="add-tag" class="btn">+ Add tag</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>Backups</h3>
+        <p id="set-backup-info" class="note"></p>
+        <div class="button-row">
+          <button type="button" id="choose-backup-folder" class="btn">Choose backup folder…</button>
+          <button type="button" id="backup-now" class="btn">Back up now</button>
+          <button type="button" id="download-backup" class="btn">Download a copy</button>
+          <label class="btn">Restore from file…<input id="restore-file" type="file" accept=".json,application/json" hidden></label>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>Spreadsheet import</h3>
+        <p id="set-import-info" class="note"></p>
+        <button type="button" id="import-sheet" class="btn">Import spreadsheet tasks</button>
+      </section>
+
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/import-data.js" onerror="void 0"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
