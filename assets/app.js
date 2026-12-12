@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.7.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.8.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -475,13 +475,18 @@
       if (e.ctrlKey || e.metaKey) { // Ctrl+click adds or removes it from the selection
         const key = keyOf(task);
         if (!selected.delete(key)) selected.add(key);
+        selectedDays.clear(); // tasks or days are selected, not both
         return paintSelection();
       }
       if (e.shiftKey) return cycleTag(k, task);
       clearSelection();
       return; // a single click just highlights; double-click opens the editor
     }
-    if (e.ctrlKey || e.metaKey) return; // Ctrl+click on empty space keeps the selection
+    if (e.ctrlKey || e.metaKey) { // Ctrl+click on a date bar or empty space selects the day (for pasting)
+      if (!selectedDays.delete(k)) selectedDays.add(k);
+      selected = new Set();
+      return paintSelection();
+    }
     clearSelection();
     cursor = { k, i: day.querySelectorAll('.task').length };
     const slot = e.target.closest('.slot');
@@ -710,11 +715,13 @@
     try { navigator.clipboard.writeText(items.map((i) => i.text).join('\n')).catch(() => {}); } catch (e) { /* not allowed here */ }
     if (!quiet) toast(`Copied ${itemsLabel(items)}. Click a day and press Ctrl+V to paste`);
   }
-  function pasteTo(k) {
+  /** Paste the copied task(s) into one day or several, as one undo step. */
+  function pasteTo(days) {
     if (!copied) return;
     const items = copied;
-    mutate(() => items.forEach((item) => insertTask(k, { id: uid(), ...item, done: false }, null, false)),
-      `Pasted ${itemsLabel(items)} to ${shortDate(k)}`);
+    days = [].concat(days).sort();
+    mutate(() => days.forEach((k) => items.forEach((item) => insertTask(k, { id: uid(), ...item, done: false }, null, false))),
+      `Pasted ${itemsLabel(items)} to ${days.length === 1 ? shortDate(days[0]) : `${days.length} days`}`);
   }
 
   // ---------- Multi-select ----------
@@ -723,12 +730,17 @@
   let selected = new Set(); // 'date|kind|id'
   const selKey = (k, kind, id) => `${k}|${kind}|${id}`;
   const keyOf = (li) => selKey(li.closest('.day').dataset.date, li.dataset.kind, li.dataset.id);
+  // Days can be selected the same way (Ctrl+click or Ctrl+drag starting on a date
+  // bar or empty space), so Ctrl+V can paste into all of them at once.
+  const selectedDays = new Set(); // date keys
   function paintSelection() {
     for (const li of calendarEl.querySelectorAll('.task')) li.classList.toggle('selected', selected.has(keyOf(li)));
+    for (const d of calendarEl.querySelectorAll('.day')) d.classList.toggle('day-selected', selectedDays.has(d.dataset.date));
   }
   function clearSelection() {
-    if (!selected.size) return;
+    if (!selected.size && !selectedDays.size) return;
     selected = new Set();
+    selectedDays.clear();
     paintSelection();
   }
   /** Selected tasks that still exist, in date order, then their order within the day. */
@@ -747,7 +759,9 @@
   calendarEl.addEventListener('mousedown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || view.mode === 'year' || e.target.matches('input')) return;
     e.preventDefault(); // with Ctrl held, no native drag or text selection
-    marquee = { x: e.clientX, y: e.clientY + window.scrollY, base: new Set(selected), box: null };
+    // Starting on a task selects tasks; starting on a date bar or empty space selects days.
+    const days = !e.target.closest('.task');
+    marquee = { x: e.clientX, y: e.clientY + window.scrollY, days, base: new Set(days ? selectedDays : selected), box: null };
   });
   document.addEventListener('mousemove', (e) => {
     if (!marquee) return;
@@ -764,10 +778,19 @@
     Object.assign(marquee.box.style, {
       left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px`,
     });
-    selected = new Set(marquee.base);
-    for (const li of calendarEl.querySelectorAll('.task')) {
-      const b = li.getBoundingClientRect();
-      if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) selected.add(keyOf(li));
+    const hits = (n) => {
+      const b = n.getBoundingClientRect();
+      return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
+    };
+    if (marquee.days) {
+      selected = new Set();
+      selectedDays.clear();
+      marquee.base.forEach((k) => selectedDays.add(k));
+      for (const d of calendarEl.querySelectorAll('.day')) if (hits(d)) selectedDays.add(d.dataset.date);
+    } else {
+      selectedDays.clear();
+      selected = new Set(marquee.base);
+      for (const li of calendarEl.querySelectorAll('.task')) if (hits(li)) selected.add(keyOf(li));
     }
     paintSelection();
   });
@@ -1371,7 +1394,7 @@
     else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
     else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
     else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
-    else if (e.key === 'Escape' && (cursor || selected.size)) { cursor = null; paintCursor(false); clearSelection(); }
+    else if (e.key === 'Escape' && (cursor || selected.size || selectedDays.size)) { cursor = null; paintCursor(false); clearSelection(); }
     else if (!mod && key === 't') goToday();
     else if (!mod && key === 'y') setView({ mode: 'year' });
     else if (!mod && key === 'm') setView({ mode: 'month' });
@@ -1397,8 +1420,14 @@
       if (key === 'c') return copyItems([item]);
       copyItems([item], true); // cut: copy, then remove it from this day
       removeTask(k, src.dataset.kind, src.dataset.id, `Cut "${item.text}". Press Ctrl+V on a day to paste it`);
-    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && copied && onPage) {
+    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && onPage && (copied || selectedDays.size)) {
       e.preventDefault();
+      if (!copied) return toast('Copy a task first');
+      if (selectedDays.size) { // paste into every selected day, then clear them
+        pasteTo([...selectedDays]);
+        selectedDays.clear();
+        return paintSelection();
+      }
       if (!hasCursor) return toast('Click a day first');
       pasteTo(cursor.k);
     }

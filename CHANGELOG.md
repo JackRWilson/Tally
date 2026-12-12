@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.8.0
+- Select several days with Ctrl+click on a date bar or empty space, or a Ctrl+drag box started there
+- Ctrl+V pastes the copied task(s) into every selected day at once (one undo step)
+
 ## 1.7.1
 - Keyboard actions (Enter, Delete, Ctrl+C/X/V…) always use the highlight box, never the mouse position
 - Clicking a day's date bar or empty space moves the highlight there
