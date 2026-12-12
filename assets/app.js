@@ -30,7 +30,7 @@
   const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
     '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
   const DEFAULT_TAGS = [
-    { id: 'relaxed', name: 'Relaxed', color: '#1e9e8a' },
+    { id: 'relaxed', name: 'Relaxed', color: '#4285f4' },
     { id: 'normal', name: 'Normal', color: '#7f8790' },
     { id: 'urgent', name: 'Urgent', color: '#d93025' },
   ];
@@ -71,7 +71,7 @@
   // ---------- State ----------
   function defaultState() {
     return {
-      version: 3,
+      version: 4,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
@@ -118,6 +118,12 @@
       }
       s.version = 3;
     }
+    if (s.version < 4) {
+      // v4: Relaxed is blue instead of teal (custom colors are kept).
+      const relaxed = s.settings.tags.find((t) => t.id === 'relaxed');
+      if (relaxed && (relaxed.color || '').toLowerCase() === '#1e9e8a') relaxed.color = '#4285f4';
+      s.version = 4;
+    }
     return s;
   }
 
@@ -154,22 +160,24 @@
   let view = (() => {
     try {
       const v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
-      if (v && Number.isInteger(v.y) && Number.isInteger(v.m)) return v;
+      if (v && Number.isInteger(v.y) && Number.isInteger(v.m)) return { ...v, mode: v.mode === 'year' ? 'year' : 'month' };
     } catch (e) { /* ignore */ }
     const t = new Date();
-    return { y: t.getFullYear(), m: t.getMonth() };
+    return { y: t.getFullYear(), m: t.getMonth(), mode: 'month' };
   })();
-  function goMonth(delta) {
-    const d = new Date(view.y, view.m + delta, 1);
-    view = { y: d.getFullYear(), m: d.getMonth() };
+  function setView(v) {
+    view = { ...view, ...v };
     sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
     render();
   }
+  /** Arrows step a month at a time in month view, a year at a time in year view. */
+  function goMonth(delta) {
+    const d = new Date(view.y, view.m + delta * (view.mode === 'year' ? 12 : 1), 1);
+    setView({ y: d.getFullYear(), m: d.getMonth() });
+  }
   function goToday() {
     const t = new Date();
-    view = { y: t.getFullYear(), m: t.getMonth() };
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
-    render();
+    setView({ y: t.getFullYear(), m: t.getMonth() });
   }
 
   // ---------- Recurring rules ----------
@@ -240,9 +248,19 @@
 
   function render() {
     const { y, m } = view;
+    const isYear = view.mode === 'year';
     document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
-    $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
-    document.title = "Tally";
+    $('#month-title').textContent = isYear ? String(y) : `${MONTH_NAMES[m]} ${y}`;
+    document.title = 'Tally';
+    $('#view-month').setAttribute('aria-pressed', String(!isYear));
+    $('#view-year').setAttribute('aria-pressed', String(isYear));
+    const unit = isYear ? 'year' : 'month';
+    $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
+    $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
+    renderBackupStatus();
+    $('#theme-btn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+    if (isYear) return renderYear();
+    calendarEl.className = 'calendar';
 
     const first = new Date(y, m, 1);
     const startKey = addDays(dateKey(first), -first.getDay());
@@ -280,9 +298,40 @@
       list));
     }
     calendarEl.replaceChildren(frag);
-    renderLegend();
-    renderBackupStatus();
-    $('#theme-btn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+  }
+
+  /** Twelve small months. A day with tasks is tinted in its month's color;
+      fully tinted once everything that day is checked off. */
+  function renderYear() {
+    const { y } = view;
+    const today = todayKey();
+    const frag = document.createDocumentFragment();
+    for (let m = 0; m < 12; m++) {
+      const first = new Date(y, m, 1);
+      const days = new Date(y, m + 1, 0).getDate();
+      const grid = el('div', { class: 'mini-grid' }, ...DAY_SHORT.map((s) => el('span', { class: 'mini-dow' }, s)));
+      for (let i = 0; i < first.getDay(); i++) grid.append(el('span'));
+      let total = 0, done = 0;
+      for (let d = 1; d <= days; d++) {
+        const k = `${y}-${pad(m + 1)}-${pad(d)}`;
+        const items = itemsFor(k);
+        const n = items.length, nd = items.filter((it) => it.done).length;
+        total += n; done += nd;
+        grid.append(el('button', {
+          type: 'button',
+          class: 'mini-day' + (n ? (nd === n ? ' all-done' : ' has-tasks') : '') + (k === today ? ' today' : ''),
+          dataset: { date: k },
+          title: n ? `${shortDate(k)}: ${nd} of ${n} done` : shortDate(k),
+        }, String(d)));
+      }
+      frag.append(el('section', { class: 'mini-month' + (y === new Date().getFullYear() && m === new Date().getMonth() ? ' current' : ''), style: `--month:${state.settings.monthColors[m]}` },
+        el('button', { type: 'button', class: 'mini-head', dataset: { month: m }, title: `Open ${MONTH_NAMES[m]}` },
+          el('span', {}, MONTH_NAMES[m]),
+          total ? el('span', { class: 'mini-count' }, `${done}/${total}`) : null),
+        grid));
+    }
+    calendarEl.className = 'calendar year';
+    calendarEl.replaceChildren(frag);
   }
 
   function renderItem(it, k) {
@@ -300,11 +349,6 @@
     // Tag: a small colored dot on the right side of the row.
     if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
     return li;
-  }
-
-  function renderLegend() {
-    $('#tag-legend').replaceChildren(...state.settings.tags.map((t) =>
-      el('li', {}, el('span', { class: 'tag-dot', style: `--tag:${t.color}` }), t.name)));
   }
 
   // ---------- Calendar interactions ----------
@@ -325,6 +369,12 @@
   });
 
   calendarEl.addEventListener('click', (e) => {
+    if (view.mode === 'year') {
+      const pick = e.target.closest('.mini-day, .mini-head');
+      if (!pick) return;
+      const m = pick.dataset.date ? parseKey(pick.dataset.date).getMonth() : Number(pick.dataset.month);
+      return setView({ m, mode: 'month' });
+    }
     if (e.target.matches('input')) return;
     const day = e.target.closest('.day');
     if (!day) return;
@@ -747,6 +797,7 @@
     const btn = $('#backup-status');
     const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
     btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
+    btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
     btn.textContent = backupState === 'file' ? '⚠ Backups off'
       : backupState === 'error' ? '⚠ Backup helper not running'
         : backedUpToday ? '✓ Backed up today' : 'Backing up…';
@@ -832,12 +883,16 @@
     if (e.key === 'ArrowLeft') goMonth(-1);
     else if (e.key === 'ArrowRight') goMonth(1);
     else if (e.key === 't' || e.key === 'T') goToday();
+    else if (e.key === 'y' || e.key === 'Y') setView({ mode: 'year' });
+    else if (e.key === 'm' || e.key === 'M') setView({ mode: 'month' });
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
 
   $('#prev-month').addEventListener('click', () => goMonth(-1));
   $('#next-month').addEventListener('click', () => goMonth(1));
   $('#today-btn').addEventListener('click', goToday);
+  $('#view-month').addEventListener('click', () => setView({ mode: 'month' }));
+  $('#view-year').addEventListener('click', () => setView({ mode: 'year' }));
 
   // ---------- Start ----------
   (async () => {
