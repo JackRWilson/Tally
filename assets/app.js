@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.6.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.7.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -192,10 +192,37 @@
   /** The day the view is centred on (picks the week shown in week view). */
   const viewDate = () => new Date(view.y, view.m, view.d || 1);
   const dateView = (d) => ({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate() });
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const MODE_SIZE = { week: 0, month: 1, year: 2 };
+  /** Change the view with a short animation: slide for next/previous, zoom for week/month/year.
+      Returns a promise that resolves once the new view is drawn. */
   function setView(v) {
+    const old = view;
     view = { ...view, ...v };
     sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
-    render();
+    let kind = null;
+    if (old.mode !== view.mode) kind = MODE_SIZE[view.mode] > MODE_SIZE[old.mode] ? 'zoom-out' : 'zoom-in';
+    else {
+      // Compare the first day each view shows: its year, month, or week's Sunday.
+      const startOf = (v) => {
+        if (v.mode === 'year') return `${v.y}`;
+        if (v.mode === 'month') return `${v.y}-${pad(v.m + 1)}`;
+        const d = new Date(v.y, v.m, v.d || 1);
+        return addDays(dateKey(d), -d.getDay());
+      };
+      const a = startOf(old), b = startOf(view);
+      if (a !== b) kind = b > a ? 'next' : 'prev';
+    }
+    // A new period starts at the top of the page.
+    const draw = () => { render(); if (kind) window.scrollTo(0, 0); };
+    if (!kind || !document.startViewTransition || reduceMotion.matches) {
+      draw();
+      return Promise.resolve();
+    }
+    document.documentElement.dataset.vt = kind;
+    const t = document.startViewTransition(draw);
+    t.finished.finally(() => { delete document.documentElement.dataset.vt; });
+    return t.updateCallbackDone.catch(() => {});
   }
   /** Arrows step a week, month or year at a time, depending on the view. */
   function goMonth(delta) {
@@ -239,9 +266,9 @@
   function itemsFor(k) {
     const items = [];
     for (const r of state.recurring) {
-      if (occursOn(r, k)) items.push({ kind: 'rec', id: r.id, text: r.text, tag: r.tag, time: r.time, done: !!(r.done && r.done[k]), rule: r });
+      if (occursOn(r, k)) items.push({ kind: 'rec', id: r.id, text: r.text, tag: r.tag, time: r.time, notes: r.notes, done: !!(r.done && r.done[k]), rule: r });
     }
-    for (const t of state.tasks[k] || []) items.push({ kind: 'task', id: t.id, text: t.text, tag: t.tag, time: t.time, done: !!t.done });
+    for (const t of state.tasks[k] || []) items.push({ kind: 'task', id: t.id, text: t.text, tag: t.tag, time: t.time, notes: t.notes, done: !!t.done });
     return items;
   }
   const findRule = (id) => state.recurring.find((r) => r.id === id);
@@ -346,6 +373,7 @@
     }
     calendarEl.replaceChildren(frag);
     paintCursor(false);
+    paintSelection();
   }
 
   /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
@@ -397,12 +425,15 @@
       class: 'task' + (it.done ? ' done' : ''),
       draggable: 'true',
       dataset: { id: it.id, kind: it.kind },
-      title: [tag ? tag.name : '', it.kind === 'rec' ? describeRule(it.rule) : ''].filter(Boolean).join(' · ') || null,
+      title: [[tag ? tag.name : '', it.kind === 'rec' ? describeRule(it.rule) : ''].filter(Boolean).join(' · '), it.notes || '']
+        .filter(Boolean).join('\n') || null,
     },
     el('input', { type: 'checkbox', checked: it.done, 'aria-label': `Mark "${it.text}" done` }),
     it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
     el('span', { class: 'text' }, it.text));
     if (it.kind === 'rec') li.append(el('span', { class: 'rep', 'aria-label': 'Repeating' }, '↻'));
+    // Has a description: a small notes mark just before the tag dot.
+    if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }, '≡'));
     // Tag: a small colored dot on the right side of the row.
     if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
     return li;
@@ -432,6 +463,7 @@
       if (pick.dataset.date) return setView({ ...dateView(parseKey(pick.dataset.date)), mode: 'month' });
       return setView({ m: Number(pick.dataset.month), d: 1, mode: 'month' });
     }
+    if (suppressClick) { suppressClick = false; return; } // the end of a Ctrl+drag box
     if (e.target.matches('input')) return;
     const day = e.target.closest('.day');
     if (!day) return;
@@ -441,11 +473,18 @@
       cursor = { k, i: [...day.querySelectorAll('.task')].indexOf(task) };
       lastInput = 'key'; // Ctrl+C / X / V now act on the clicked task
       paintCursor(false);
+      if (e.ctrlKey || e.metaKey) { // Ctrl+click adds or removes it from the selection
+        const key = keyOf(task);
+        if (!selected.delete(key)) selected.add(key);
+        return paintSelection();
+      }
       if (e.shiftKey) return cycleTag(k, task);
+      clearSelection();
       return; // a single click just highlights; double-click opens the editor
     }
     const slot = e.target.closest('.slot');
     if (slot) {
+      clearSelection();
       cursor = { k, i: day.querySelectorAll('.task').length };
       return startInlineAdd(k, slot);
     }
@@ -490,7 +529,21 @@
     const n = view.mode === 'year' ? null : cursorEl();
     if (!n) return;
     n.classList.add('cursor');
-    if (scroll) n.scrollIntoView({ block: 'nearest' });
+    if (scroll) keepInView(n);
+  }
+  /** Scroll so the highlighted row is visible without hiding its date: when it
+      leaves the screen, the page lines up its whole week (date bar included)
+      just under the pinned headers. */
+  function keepInView(n) {
+    const dow = calendarEl.querySelector('.dow');
+    const top = $('.topbar').offsetHeight + (dow ? dow.offsetHeight : 0) + 6;
+    const bottom = window.innerHeight - $('.statusbar').offsetHeight - 6;
+    const day = n.closest('.day').getBoundingClientRect();
+    const row = n.getBoundingClientRect();
+    if (day.top >= top && row.bottom <= bottom) return;
+    // Week top under the headers if the row then fits; otherwise just bring the row up.
+    const delta = row.bottom - day.top <= bottom - top ? day.top - top : row.bottom - bottom;
+    window.scrollTo({ top: window.scrollY + delta, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
   }
   function moveCursor(dDays, dRows) {
     if (view.mode === 'year') return;
@@ -506,7 +559,8 @@
       }
       if (dDays) { k = addDays(k, dDays); i = Math.min(i, itemsFor(k).length); }
       cursor = { k, i };
-      if (!dayEl(k)) setView(dateView(parseKey(k))); // walked off the page: follow it
+      // Walked off the page: follow it, then show the highlight once it's drawn.
+      if (!dayEl(k)) return setView(dateView(parseKey(k))).then(() => paintCursor(true));
     }
     paintCursor(true);
   }
@@ -530,6 +584,25 @@
     }
     cursor = { k, i };
     paintCursor(true);
+  }
+  /** Take tasks off their days (no undo step of its own): one-off tasks are
+      removed, repeating ones are skipped on that day. */
+  function dropFromDays(list) {
+    for (const { k, kind, id } of list) {
+      if (kind === 'rec') {
+        const r = findRule(id);
+        if (r) { (r.skip = r.skip || {})[k] = true; if (r.done) delete r.done[k]; }
+      } else if (state.tasks[k]) {
+        state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+        if (!state.tasks[k].length) delete state.tasks[k];
+      }
+    }
+  }
+  /** Delete (or cut) several tasks as one undo step. */
+  function removeMany(list, message) {
+    mutate(() => dropFromDays(list), message || `Deleted ${list.length} task${list.length === 1 ? '' : 's'}`);
+    selected = new Set();
+    paintSelection();
   }
   /** Remove a one-off task; a repeating task is skipped for that day. */
   function removeTask(k, kind, id, message) {
@@ -611,7 +684,8 @@
     // Pasting a copied task into an empty row keeps its tag and time.
     input.addEventListener('paste', (e) => {
       const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
-      if (!copied || input.value || (text && text.trim() !== copied.text)) return;
+      const copiedText = copied && copied.map((i) => i.text).join('\n');
+      if (!copied || input.value || (text && text.replace(/\r\n/g, '\n').trim() !== copiedText.trim())) return;
       e.preventDefault();
       finished = true;
       pasteTo(k);
@@ -622,7 +696,7 @@
   // Copy a task (Ctrl+C while hovering it, or "Copy" in its dialog), then paste
   // it onto any day: hover the day and press Ctrl+V, or click an empty row and
   // press Ctrl+V. Tag and time come along; pasted copies start unchecked.
-  let copied = null;       // { text, tag, time }
+  let copied = null;       // [{ text, tag, time, notes }]
   let hoverTask = null;    // .task under the pointer
   let hoverDay = null;     // .day under the pointer
   calendarEl.addEventListener('mouseover', (e) => {
@@ -634,19 +708,86 @@
 
   function itemAt(k, kind, id) {
     const src = kind === 'rec' ? findRule(id) : findTask(k, id);
-    return src ? { text: src.text, tag: src.tag || null, time: src.time || null } : null;
+    return src ? { text: src.text, tag: src.tag || null, time: src.time || null, notes: src.notes || '' } : null;
   }
-  function copyItem(item) {
-    if (!item) return;
-    copied = item;
-    try { navigator.clipboard.writeText(item.text).catch(() => {}); } catch (e) { /* not allowed here */ }
-    toast(`Copied "${item.text}". Hover a day and press Ctrl+V to paste`);
+  const itemsLabel = (items) => (items.length === 1 ? `"${items[0].text}"` : `${items.length} tasks`);
+  function copyItems(items, quiet) {
+    items = items.filter(Boolean);
+    if (!items.length) return;
+    copied = items;
+    try { navigator.clipboard.writeText(items.map((i) => i.text).join('\n')).catch(() => {}); } catch (e) { /* not allowed here */ }
+    if (!quiet) toast(`Copied ${itemsLabel(items)}. Hover a day and press Ctrl+V to paste`);
   }
   function pasteTo(k) {
     if (!copied) return;
-    const item = copied;
-    mutate(() => insertTask(k, { id: uid(), ...item, done: false }, null, false), `Pasted "${item.text}" to ${shortDate(k)}`);
+    const items = copied;
+    mutate(() => items.forEach((item) => insertTask(k, { id: uid(), ...item, done: false }, null, false)),
+      `Pasted ${itemsLabel(items)} to ${shortDate(k)}`);
   }
+
+  // ---------- Multi-select ----------
+  // Ctrl+click adds or removes a task; Ctrl+drag draws a box that selects every
+  // task it touches. Copy, cut, Delete and drag-and-drop then act on all of them.
+  let selected = new Set(); // 'date|kind|id'
+  const selKey = (k, kind, id) => `${k}|${kind}|${id}`;
+  const keyOf = (li) => selKey(li.closest('.day').dataset.date, li.dataset.kind, li.dataset.id);
+  function paintSelection() {
+    for (const li of calendarEl.querySelectorAll('.task')) li.classList.toggle('selected', selected.has(keyOf(li)));
+  }
+  function clearSelection() {
+    if (!selected.size) return;
+    selected = new Set();
+    paintSelection();
+  }
+  /** Selected tasks that still exist, in date order, then their order within the day. */
+  function selectedList() {
+    const out = [];
+    for (const s of selected) {
+      const [k, kind, id] = s.split('|');
+      const idx = itemsFor(k).findIndex((it) => it.kind === kind && it.id === id);
+      if (idx >= 0) out.push({ k, kind, id, idx });
+    }
+    return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.idx - b.idx));
+  }
+
+  let marquee = null;        // Ctrl+drag box: { x, y (page coords), base selection, box element }
+  let suppressClick = false; // the click that ends a box shouldn't also toggle a task
+  calendarEl.addEventListener('mousedown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || view.mode === 'year' || e.target.matches('input')) return;
+    e.preventDefault(); // with Ctrl held, no native drag or text selection
+    marquee = { x: e.clientX, y: e.clientY + window.scrollY, base: new Set(selected), box: null };
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!marquee) return;
+    const y0 = marquee.y - window.scrollY;
+    if (!marquee.box) {
+      if (Math.hypot(e.clientX - marquee.x, e.clientY - y0) < 5) return; // still a click
+      marquee.box = el('div', { class: 'marquee' });
+      document.body.append(marquee.box);
+    }
+    const r = {
+      left: Math.min(marquee.x, e.clientX), right: Math.max(marquee.x, e.clientX),
+      top: Math.min(y0, e.clientY), bottom: Math.max(y0, e.clientY),
+    };
+    Object.assign(marquee.box.style, {
+      left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px`,
+    });
+    selected = new Set(marquee.base);
+    for (const li of calendarEl.querySelectorAll('.task')) {
+      const b = li.getBoundingClientRect();
+      if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) selected.add(keyOf(li));
+    }
+    paintSelection();
+  });
+  document.addEventListener('mouseup', () => {
+    if (!marquee) return;
+    if (marquee.box) {
+      marquee.box.remove();
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }); // in case the click lands outside the calendar
+    }
+    marquee = null;
+  });
 
   // ---------- Drag and drop ----------
   let drag = null; // { kind, id, from }
@@ -654,10 +795,12 @@
   calendarEl.addEventListener('dragstart', (e) => {
     const li = e.target.closest && e.target.closest('.task');
     if (!li) return;
-    drag = { kind: li.dataset.kind, id: li.dataset.id, from: li.closest('.day').dataset.date };
-    e.dataTransfer.effectAllowed = 'copyMove'; // hold Ctrl while dropping to copy
-    e.dataTransfer.setData('text/plain', li.querySelector('.text').textContent);
-    requestAnimationFrame(() => li.classList.add('dragging'));
+    // Dragging one of several selected tasks takes them all.
+    const multi = li.classList.contains('selected') && selected.size > 1 ? selectedList() : null;
+    drag = { kind: li.dataset.kind, id: li.dataset.id, from: li.closest('.day').dataset.date, multi };
+    e.dataTransfer.effectAllowed = 'copyMove'; // hold Alt (or Ctrl) while dropping to copy
+    e.dataTransfer.setData('text/plain', multi ? `${multi.length} tasks` : li.querySelector('.text').textContent);
+    requestAnimationFrame(() => (multi ? calendarEl.querySelectorAll('.task.selected') : [li]).forEach((n) => n.classList.add('dragging')));
   });
   calendarEl.addEventListener('dragend', () => { drag = null; clearDropMarks(); render(); });
 
@@ -694,8 +837,29 @@
     const before = dropBefore(day, e.clientY);
     const beforeId = before && before.dataset.kind === 'task' ? before.dataset.id : null;
     const beforeIsRec = before && before.dataset.kind === 'rec';
-    const { kind, id, from } = drag;
+    const { kind, id, from, multi } = drag;
     drag = null;
+
+    if (multi) {
+      const copy = e.ctrlKey || e.altKey;
+      let entries = [];
+      mutate(() => {
+        entries = multi.map((s) => {
+          const src = s.kind === 'rec' ? findRule(s.id) : findTask(s.k, s.id);
+          if (!src) return null;
+          const done = s.kind === 'rec' ? !!(src.done && src.done[s.k]) : !!src.done;
+          // Moved one-off tasks keep their id; copies and moved repeats become new one-off tasks.
+          const newId = copy || s.kind === 'rec' ? uid() : s.id;
+          return { id: newId, text: src.text, tag: src.tag || null, time: src.time || null, notes: src.notes || '', done: copy ? false : done };
+        }).filter(Boolean);
+        if (!copy) dropFromDays(multi);
+        const bId = beforeId && !entries.some((t) => t.id === beforeId) ? beforeId : null;
+        const atStart = beforeIsRec && !bId;
+        for (const t of atStart ? [...entries].reverse() : entries) insertTask(to, t, bId, atStart);
+      }, `${copy ? 'Copied' : 'Moved'} ${multi.length} tasks to ${shortDate(to)}`);
+      if (!copy) { selected = new Set(entries.map((t) => selKey(to, 'task', t.id))); paintSelection(); }
+      return;
+    }
 
     if (e.ctrlKey || e.altKey) {
       const item = itemAt(from, kind, id);
@@ -712,7 +876,7 @@
         r.skip[from] = true;
         const done = !!(r.done && r.done[from]);
         if (r.done) delete r.done[from];
-        insertTask(to, { id: uid(), text: r.text, tag: r.tag || null, time: r.time || null, done }, beforeId, beforeIsRec);
+        insertTask(to, { id: uid(), text: r.text, tag: r.tag || null, time: r.time || null, notes: r.notes || '', done }, beforeId, beforeIsRec);
       }, `Moved "${findRule(id).text}" to ${shortDate(to)} (just this once)`);
       return;
     }
@@ -765,6 +929,7 @@
     if (!src) return;
     $('#task-dialog-title').textContent = `${isRec ? 'Repeating task' : 'Task'} · ${DAY_NAMES[parseKey(k).getDay()]} ${shortDate(k)}`;
     $('#task-text').value = src.text;
+    $('#task-notes').value = src.notes || '';
     pickedTag = src.tag || null;
     $('#task-time').value = src.time || '';
     renderTagPicker();
@@ -795,6 +960,7 @@
     if (!text || !editing) return;
     const rep = readRepeat();
     const time = $('#task-time').value || null;
+    const notes = $('#task-notes').value.trim();
     if (rep && rep.freq === 'weekly' && !rep.days.length) {
       toast('Pick at least one day for a weekly repeat');
       return;
@@ -803,14 +969,14 @@
     mutate(() => {
       if (kind === 'task') {
         const t = findTask(k, id);
-        if (!rep) { t.text = text; t.tag = pickedTag; t.time = time; return; }
+        if (!rep) { t.text = text; t.tag = pickedTag; t.time = time; t.notes = notes; return; }
         // One-off → repeating: the series starts on this day.
         state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
         if (!state.tasks[k].length) delete state.tasks[k];
-        const rule = { id: uid(), text, tag: pickedTag, time, ...rep, start: k, end: null, done: {}, skip: {} };
+        const rule = { id: uid(), text, tag: pickedTag, time, notes, ...rep, start: k, end: null, done: {}, skip: {} };
         if (rep.freq === 'weekly' && !rep.days.includes(parseKey(k).getDay())) {
           // This day isn't one of the chosen weekdays: keep it as a one-off too.
-          insertTask(k, { id: uid(), text, tag: pickedTag, time, done: t.done }, null, false);
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, notes, done: t.done }, null, false);
         } else if (t.done) rule.done[k] = true;
         state.recurring.push(rule);
       } else {
@@ -819,11 +985,11 @@
           // Repeating → one-off: stop the series here, keep this day as a single task.
           const done = !!(rule.done && rule.done[k]);
           endRule(rule, k);
-          insertTask(k, { id: uid(), text, tag: pickedTag, time, done }, null, true);
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, notes, done }, null, true);
           return;
         }
         const r = splitRule(rule, k);
-        Object.assign(r, { text, tag: pickedTag, time, freq: rep.freq, days: rep.days, every: rep.every });
+        Object.assign(r, { text, tag: pickedTag, time, notes, freq: rep.freq, days: rep.days, every: rep.every });
       }
     });
     taskDialog.close();
@@ -842,7 +1008,7 @@
   });
   $('#task-copy').addEventListener('click', () => {
     const { k, kind, id } = editing;
-    copyItem(itemAt(k, kind, id));
+    copyItems([itemAt(k, kind, id)]);
     taskDialog.close();
   });
   $('#task-skip').addEventListener('click', () => {
@@ -1208,16 +1374,25 @@
       if (cursorEl().classList.contains('task')) cycleTag(cursor.k, cursorEl());
     }
     else if (!mod && e.key === 'Enter' && hasCursor) { e.preventDefault(); cursorEnter(); }
+    else if (!mod && e.key === 'Delete' && selectedList().length) { e.preventDefault(); removeMany(selectedList()); }
     else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
     else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
     else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
-    else if (e.key === 'Escape' && cursor) { cursor = null; paintCursor(false); }
+    else if (e.key === 'Escape' && (cursor || selected.size)) { cursor = null; paintCursor(false); clearSelection(); }
     else if (!mod && key === 't') goToday();
     else if (!mod && key === 'y') setView({ mode: 'year' });
     else if (!mod && key === 'm') setView({ mode: 'month' });
     else if (!mod && key === 'w') setView({ mode: 'week' });
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString() && selectedList().length) {
+      e.preventDefault();
+      const list = selectedList();
+      const items = list.map((s) => itemAt(s.k, s.kind, s.id));
+      if (key === 'c') return copyItems(items);
+      copyItems(items, true);
+      removeMany(list, `Cut ${itemsLabel(items)}. Press Ctrl+V on a day to paste`);
+    }
     else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString()) {
       // Highlighted task after keyboard use (or a click); otherwise the one under the pointer.
       const cur = (lastInput === 'key' || !hoverTask) && cursorEl();
@@ -1227,9 +1402,8 @@
       const k = src.closest('.day').dataset.date;
       const item = itemAt(k, src.dataset.kind, src.dataset.id);
       if (!item) return;
-      if (key === 'c') return copyItem(item);
-      copied = item; // cut: copy, then remove it from this day
-      try { navigator.clipboard.writeText(item.text).catch(() => {}); } catch (err) { /* not allowed here */ }
+      if (key === 'c') return copyItems([item]);
+      copyItems([item], true); // cut: copy, then remove it from this day
       removeTask(k, src.dataset.kind, src.dataset.id, `Cut "${item.text}". Press Ctrl+V on a day to paste it`);
     } else if ((e.ctrlKey || e.metaKey) && key === 'v' && copied) {
       const k = lastInput === 'key' && cursorEl() ? cursor.k : hoverDay && hoverDay.dataset.date;

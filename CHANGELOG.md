@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.7.0
+- Smooth animated transitions between periods and between week, month and year views
+- Optional description on tasks, marked with a small ≡ on the task
+- Moving the highlight scrolls a week at a time so the dates stay visible
+- Select several tasks with Ctrl+click or a Ctrl+drag box, then copy, cut, delete or drag them together
+- Alt+drag copies a task instead of moving it
+- One highlight box while typing (was two)
+
 ## 1.6.0
 - Arrow keys move a highlight between tasks and days; Enter edits, Space checks off, Esc hides it
 - Ctrl+arrows jump to the first/last task of a day or the start/end of the week

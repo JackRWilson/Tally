@@ -77,6 +77,11 @@
         <input id="task-text" type="text" autocomplete="off" required>
       </label>
 
+      <label class="field">
+        <span>Description <em class="optional">(optional)</em></span>
+        <textarea id="task-notes" rows="5" placeholder="Notes, links, details…"></textarea>
+      </label>
+
       <div class="field">
         <span>Time <em class="optional">(optional)</em></span>
         <div class="inline">
@@ -190,8 +195,8 @@
           <tr><td><kbd>Enter</kbd></td><td>Edit the task’s wording (or add a task on an empty row)</td></tr>
           <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Change the tag: Normal → Urgent → Relaxed → Normal</td></tr>
           <tr><td><kbd>Space</kbd></td><td>Check off / uncheck</td></tr>
-          <tr><td><kbd>Delete</kbd></td><td>Delete the task (a repeating task is skipped for that day)</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td>Hide the highlight</td></tr>
+          <tr><td><kbd>Delete</kbd></td><td>Delete the highlighted or selected tasks (a repeating task is skipped for that day)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Hide the highlight and clear the selection</td></tr>
         </table>
       </section>
       <section class="settings-section">
@@ -204,8 +209,8 @@
       <section class="settings-section">
         <h3>Copy, undo</h3>
         <table class="shortcuts">
-          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the highlighted or hovered task</td></tr>
-          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the highlighted or hovered task (paste it with Ctrl+V)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the selected, highlighted or hovered task(s)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the selected, highlighted or hovered task(s) (paste with Ctrl+V)</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>Paste onto the highlighted or hovered day</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo</td></tr>
@@ -219,7 +224,10 @@
           <tr><td>Double-click</td><td>Open the task’s editing window</td></tr>
           <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
           <tr><td>Drag</td><td>Move a task to another day</td></tr>
-          <tr><td><kbd>Ctrl</kbd> + drag</td><td>Copy a task to another day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + click</td><td>Select several tasks (click again to unselect)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + drag</td><td>Draw a box to select every task it touches</td></tr>
+          <tr><td>Drag a selected task</td><td>Move all selected tasks to another day</td></tr>
+          <tr><td><kbd>Alt</kbd> + drag</td><td>Copy instead of move</td></tr>
         </table>
       </section>
       <div class="dialog-actions">
