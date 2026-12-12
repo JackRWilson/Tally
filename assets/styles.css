@@ -156,7 +156,13 @@ button, input, select { font: inherit; color: inherit; }
   gap: 6px;
   align-content: start;
 }
-.dow { text-align: center; font-weight: 700; font-size: 13px; padding: 2px 0 0; }
+/* Day names stay pinned to the top while scrolling. The shadow fills the
+   gaps between columns so tasks don't show through. */
+.dow {
+  text-align: center; font-weight: 700; font-size: 13px; padding: 4px 0 4px;
+  position: sticky; top: 0; z-index: 5;
+  background: var(--page); box-shadow: 0 0 0 3px var(--page);
+}
 
 .day {
   /* Worked out per day, so spill-over days can use their own month's color. */

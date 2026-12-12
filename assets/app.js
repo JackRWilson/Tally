@@ -406,6 +406,43 @@
       else if (e.key === 'Escape') { finished = true; render(); }
     });
     input.addEventListener('blur', () => finish(false));
+    // Pasting a copied task into an empty row keeps its tag and time.
+    input.addEventListener('paste', (e) => {
+      const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+      if (!copied || input.value || (text && text.trim() !== copied.text)) return;
+      e.preventDefault();
+      finished = true;
+      pasteTo(k);
+    });
+  }
+
+  // ---------- Copy / paste ----------
+  // Copy a task (Ctrl+C while hovering it, or "Copy" in its dialog), then paste
+  // it onto any day: hover the day and press Ctrl+V, or click an empty row and
+  // press Ctrl+V. Tag and time come along; pasted copies start unchecked.
+  let copied = null;       // { text, tag, time }
+  let hoverTask = null;    // .task under the pointer
+  let hoverDay = null;     // .day under the pointer
+  calendarEl.addEventListener('mouseover', (e) => {
+    hoverTask = e.target.closest('.task');
+    hoverDay = e.target.closest('.day');
+  });
+  calendarEl.addEventListener('mouseleave', () => { hoverTask = hoverDay = null; });
+
+  function itemAt(k, kind, id) {
+    const src = kind === 'rec' ? findRule(id) : findTask(k, id);
+    return src ? { text: src.text, tag: src.tag || null, time: src.time || null } : null;
+  }
+  function copyItem(item) {
+    if (!item) return;
+    copied = item;
+    try { navigator.clipboard.writeText(item.text).catch(() => {}); } catch (e) { /* not allowed here */ }
+    toast(`Copied "${item.text}". Hover a day and press Ctrl+V to paste`);
+  }
+  function pasteTo(k) {
+    if (!copied) return;
+    const item = copied;
+    mutate(() => insertTask(k, { id: uid(), ...item, done: false }, null, false), `Pasted "${item.text}" to ${shortDate(k)}`);
   }
 
   // ---------- Drag and drop ----------
@@ -415,7 +452,7 @@
     const li = e.target.closest && e.target.closest('.task');
     if (!li) return;
     drag = { kind: li.dataset.kind, id: li.dataset.id, from: li.closest('.day').dataset.date };
-    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.effectAllowed = 'copyMove'; // hold Ctrl while dropping to copy
     e.dataTransfer.setData('text/plain', li.querySelector('.text').textContent);
     requestAnimationFrame(() => li.classList.add('dragging'));
   });
@@ -436,7 +473,7 @@
     const day = e.target.closest('.day');
     if (!drag || !day) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    e.dataTransfer.dropEffect = e.ctrlKey || e.altKey ? 'copy' : 'move';
     clearDropMarks();
     day.classList.add('drop-target');
     const before = dropBefore(day, e.clientY);
@@ -456,6 +493,13 @@
     const beforeIsRec = before && before.dataset.kind === 'rec';
     const { kind, id, from } = drag;
     drag = null;
+
+    if (e.ctrlKey || e.altKey) {
+      const item = itemAt(from, kind, id);
+      if (!item) return render();
+      mutate(() => insertTask(to, { id: uid(), ...item, done: false }, beforeId, beforeIsRec), `Copied "${item.text}" to ${shortDate(to)}`);
+      return;
+    }
 
     if (kind === 'rec') {
       if (from === to) return render(); // repeating tasks stay at the top of their day
@@ -591,6 +635,11 @@
       state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
       if (!state.tasks[k].length) delete state.tasks[k];
     }, `Deleted "${t.text}"`);
+    taskDialog.close();
+  });
+  $('#task-copy').addEventListener('click', () => {
+    const { k, kind, id } = editing;
+    copyItem(itemAt(k, kind, id));
     taskDialog.close();
   });
   $('#task-skip').addEventListener('click', () => {
@@ -921,6 +970,13 @@
     else if (e.key === 'y' || e.key === 'Y') setView({ mode: 'year' });
     else if (e.key === 'm' || e.key === 'M') setView({ mode: 'month' });
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && hoverTask && !getSelection().toString()) {
+      e.preventDefault();
+      copyItem(itemAt(hoverTask.closest('.day').dataset.date, hoverTask.dataset.kind, hoverTask.dataset.id));
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && hoverDay && copied) {
+      e.preventDefault();
+      pasteTo(hoverDay.dataset.date);
+    }
   });
 
   $('#prev-month').addEventListener('click', () => goMonth(-1));
