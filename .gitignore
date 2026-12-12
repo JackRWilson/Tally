@@ -4,3 +4,7 @@ backups/
 # Personal task data (from the old Google Sheet)
 To Do.xlsx
 assets/import-data.js
+
+# AI
+CLAUDE.md
+__pycache__/

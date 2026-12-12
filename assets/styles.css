@@ -3,40 +3,43 @@
   --font: Arial, Helvetica, sans-serif;
   --month: #b6d7a8;           /* set per month by app.js */
   --row-h: 22px;
+  --radius: 10px;             /* day cards */
+  --radius-sm: 6px;           /* rows, inputs */
+  --radius-btn: 8px;
 
-  --page: #f6f7f8;
+  --page: #f3f4f6;
   --cell: #ffffff;
-  --cell-outside: #efefef;    /* days outside the month (same grey as the sheet) */
+  --cell-outside: #e9e9e9;    /* days outside the month: shaded */
   --date-bar: #d9d9d9;
-  --date-bar-outside: #cfcfcf;
-  --grid: #e2e2e2;
-  --day-border: #b7b7b7;
+  --date-bar-outside: #d0d0d0;
+  --grid: #ececec;
+  --day-border: #c9c9c9;
   --text: #202124;
   --text-dim: #6b6f75;
   --accent: #1a73e8;
   --danger: #c5221f;
-  --done-bg: var(--month);
   --done-text: #3c4043;
   --surface: #ffffff;
   --shadow: 0 6px 24px rgba(0, 0, 0, .18);
   color-scheme: light;
 }
 
+/* In dark mode the month's own days are the plain dark cards and the
+   spill-over days from other months are the shaded (greyer) ones. */
 :root[data-theme="dark"] {
-  --page: #17181b;
-  --cell: #26282c;
-  --cell-outside: #17181a;
-  --date-bar: #34373c;
-  --date-bar-outside: #2a2c30;
-  --grid: #2f3237;
-  --day-border: #464a51;
+  --page: #141518;
+  --cell: #1e2023;
+  --cell-outside: #2c2e33;
+  --date-bar: #2b2e33;
+  --date-bar-outside: #383b41;
+  --grid: #292c30;
+  --day-border: #33363b;
   --text: #e4e5e7;
   --text-dim: #8d939b;
   --accent: #8ab4f8;
   --danger: #f28b82;
-  --done-bg: color-mix(in srgb, var(--month) 48%, var(--cell));
   --done-text: #c4c7cc;
-  --surface: #26282c;
+  --surface: #25272b;
   --shadow: 0 6px 24px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -64,16 +67,22 @@ button, input, select { font: inherit; color: inherit; }
   gap: 12px;
   padding: 10px 16px;
 }
+.topbar-left { display: flex; align-items: center; gap: 14px; }
+.brand { display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; letter-spacing: .3px; user-select: none; }
+.brand img { border-radius: 6px; }
 .topbar-right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .month-title {
   margin: 0;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: .2px;
-  padding: 2px 14px 4px;
-  border-bottom: 4px solid var(--month);
-  border-radius: 2px;
+  padding: 2px 14px 8px;
+  position: relative;
   user-select: none;
+}
+.month-title::after {
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: 0;
+  height: 4px; border-radius: 4px; background: var(--month);
 }
 
 .tag-legend { display: flex; gap: 10px; list-style: none; margin: 0 6px 0 0; padding: 0; color: var(--text-dim); font-size: 12px; }
@@ -84,8 +93,8 @@ button, input, select { font: inherit; color: inherit; }
 .btn {
   border: 1px solid var(--day-border);
   background: var(--surface);
-  border-radius: 6px;
-  padding: 5px 11px;
+  border-radius: var(--radius-btn);
+  padding: 5px 12px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -95,14 +104,14 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .btn-primary { color: #102040; }
 .btn-danger { color: var(--danger); }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--text-dim); }
-.btn-icon { width: 32px; padding: 5px 0; text-align: center; font-size: 15px; }
+.btn-icon { width: 34px; height: 32px; padding: 0; text-align: center; font-size: 15px; border-radius: 50%; }
 .btn-quiet.warn { color: var(--danger); }
 
 /* ---------- Banner / toast ---------- */
 .banner {
   display: flex; align-items: center; gap: 10px;
-  margin: 0 16px 8px; padding: 8px 12px;
-  border-radius: 8px;
+  margin: 0 16px 10px; padding: 8px 8px 8px 14px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
@@ -111,7 +120,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-  background: #323232; color: #fff; padding: 9px 14px; border-radius: 6px;
+  background: #323232; color: #fff; padding: 10px 16px; border-radius: 12px;
   box-shadow: var(--shadow); display: flex; gap: 14px; align-items: center; z-index: 20;
 }
 .toast[hidden] { display: none; }
@@ -128,7 +137,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .side-arrow {
   border: 0; background: transparent; color: var(--text-dim);
-  font-size: 40px; line-height: 1; cursor: pointer; border-radius: 8px;
+  font-size: 40px; line-height: 1; cursor: pointer; border-radius: 22px;
   align-self: start; position: sticky; top: 40vh; height: 120px;
 }
 .side-arrow:hover { background: color-mix(in srgb, var(--month) 30%, transparent); color: var(--text); }
@@ -137,81 +146,105 @@ button, input, select { font: inherit; color: inherit; }
 .calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-top: 1px solid var(--day-border);
-  border-left: 1px solid var(--day-border);
+  gap: 6px;
   align-content: start;
-  background: var(--cell);
 }
-.dow {
-  text-align: center; font-weight: 700; font-size: 13px; padding: 6px 0;
-  border-right: 1px solid var(--day-border); border-bottom: 1px solid var(--day-border);
-  background: var(--cell);
-}
+.dow { text-align: center; font-weight: 700; font-size: 13px; padding: 2px 0 0; }
 
 .day {
-  border-right: 1px solid var(--day-border);
-  border-bottom: 1px solid var(--day-border);
+  /* Worked out per day, so spill-over days can use their own month's color. */
+  --done-bg: var(--month);
+  --today-ring: color-mix(in srgb, var(--month) 70%, #000);
+  border: 1px solid var(--day-border);
+  border-radius: var(--radius);
   background: var(--cell);
   display: flex; flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
 .day.outside { background: var(--cell-outside); }
+:root[data-theme="dark"] .day {
+  --done-bg: color-mix(in srgb, var(--month) 45%, var(--cell));
+  --today-ring: var(--month);
+}
+.day.outside .task .text { color: var(--text-dim); }
 
 .day-head {
   background: var(--date-bar);
   height: var(--row-h); line-height: var(--row-h);
-  padding: 0 6px;
+  padding: 0 9px;
   font-size: 12px;
   display: flex; justify-content: space-between;
-  border-bottom: 1px solid var(--grid);
   user-select: none;
 }
 .day.outside .day-head { background: var(--date-bar-outside); color: var(--text-dim); }
+
+/* Today: ring around the whole day plus a colored date bar. */
+.day.today { border-color: var(--today-ring); box-shadow: 0 0 0 2px var(--today-ring); }
 .day.today .day-head { background: var(--month); color: #202124; font-weight: 700; }
 
-.tasks { list-style: none; margin: 0; padding: 0; flex: 1; position: relative; }
+.tasks { list-style: none; margin: 0; padding: 2px 0 4px; flex: 1; position: relative; display: flex; flex-direction: column; }
+/* If a day is taller than its rows (e.g. a neighbour has a wrapped task),
+   the empty rows share the extra height instead of leaving one big gap. */
+.slot { flex: 1 1 auto; }
 
 .task, .slot {
   min-height: var(--row-h);
   border-bottom: 1px solid var(--grid);
   display: flex; align-items: flex-start;
+  position: relative;
 }
-.task { cursor: grab; position: relative; }
-.task.has-tag { box-shadow: inset 3px 0 0 var(--tag); }
+.task { cursor: grab; isolation: isolate; }
+
+/* Rounded highlight behind the row (hover / done). */
+.task::after {
+  content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm); z-index: -1;
+}
+.task:hover::after { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.task.done::after { background: var(--done-bg); }
+
 .task input[type="checkbox"] {
-  margin: 4px 6px 0 7px; flex: none; cursor: pointer;
+  margin: 4px 6px 0 9px; flex: none; cursor: pointer;
   width: 13px; height: 13px; accent-color: var(--accent);
 }
+.task .time {
+  /* Small tinted pill so the time stands apart from the task text. */
+  flex: none; margin: 3px 5px 0 0; padding: 0 5px; border-radius: 999px;
+  font-size: 11px; line-height: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
 .task .text {
-  flex: 1; min-width: 0; padding: 3px 6px 3px 0; line-height: 15px;
+  flex: 1; min-width: 0; padding: 3px 8px 3px 0; line-height: 15px;
   overflow-wrap: anywhere; cursor: pointer;
 }
-.task .rep { color: var(--text-dim); font-size: 11px; padding: 3px 5px 0 0; flex: none; }
-.task:hover .text { text-decoration-color: currentColor; }
-.task:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.task .rep { color: var(--text-dim); font-size: 11px; padding: 3px 8px 0 0; flex: none; }
 
-.task.done { background: var(--done-bg); }
 .task.done .text { text-decoration: line-through; color: var(--done-text); }
+.task.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
+.task .task-tag { width: 8px; height: 8px; margin: 7px 9px 0 0; }
 
 .slot { cursor: text; }
-.slot:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.slot:hover::after {
+  content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
 .slot input {
-  width: 100%; border: 0; outline: 2px solid var(--accent); outline-offset: -2px;
-  background: var(--cell); padding: 3px 7px; height: var(--row-h);
+  width: calc(100% - 8px); margin: 1px 4px; border: 0; border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 2px var(--accent); outline: 0;
+  background: var(--cell); padding: 2px 8px; height: calc(var(--row-h) - 2px);
 }
 
 /* Drag and drop */
 .task.dragging { opacity: .4; }
-.day.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.day.drop-target { outline: 2px dashed var(--accent); outline-offset: -3px; }
 .task.drop-before::before, .slot.drop-before::before {
-  content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px;
-  background: var(--accent); z-index: 2;
+  content: ""; position: absolute; left: 4px; right: 4px; top: -2px; height: 3px;
+  border-radius: 3px; background: var(--accent); z-index: 2;
 }
-.slot { position: relative; }
 
 /* ---------- Dialogs ---------- */
 .dialog {
-  border: 0; border-radius: 12px; padding: 20px 22px 16px; width: min(440px, 94vw);
+  border: 0; border-radius: 16px; padding: 20px 22px 16px; width: min(440px, 94vw);
   background: var(--surface); color: var(--text); box-shadow: var(--shadow);
 }
 .dialog-wide { width: min(640px, 94vw); }
@@ -221,16 +254,17 @@ button, input, select { font: inherit; color: inherit; }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin: 0 0 14px; border: 0; padding: 0; }
 .field > span, .field > legend { font-weight: 700; font-size: 12px; padding: 0; }
-.field.inline { flex-direction: row; align-items: center; gap: 8px; }
-.field input[type="text"], .field input[type="number"], .field select {
-  border: 1px solid var(--day-border); border-radius: 6px; padding: 6px 8px; background: var(--cell);
+.field .optional { font-weight: 400; font-style: normal; color: var(--text-dim); }
+.field.inline, .inline { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.field input[type="text"], .field input[type="number"], .field input[type="time"], .field select {
+  border: 1px solid var(--day-border); border-radius: var(--radius-btn); padding: 6px 9px; background: var(--cell);
 }
 .field input[type="number"] { width: 72px; }
 
 .tag-picker { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  border: 1px solid var(--day-border); border-radius: 999px; padding: 4px 11px;
+  border: 1px solid var(--day-border); border-radius: 999px; padding: 4px 12px;
   background: var(--cell); cursor: pointer;
 }
 .tag-chip[aria-pressed="true"] {
@@ -241,8 +275,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .weekday-picker { flex-direction: row; gap: 4px; }
 .weekday-picker label {
-  width: 34px; text-align: center; border: 1px solid var(--day-border); border-radius: 6px;
-  padding: 5px 0; cursor: pointer; user-select: none;
+  width: 34px; height: 30px; line-height: 28px; text-align: center;
+  border: 1px solid var(--day-border); border-radius: 50%; cursor: pointer; user-select: none;
 }
 .weekday-picker input { display: none; }
 .weekday-picker label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -259,11 +293,14 @@ button, input, select { font: inherit; color: inherit; }
 .month-colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 8px; }
 .month-colors label { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; }
 .month-colors input[type="color"], .tag-editor input[type="color"] {
-  width: 44px; height: 28px; border: 1px solid var(--day-border); border-radius: 6px; padding: 2px; background: var(--cell); cursor: pointer;
+  width: 44px; height: 30px; border: 1px solid var(--day-border); border-radius: var(--radius-btn);
+  padding: 3px; background: var(--cell); cursor: pointer;
 }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .tag-editor { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .tag-editor .tag-row { display: flex; gap: 8px; align-items: center; }
-.tag-editor input[type="text"] { flex: 1; border: 1px solid var(--day-border); border-radius: 6px; padding: 5px 8px; background: var(--cell); }
+.tag-editor input[type="text"] { flex: 1; border: 1px solid var(--day-border); border-radius: var(--radius-btn); padding: 5px 9px; background: var(--cell); }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 900px) {

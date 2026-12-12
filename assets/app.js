@@ -1,4 +1,4 @@
-/* To Do calendar: data lives in localStorage, with a daily JSON backup
+/* Tally: a to-do calendar. Data lives in localStorage, with a daily JSON backup
    written to a folder you choose (File System Access API, Chrome/Edge). */
 (() => {
   'use strict';
@@ -11,26 +11,30 @@
   const DAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
+  // Follows the seasons, each month shading gradually into the next:
+  // winter blues -> spring greens -> summer yellows -> autumn oranges -> back to frost.
   const DEFAULT_MONTH_COLORS = [
-    '#a4c2f4', // Jan  icy blue
-    '#eab6d0', // Feb  pink
-    '#b6e3c1', // Mar  mint
-    '#cdb8ee', // Apr  lavender
-    '#ffe599', // May  butter yellow
-    '#9fdde3', // Jun  aqua
-    '#f7a8a0', // Jul  coral
-    '#f9cb9c', // Aug  peach
-    '#e6c88f', // Sep  harvest gold
-    '#f6b26b', // Oct  pumpkin
-    '#b6d7a8', // Nov  sage (your original sheet green)
-    '#e59999', // Dec  cranberry
+    '#a9c6ec', // Jan  icy blue
+    '#b0c9e0', // Feb  late-winter blue-grey
+    '#acd8cf', // Mar  thaw: blue-green
+    '#b3e0b0', // Apr  spring green
+    '#cbe6a0', // May  fresh lime
+    '#e6e696', // Jun  early-summer yellow-green
+    '#f6dc8a', // Jul  sunny yellow
+    '#f7c785', // Aug  late-summer gold
+    '#f2b27e', // Sep  amber
+    '#e99c76', // Oct  pumpkin
+    '#cfa39a', // Nov  dusky russet
+    '#b8b9da', // Dec  frosty lavender-blue
   ];
+  const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
+    '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
   const DEFAULT_TAGS = [
-    { id: 'urgent', name: 'Urgent', color: '#d93025' },
-    { id: 'hurry', name: 'Hurry', color: '#f29900' },
-    { id: 'normal', name: 'Normal', color: '#7f8790' },
     { id: 'relaxed', name: 'Relaxed', color: '#1e9e8a' },
+    { id: 'normal', name: 'Normal', color: '#7f8790' },
+    { id: 'urgent', name: 'Urgent', color: '#d93025' },
   ];
+  const DEFAULT_TAG_ID = 'normal'; // new tasks start with this tag
 
   // ---------- Small helpers ----------
   const $ = (sel) => document.querySelector(sel);
@@ -58,13 +62,18 @@
   };
   const todayKey = () => dateKey(new Date());
   const shortDate = (k) => { const d = parseKey(k); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  /** '14:30' -> '2:30p', '09:00' -> '9a' */
+  const fmtTime = (t) => {
+    const [h, m] = t.split(':').map(Number);
+    return `${h % 12 || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'a' : 'p'}`;
+  };
 
   // ---------- State ----------
   function defaultState() {
     return {
-      version: 1,
-      tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag }] }
-      recurring: [],      // [{ id, text, tag, freq, days, every, start, end, done:{}, skip:{} }]
+      version: 3,
+      tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
+      recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null },
     };
@@ -73,8 +82,8 @@
   function normalize(s) {
     const d = defaultState();
     s = s && typeof s === 'object' ? s : {};
-    return {
-      version: 1,
+    return migrate({
+      version: s.version || 1,
       tasks: s.tasks && typeof s.tasks === 'object' ? s.tasks : {},
       recurring: Array.isArray(s.recurring) ? s.recurring : [],
       settings: {
@@ -84,7 +93,32 @@
         tags: Array.isArray(s.settings?.tags) ? s.settings.tags : d.settings.tags,
       },
       meta: { ...d.meta, ...(s.meta || {}) },
-    };
+    });
+  }
+
+  /** Bring older saved data (and older backup files) up to date. */
+  function migrate(s) {
+    if (s.version < 2) {
+      // v2: tags trimmed to Relaxed / Normal / Urgent. "Hurry" tasks become Urgent.
+      const fix = (x) => { if (x.tag === 'hurry') x.tag = 'urgent'; };
+      Object.values(s.tasks).forEach((list) => list.forEach(fix));
+      s.recurring.forEach(fix);
+      const others = s.settings.tags.filter((t) => !['relaxed', 'normal', 'urgent', 'hurry'].includes(t.id));
+      s.settings.tags = [...DEFAULT_TAGS.map((def) => s.settings.tags.find((t) => t.id === def.id) || clone(def)), ...others];
+      s.version = 2;
+    }
+    if (s.version < 3) {
+      // v3: every task without a tag becomes Normal; seasonal month colors
+      // replace the old defaults (custom colors are kept).
+      const fix = (x) => { if (!x.tag) x.tag = DEFAULT_TAG_ID; };
+      Object.values(s.tasks).forEach((list) => list.forEach(fix));
+      s.recurring.forEach(fix);
+      if (s.settings.monthColors.every((c, i) => c.toLowerCase() === OLD_MONTH_COLORS[i])) {
+        s.settings.monthColors = DEFAULT_MONTH_COLORS.slice();
+      }
+      s.version = 3;
+    }
+    return s;
   }
 
   let state;
@@ -164,9 +198,9 @@
   function itemsFor(k) {
     const items = [];
     for (const r of state.recurring) {
-      if (occursOn(r, k)) items.push({ kind: 'rec', id: r.id, text: r.text, tag: r.tag, done: !!(r.done && r.done[k]), rule: r });
+      if (occursOn(r, k)) items.push({ kind: 'rec', id: r.id, text: r.text, tag: r.tag, time: r.time, done: !!(r.done && r.done[k]), rule: r });
     }
-    for (const t of state.tasks[k] || []) items.push({ kind: 'task', id: t.id, text: t.text, tag: t.tag, done: !!t.done });
+    for (const t of state.tasks[k] || []) items.push({ kind: 'task', id: t.id, text: t.text, tag: t.tag, time: t.time, done: !!t.done });
     return items;
   }
   const findRule = (id) => state.recurring.find((r) => r.id === id);
@@ -199,6 +233,7 @@
 
   // ---------- Tags ----------
   const tagById = (id) => state.settings.tags.find((t) => t.id === id);
+  const defaultTag = () => (tagById(DEFAULT_TAG_ID) ? DEFAULT_TAG_ID : null);
 
   // ---------- Rendering ----------
   const calendarEl = $('#calendar');
@@ -207,7 +242,7 @@
     const { y, m } = view;
     document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
     $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
-    document.title = `To Do · ${MONTH_NAMES[m]} ${y}`;
+    document.title = `Tally · ${MONTH_NAMES[m]} ${y}`;
 
     const first = new Date(y, m, 1);
     const startKey = addDays(dateKey(first), -first.getDay());
@@ -219,19 +254,27 @@
     const frag = document.createDocumentFragment();
     DAY_NAMES.forEach((n) => frag.append(el('div', { class: 'dow' }, n)));
 
+    // Every day in a week gets the same number of rows (busiest day + 1 free row),
+    // so a busy day never leaves a big empty gap under the other days.
+    const dayItems = Array.from({ length: weeks * 7 }, (_, i) => itemsFor(addDays(startKey, i)));
+    const weekRows = Array.from({ length: weeks }, (_, w) =>
+      Math.max(minRows, ...dayItems.slice(w * 7, w * 7 + 7).map((it) => it.length + 1)));
+
     for (let i = 0; i < weeks * 7; i++) {
       const k = addDays(startKey, i);
       const d = parseKey(k);
       const outside = d.getMonth() !== m;
-      const items = itemsFor(k);
+      const items = dayItems[i];
       const list = el('ul', { class: 'tasks' });
       for (const it of items) list.append(renderItem(it, k));
-      const fillers = Math.max(1, minRows - items.length);
-      for (let f = 0; f < fillers; f++) list.append(el('li', { class: 'slot', title: 'Click to add a task' }));
+      const fillers = weekRows[Math.floor(i / 7)] - items.length;
+      for (let f = 0; f < fillers; f++) list.append(el('li', { class: 'slot' }));
 
       frag.append(el('section', {
         class: 'day' + (outside ? ' outside' : '') + (k === today ? ' today' : ''),
         dataset: { date: k },
+        // Spill-over days use their own month's check-off color.
+        style: outside ? `--month:${state.settings.monthColors[d.getMonth()]}` : null,
       },
       el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
       list));
@@ -245,15 +288,17 @@
   function renderItem(it, k) {
     const tag = tagById(it.tag);
     const li = el('li', {
-      class: 'task' + (it.done ? ' done' : '') + (tag ? ' has-tag' : ''),
+      class: 'task' + (it.done ? ' done' : ''),
       draggable: 'true',
       dataset: { id: it.id, kind: it.kind },
-      style: tag ? `--tag:${tag.color}` : null,
       title: [tag ? tag.name : '', it.kind === 'rec' ? describeRule(it.rule) : ''].filter(Boolean).join(' · ') || null,
     },
     el('input', { type: 'checkbox', checked: it.done, 'aria-label': `Mark "${it.text}" done` }),
+    it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
     el('span', { class: 'text' }, it.text));
     if (it.kind === 'rec') li.append(el('span', { class: 'rep', 'aria-label': 'Repeating' }, '↻'));
+    // Tag: a small colored dot on the right side of the row.
+    if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
     return li;
   }
 
@@ -300,7 +345,7 @@
       finished = true;
       const text = input.value.trim();
       if (!text) { render(); return; }
-      mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: null }); });
+      mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
       if (keepGoing) {
         const next = calendarEl.querySelector(`.day[data-date="${k}"] .slot`);
         if (next) startInlineAdd(k, next);
@@ -370,7 +415,7 @@
         r.skip[from] = true;
         const done = !!(r.done && r.done[from]);
         if (r.done) delete r.done[from];
-        insertTask(to, { id: uid(), text: r.text, tag: r.tag || null, done }, beforeId, beforeIsRec);
+        insertTask(to, { id: uid(), text: r.text, tag: r.tag || null, time: r.time || null, done }, beforeId, beforeIsRec);
       }, `Moved "${findRule(id).text}" to ${shortDate(to)} (just this once)`);
       return;
     }
@@ -402,8 +447,7 @@
     el('label', { title: DAY_NAMES[i] }, el('input', { type: 'checkbox', value: String(i) }), s)));
 
   function renderTagPicker() {
-    const opts = [{ id: null, name: 'None', color: null }, ...state.settings.tags];
-    $('#task-tags').replaceChildren(...opts.map((t) => el('button', {
+    $('#task-tags').replaceChildren(...state.settings.tags.map((t) => el('button', {
       type: 'button', class: 'tag-chip', 'aria-pressed': String((pickedTag || null) === t.id),
       style: t.color ? `--tag:${t.color}` : null,
       onclick: () => { pickedTag = t.id; renderTagPicker(); },
@@ -425,6 +469,7 @@
     $('#task-dialog-title').textContent = `${isRec ? 'Repeating task' : 'Task'} · ${DAY_NAMES[parseKey(k).getDay()]} ${shortDate(k)}`;
     $('#task-text').value = src.text;
     pickedTag = src.tag || null;
+    $('#task-time').value = src.time || '';
     renderTagPicker();
     $('#task-repeat').value = isRec ? src.freq : 'none';
     const days = isRec && src.freq === 'weekly' ? src.days : [parseKey(k).getDay()];
@@ -452,6 +497,7 @@
     const text = $('#task-text').value.trim();
     if (!text || !editing) return;
     const rep = readRepeat();
+    const time = $('#task-time').value || null;
     if (rep && rep.freq === 'weekly' && !rep.days.length) {
       toast('Pick at least one day for a weekly repeat');
       return;
@@ -460,14 +506,14 @@
     mutate(() => {
       if (kind === 'task') {
         const t = findTask(k, id);
-        if (!rep) { t.text = text; t.tag = pickedTag; return; }
+        if (!rep) { t.text = text; t.tag = pickedTag; t.time = time; return; }
         // One-off → repeating: the series starts on this day.
         state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
         if (!state.tasks[k].length) delete state.tasks[k];
-        const rule = { id: uid(), text, tag: pickedTag, ...rep, start: k, end: null, done: {}, skip: {} };
+        const rule = { id: uid(), text, tag: pickedTag, time, ...rep, start: k, end: null, done: {}, skip: {} };
         if (rep.freq === 'weekly' && !rep.days.includes(parseKey(k).getDay())) {
           // This day isn't one of the chosen weekdays: keep it as a one-off too.
-          insertTask(k, { id: uid(), text, tag: pickedTag, done: t.done }, null, false);
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, done: t.done }, null, false);
         } else if (t.done) rule.done[k] = true;
         state.recurring.push(rule);
       } else {
@@ -476,17 +522,18 @@
           // Repeating → one-off: stop the series here, keep this day as a single task.
           const done = !!(rule.done && rule.done[k]);
           endRule(rule, k);
-          insertTask(k, { id: uid(), text, tag: pickedTag, done }, null, true);
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, done }, null, true);
           return;
         }
         const r = splitRule(rule, k);
-        Object.assign(r, { text, tag: pickedTag, freq: rep.freq, days: rep.days, every: rep.every });
+        Object.assign(r, { text, tag: pickedTag, time, freq: rep.freq, days: rep.days, every: rep.every });
       }
     });
     taskDialog.close();
   });
 
   $('#task-cancel').addEventListener('click', () => taskDialog.close());
+  $('#task-time-clear').addEventListener('click', () => { $('#task-time').value = ''; });
   $('#task-delete').addEventListener('click', () => {
     const { k, id } = editing;
     const t = findTask(k, id);
@@ -568,8 +615,8 @@
       el('button', { type: 'button', class: 'btn btn-quiet', title: 'Remove tag', onclick: () => {
         mutate(() => {
           state.settings.tags = state.settings.tags.filter((x) => x !== t);
-          for (const list of Object.values(state.tasks)) for (const x of list) if (x.tag === t.id) x.tag = null;
-          for (const r of state.recurring) if (r.tag === t.id) r.tag = null;
+          for (const list of Object.values(state.tasks)) for (const x of list) if (x.tag === t.id) x.tag = defaultTag();
+          for (const r of state.recurring) if (r.tag === t.id) r.tag = defaultTag();
         }, `Removed tag "${t.name}"`);
         renderTagEditor();
       } }, '✕'))));
@@ -590,7 +637,7 @@
       const existing = state.tasks[k] = state.tasks[k] || [];
       for (const t of list) {
         if (existing.some((x) => x.text.toLowerCase() === t.text.toLowerCase())) continue;
-        existing.push({ id: uid(), text: t.text, done: !!t.done, tag: null });
+        existing.push({ id: uid(), text: t.text, done: !!t.done, tag: defaultTag() });
         added++;
       }
     }
@@ -614,152 +661,130 @@
   });
 
   // ---------- Backups ----------
-  // Uses the File System Access API: you pick a folder once, and the page then
-  // writes todo-backup-YYYY-MM-DD.json there (today's file is refreshed as you
-  // make changes; the last 30 days are kept).
-  const canPickFolder = 'showDirectoryPicker' in window;
-  let backupDir = null;      // FileSystemDirectoryHandle
-  let backupState = 'none';  // none | ok | needs-permission | unsupported | error
+  // Backups go through the local helper (tools/serve.py, started by
+  // "Open Tally.cmd"), which writes backups/tally-backup-YYYY-MM-DD.json.
+  // Chrome won't let a page opened straight from a file write to folders,
+  // so a file:// copy can only download a copy or move its tasks over.
+  const HELPER = 'http://127.0.0.1:8765';
+  // Any 127.0.0.1 http page is served by the helper (tests use another port).
+  const viaHelper = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+  let backupState = viaHelper ? 'pending' : 'file'; // pending | ok | error | file
   let bannerDismissed = false;
 
-  const idb = (() => {
-    let dbp;
-    const open = () => dbp || (dbp = new Promise((res, rej) => {
-      const r = indexedDB.open('todoCalendar', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('kv');
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-    }));
-    const tx = async (mode, fn) => {
-      const db = await open();
-      return new Promise((res, rej) => {
-        const t = db.transaction('kv', mode);
-        const req = fn(t.objectStore('kv'));
-        t.oncomplete = () => res(req && req.result);
-        t.onerror = () => rej(t.error);
-      });
-    };
-    return {
-      get: (k) => tx('readonly', (s) => s.get(k)),
-      set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
-    };
-  })();
-
-  async function hasPermission(ask) {
-    if (!backupDir) return false;
-    const opts = { mode: 'readwrite' };
-    let p = await backupDir.queryPermission(opts);
-    if (p !== 'granted' && ask) p = await backupDir.requestPermission(opts);
-    return p === 'granted';
-  }
-
-  async function writeBackup(ask) {
-    if (!canPickFolder) { backupState = 'unsupported'; renderBackupStatus(); return false; }
-    if (!backupDir) { backupState = 'none'; renderBackupStatus(); return false; }
+  async function writeBackup() {
+    if (!viaHelper) { renderBackupStatus(); return false; }
+    const today = todayKey();
+    const snapshot = { ...state, meta: { ...state.meta, lastBackupDate: today, lastBackupAt: new Date().toISOString() } };
     try {
-      if (!(await hasPermission(ask))) { backupState = 'needs-permission'; renderBackupStatus(); return false; }
-      const today = todayKey();
-      const snapshot = { ...state, meta: { ...state.meta, lastBackupDate: today, lastBackupAt: new Date().toISOString() } };
-      const fh = await backupDir.getFileHandle(`todo-backup-${today}.json`, { create: true });
-      const w = await fh.createWritable();
-      await w.write(JSON.stringify(snapshot, null, 2));
-      await w.close();
+      const res = await fetch(`/api/backup?date=${today}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
+      });
+      if (!res.ok) throw new Error(`helper said ${res.status}`);
       // Only mark as backed up once the file is really written.
       state.meta.lastBackupDate = snapshot.meta.lastBackupDate;
       state.meta.lastBackupAt = snapshot.meta.lastBackupAt;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      await pruneBackups();
       backupState = 'ok';
     } catch (e) {
-      console.error('Backup failed', e);
+      console.warn('Backup failed', e);
       backupState = 'error';
     }
     renderBackupStatus();
     return backupState === 'ok';
   }
 
-  async function pruneBackups() {
-    const names = [];
-    for await (const [name, h] of backupDir.entries()) {
-      if (h.kind === 'file' && /^todo-backup-\d{4}-\d{2}-\d{2}\.json$/.test(name)) names.push(name);
-    }
-    names.sort();
-    for (const n of names.slice(0, Math.max(0, names.length - BACKUPS_TO_KEEP))) await backupDir.removeEntry(n);
-  }
-
-  // Refresh today's backup a few seconds after changes, if we already have permission.
+  // Refresh today's backup a few seconds after each change.
   let quietTimer = null;
   function scheduleQuietBackup() {
-    if (!backupDir || backupState === 'needs-permission') return;
+    if (!viaHelper) return;
     clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => writeBackup(false), 4000);
-  }
-
-  async function chooseBackupFolder() {
-    try {
-      const dir = await window.showDirectoryPicker({ id: 'todo-backups', mode: 'readwrite' });
-      backupDir = dir;
-      await idb.set('backupDir', dir);
-      if (await writeBackup(true)) toast(`Backups will be saved to the "${dir.name}" folder`);
-    } catch (e) {
-      if (e.name !== 'AbortError') toast('Could not use that folder: ' + e.message);
-    }
-    renderBackupInfo();
+    quietTimer = setTimeout(writeBackup, 3000);
   }
 
   function downloadBackup() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: `todo-backup-${todayKey()}.json` });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `tally-backup-${todayKey()}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  /** From a file:// copy: send this browser's tasks to the helper and open the helper's page. */
+  function moveToHelper() {
+    const form = el('form', { method: 'POST', action: `${HELPER}/api/handoff` },
+      el('input', { type: 'hidden', name: 'data', value: JSON.stringify(state) }));
+    document.body.append(form);
+    form.submit();
+  }
+
+  /** On the helper's page: pick up tasks sent over from a file:// copy. */
+  async function takeHandoff() {
+    history.replaceState(null, '', location.pathname);
+    try {
+      const res = await fetch('/api/handoff');
+      if (!res.ok) return false;
+      const data = await res.json();
+      const hasTasks = Object.keys(state.tasks).length || state.recurring.length;
+      if (hasTasks && !isFirstRun &&
+        !confirm('Replace the tasks on this page with the ones you just moved over? (Ctrl+Z undoes it.)')) return false;
+      mutate(() => { state = normalize(data); }, 'Your tasks were moved over. Backups are on.');
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /** On the helper's page with empty storage: bring back the newest backup. */
+  async function restoreLatestBackup() {
+    try {
+      const res = await fetch('/api/backup/latest');
+      if (!res.ok) return false;
+      state = normalize(await res.json());
+      persist();
+      setTimeout(() => toast('Restored your latest backup'), 300);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function renderBackupStatus() {
     const btn = $('#backup-status');
-    const last = state.meta.lastBackupDate;
-    const backedUpToday = last === todayKey();
-    btn.classList.toggle('warn', !backedUpToday);
-    btn.textContent = backedUpToday ? '✓ Backed up today' : (last ? `⚠ Last backup ${shortDate(last)}` : '⚠ Not backed up');
+    const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
+    btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
+    btn.textContent = backupState === 'file' ? '⚠ Backups off'
+      : backupState === 'error' ? '⚠ Backup helper not running'
+        : backedUpToday ? '✓ Backed up today' : 'Backing up…';
 
-    const banner = $('#backup-banner');
     let text = '', action = '';
-    if (!backedUpToday && !bannerDismissed) {
-      if (backupState === 'unsupported') { text = 'This browser can’t save to a folder automatically. Download a backup copy instead.'; action = 'Download backup'; }
-      else if (backupState === 'needs-permission') { text = `Today’s backup is waiting for permission to write to the "${backupDir.name}" folder.`; action = 'Back up now'; }
-      else if (backupState === 'none') { text = 'Choose a folder for daily backups (e.g. the backups folder in this project).'; action = 'Choose folder'; }
-      else if (backupState === 'error') { text = 'The last backup attempt failed.'; action = 'Try again'; }
+    if (!bannerDismissed && backupState === 'file') {
+      text = 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time).';
+      action = 'Move my tasks';
+    } else if (!bannerDismissed && backupState === 'error') {
+      text = 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.';
+      action = 'Try again';
     }
-    banner.hidden = !text;
+    $('#backup-banner').hidden = !text;
     $('#backup-banner-text').textContent = text;
     $('#backup-banner-btn').textContent = action;
   }
 
   function renderBackupInfo() {
     const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString() : 'never';
-    $('#set-backup-info').textContent = !canPickFolder
-      ? `Automatic folder backups need Chrome or Edge. Last backup: ${last}.`
-      : (backupDir ? `Saving daily to the "${backupDir.name}" folder (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`
-        : `No backup folder chosen yet. Last backup: ${last}.`);
-    $('#choose-backup-folder').hidden = !canPickFolder;
-    $('#backup-now').hidden = !canPickFolder;
+    $('#set-backup-info').textContent = viaHelper
+      ? `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`
+      : 'Backups only work when the calendar is opened with “Open Tally.cmd”. You can still download a copy.';
+    $('#backup-now').hidden = !viaHelper;
   }
 
   function onBackupAction() {
-    if (backupState === 'unsupported') return downloadBackup();
-    if (backupState === 'none') return chooseBackupFolder();
-    return writeBackup(true).then((ok) => ok && toast('Backed up'));
+    if (backupState === 'file') return moveToHelper();
+    return writeBackup().then((ok) => ok && toast('Backed up'));
   }
 
   $('#backup-banner-btn').addEventListener('click', onBackupAction);
   $('#backup-banner-close').addEventListener('click', () => { bannerDismissed = true; renderBackupStatus(); });
   $('#backup-status').addEventListener('click', () => {
-    if (state.meta.lastBackupDate === todayKey()) return openSettings();
+    if (backupState === 'ok') return openSettings();
     onBackupAction();
   });
-  $('#choose-backup-folder').addEventListener('click', chooseBackupFolder);
   $('#backup-now').addEventListener('click', async () => {
-    if (!backupDir) return chooseBackupFolder();
-    if (await writeBackup(true)) toast('Backed up');
+    if (await writeBackup()) toast('Backed up');
     renderBackupInfo();
   });
   $('#download-backup').addEventListener('click', downloadBackup);
@@ -769,7 +794,7 @@
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!data || typeof data.tasks !== 'object') throw new Error('not a To Do backup file');
+      if (!data || typeof data.tasks !== 'object') throw new Error('not a Tally backup file');
       if (!confirm(`Replace everything with the backup "${file.name}"? (You can undo with Ctrl+Z.)`)) return;
       mutate(() => { state = normalize(data); }, `Restored ${file.name}`);
       applyTheme();
@@ -779,19 +804,13 @@
     }
   });
 
-  async function initBackups() {
-    if (!canPickFolder) { backupState = 'unsupported'; renderBackupStatus(); return; }
-    try { backupDir = (await idb.get('backupDir')) || null; } catch (e) { backupDir = null; }
-    if (!backupDir) { backupState = 'none'; renderBackupStatus(); return; }
-    await writeBackup(false);
-  }
   // Catch the day rolling over while the page stays open.
-  setInterval(() => { if (state.meta.lastBackupDate !== todayKey()) writeBackup(false); }, 30 * 60 * 1000);
+  setInterval(() => { if (state.meta.lastBackupDate !== todayKey()) writeBackup(); }, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      // Redraw only if the date changed (moves the "today" highlight).
-      if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
-      if (state.meta.lastBackupDate !== todayKey()) writeBackup(false); }
+    if (document.visibilityState !== 'visible') return;
+    // Redraw only if the date changed (moves the "today" highlight).
+    if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
+    if (state.meta.lastBackupDate !== todayKey()) writeBackup();
   });
 
   // ---------- Toast ----------
@@ -821,12 +840,19 @@
   $('#today-btn').addEventListener('click', goToday);
 
   // ---------- Start ----------
-  if (isFirstRun && window.TODO_IMPORT) {
-    const n = importSheet();
-    persist();
-    setTimeout(() => toast(`Imported ${n} tasks from ${window.TODO_IMPORT.source}`), 300);
-  }
-  applyTheme();
-  render();
-  initBackups();
+  (async () => {
+    // Save right away so any data-format upgrade (migrate) sticks.
+    if (!isFirstRun) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    let loaded = false;
+    if (viaHelper && new URLSearchParams(location.search).has('handoff')) loaded = await takeHandoff();
+    if (!loaded && isFirstRun && viaHelper) loaded = await restoreLatestBackup();
+    if (!loaded && isFirstRun && window.TODO_IMPORT) {
+      const n = importSheet();
+      persist();
+      setTimeout(() => toast(`Imported ${n} tasks from ${window.TODO_IMPORT.source}`), 300);
+    }
+    applyTheme();
+    render();
+    writeBackup();
+  })();
 })();
