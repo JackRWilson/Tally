@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,9 +19,10 @@
       var t = s.theme && s.theme !== 'system' ? s.theme
         : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
       document.documentElement.dataset.theme = t;
-    } catch (e) {}
+    } catch (e) { }
   </script>
 </head>
+
 <body>
   <header class="topbar">
     <div class="topbar-left">
@@ -43,7 +45,8 @@
   </div>
 
   <main class="layout">
-    <button id="prev-month" class="side-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
+    <button id="prev-month" class="side-arrow" title="Previous month (&larr;)"
+      aria-label="Previous month">&#8249;</button>
     <div id="calendar" class="calendar"></div>
     <button id="next-month" class="side-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
   </main>
@@ -143,7 +146,8 @@
         <div class="button-row">
           <button type="button" id="backup-now" class="btn">Back up now</button>
           <button type="button" id="download-backup" class="btn">Download a copy</button>
-          <label class="btn">Restore from file…<input id="restore-file" type="file" accept=".json,application/json" hidden></label>
+          <label class="btn">Restore from file…<input id="restore-file" type="file" accept=".json,application/json"
+              hidden></label>
         </div>
       </section>
 
@@ -162,4 +166,5 @@
   <script src="assets/import-data.js" onerror="void 0"></script>
   <script src="assets/app.js"></script>
 </body>
+
 </html>
