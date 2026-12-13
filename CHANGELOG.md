@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.17.3
+- Backup helper: a second copy now exits instead of quietly sharing the port on Windows (copies were piling up)
+- The helper can start with Windows (Startup folder shortcut, no browser tab)
+
 ## 1.17.2
 - A tab left open makes each new day's backup on its own: checked every minute, right after midnight and when the computer wakes; failed tries are retried
 - "Saving…" / "✓ Saved" in the bottom bar shows when changes are saved in this browser

@@ -146,6 +146,17 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    # On Windows "reuse address" lets a second copy share the port, so copies
+    # pile up (e.g. Open Tally.cmd plus the Startup shortcut). Claim it exclusively
+    # instead, so a second copy sees the port is taken and bows out.
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
     def handle_error(self, request, client_address):
         # A browser cancelling a download mid-way isn't an error worth printing.
         if not isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
