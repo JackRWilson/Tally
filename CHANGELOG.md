@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.16.0
+- New setting: continuous scroll in month view. Months stack into one long list of weeks that keeps loading as you scroll up or down
+- The title, month color, logo and season follow the month you've scrolled to; days outside it are greyed out
+- Arrows, Today and the month picker scroll to the month instead of switching pages
+- The top bar now stays pinned on long pages
+
 ## 1.15.0
 - The month's color is now the app's theme color: logo, Today, highlight, selection, bell dot, buttons and a finished progress bar all follow it
 - New logo (a T with a check mark), freestanding with no box; the browser tab icon follows the month too

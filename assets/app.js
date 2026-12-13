@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.15.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.16.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -77,7 +77,7 @@
       version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
-      settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      settings: { theme: 'system', minRows: 8, continuous: false, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
     };
   }
@@ -218,6 +218,11 @@
     const old = view;
     view = { ...view, ...v };
     sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    if (continuousOn()) {
+      // In the continuous list another month is just further up or down: scroll to it.
+      if (old.mode === 'month') { scrollToMonth(view.y, view.m); return Promise.resolve(); }
+      cont = null; // coming from week/year: rebuild around the chosen month
+    }
     let kind = null;
     if (old.mode !== view.mode) kind = MODE_SIZE[view.mode] > MODE_SIZE[old.mode] ? 'zoom-out' : 'zoom-in';
     else {
@@ -232,7 +237,7 @@
       if (a !== b) kind = b > a ? 'next' : 'prev';
     }
     // A new period starts at the top of the page.
-    const draw = () => { render(); if (kind) window.scrollTo(0, 0); };
+    const draw = () => { render(); if (kind && !continuousOn()) window.scrollTo(0, 0); };
     if (!kind || !document.startViewTransition || reduceMotion.matches) {
       draw();
       return Promise.resolve();
@@ -344,6 +349,7 @@
       $('#month-title').textContent = String(y);
       return renderYear();
     }
+    if (continuousOn()) return renderContinuous();
     calendarEl.className = 'calendar' + (isWeek ? ' week' : '');
 
     let startKey, weeks;
@@ -396,6 +402,121 @@
     paintCursor(false);
     paintSelection();
   }
+
+  // ---------- Continuous month view ----------
+  // Months stacked into one long list of weeks. `cont` is the span drawn, as
+  // month numbers (year * 12 + month); it grows as you scroll near either end.
+  // The title, colors and season follow whichever month is at the top.
+  let cont = null, contScrollTo = null;
+  const CONT_MAX = 24;
+  const monthNo = (y, m) => y * 12 + m;
+  const continuousOn = () => view.mode === 'month' && !!state.settings.continuous;
+
+  function renderContinuous() {
+    const here = monthNo(view.y, view.m);
+    if (!cont || here < cont.from || here > cont.to) {
+      cont = { from: here - 3, to: here + 3 };
+      contScrollTo = here;
+    }
+    calendarEl.className = 'calendar continuous';
+    $('#month-title').textContent = `${MONTH_NAMES[view.m]} ${view.y}`;
+    const first = new Date(Math.floor(cont.from / 12), cont.from % 12, 1);
+    const last = new Date(Math.floor(cont.to / 12), cont.to % 12 + 1, 0);
+    const startKey = addDays(dateKey(first), -first.getDay());
+    const weeks = Math.ceil((dayDiff(startKey, dateKey(last)) + 1) / 7);
+    const minRows = Math.max(1, Number(state.settings.minRows) || 1);
+    const today = todayKey();
+
+    const frag = document.createDocumentFragment();
+    DAY_NAMES.forEach((n) => frag.append(el('div', { class: 'dow' }, n)));
+    for (let w = 0; w < weeks; w++) {
+      const keys = Array.from({ length: 7 }, (_, i) => addDays(startKey, w * 7 + i));
+      const items = keys.map((k) => itemsFor(k));
+      const rows = Math.max(minRows, ...items.map((it) => it.length + 1));
+      keys.forEach((k, i) => {
+        const list = el('ul', { class: 'tasks' });
+        for (const it of items[i]) list.append(renderItem(it, k));
+        for (let f = items[i].length; f < rows; f++) list.append(el('li', { class: 'slot' }));
+        frag.append(el('section', {
+          class: 'day' + (k.slice(0, 7) !== `${view.y}-${pad(view.m + 1)}` ? ' outside' : '') + (k === today ? ' today' : ''),
+          dataset: { date: k },
+          style: `--month:${state.settings.monthColors[parseKey(k).getMonth()]}`, // each day in its own month's color
+        },
+        el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
+        list));
+      });
+    }
+    calendarEl.replaceChildren(frag);
+    paintCursor(false);
+    paintSelection();
+    if (contScrollTo != null) {
+      const target = contScrollTo; contScrollTo = null;
+      scrollToMonth(Math.floor(target / 12), target % 12, true);
+    }
+  }
+
+  const headerBottom = () => $('.topbar').offsetHeight + (calendarEl.querySelector('.dow')?.offsetHeight || 0);
+  // A month starts at the week holding its 1st.
+  const firstDayEl = (no) => dayEl(`${Math.floor(no / 12)}-${pad(no % 12 + 1)}-01`);
+
+  /** Bring a month's first week up under the headers (drawing more months if needed). */
+  function scrollToMonth(y, m, instant) {
+    const no = monthNo(y, m);
+    if (!cont || no < cont.from || no > cont.to) { cont = null; render(); return; } // render scrolls there
+    const first = firstDayEl(no);
+    if (!first) return;
+    const top = window.scrollY + first.getBoundingClientRect().top - headerBottom() - 6;
+    window.scrollTo({ top, behavior: instant || reduceMotion.matches ? 'auto' : 'smooth' });
+  }
+
+  /** Redraw with a different span while keeping what's on screen where it is. */
+  function redrawKeepingPlace() {
+    const anchor = [...calendarEl.querySelectorAll('.day')].find((n) => n.getBoundingClientRect().bottom > 0);
+    const k = anchor && anchor.dataset.date, before = anchor && anchor.getBoundingClientRect().top;
+    render();
+    const now = k && dayEl(k);
+    if (now) window.scrollBy(0, now.getBoundingClientRect().top - before);
+  }
+
+  let contTick = false;
+  window.addEventListener('scroll', () => {
+    if (!continuousOn() || contTick) return;
+    contTick = true;
+    requestAnimationFrame(() => {
+      contTick = false;
+      if (!continuousOn() || !cont) return;
+      // Near either end: draw three more months there (and drop far-away ones).
+      const room = 900;
+      if (window.scrollY < room) {
+        cont.from -= 3; if (cont.to - cont.from > CONT_MAX) cont.to = cont.from + CONT_MAX;
+        return redrawKeepingPlace();
+      }
+      if (document.documentElement.scrollHeight - window.scrollY - window.innerHeight < room) {
+        cont.to += 3; if (cont.to - cont.from > CONT_MAX) cont.from = cont.to - CONT_MAX;
+        return redrawKeepingPlace();
+      }
+      // The month whose 1st has passed a third of the way down the screen is "this month".
+      const line = headerBottom() + (window.innerHeight - headerBottom()) / 3;
+      let no = null;
+      for (const n of calendarEl.querySelectorAll('.day[data-date$="-01"]')) {
+        if (n.getBoundingClientRect().top > line) break;
+        const d = parseKey(n.dataset.date);
+        no = monthNo(d.getFullYear(), d.getMonth());
+      }
+      if (no == null) no = cont.from;
+      if (no === monthNo(view.y, view.m)) return;
+      const y = Math.floor(no / 12), m = no % 12;
+      const t = new Date();
+      view = { ...view, y, m, d: y === t.getFullYear() && m === t.getMonth() ? t.getDate() : 1 };
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+      $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
+      document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
+      // Grey out the days that aren't in the new month.
+      for (const n of calendarEl.querySelectorAll('.day')) n.classList.toggle('outside', n.dataset.date.slice(0, 7) !== `${y}-${pad(m + 1)}`);
+      updateFavicon();
+      renderSeason();
+    });
+  }, { passive: true });
 
   /** Bottom bar: how many of today's tasks are done, with a slim bar that turns
       green with a check once everything is done. Redrawn on every change. */
@@ -1215,6 +1336,7 @@
   function openSettings() {
     $('#set-theme').value = state.settings.theme || 'system';
     $('#set-min-rows').value = state.settings.minRows;
+    $('#set-continuous').checked = !!state.settings.continuous;
     renderMonthColorInputs();
     renderTagEditor();
     renderImportInfo();
@@ -1226,6 +1348,13 @@
   $('#set-min-rows').addEventListener('change', (e) => {
     state.settings.minRows = Math.max(1, Math.min(20, Number(e.target.value) || 1));
     persist(); render();
+  });
+
+  $('#set-continuous').addEventListener('change', (e) => {
+    state.settings.continuous = e.target.checked;
+    cont = null;
+    persist(); render();
+    if (!e.target.checked) window.scrollTo(0, 0);
   });
 
   function renderMonthColorInputs() {
