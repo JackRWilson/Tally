@@ -168,6 +168,25 @@
   </dialog>
 
   <!-- Settings -->
+  <dialog id="day-dialog" class="dialog day-dialog" aria-labelledby="day-title">
+    <div class="day-view-head">
+      <button type="button" id="day-prev" class="nav-arrow" title="Previous day (&larr;)" aria-label="Previous day">&#8249;</button>
+      <div class="day-view-title">
+        <h2 id="day-title"></h2>
+        <div class="day-view-sub"><span id="day-count"></span><span id="day-bar" class="sb-bar" aria-hidden="true"></span></div>
+      </div>
+      <button type="button" id="day-next" class="nav-arrow" title="Next day (&rarr;)" aria-label="Next day">&#8250;</button>
+    </div>
+    <ul id="day-list" class="day-list"></ul>
+    <form id="day-add" class="day-add">
+      <input id="day-add-text" type="text" autocomplete="off" placeholder="Add a task" aria-label="Add a task">
+    </form>
+    <div class="dialog-actions">
+      <span class="day-hint">Click a task to edit it · the trash can deletes it</span>
+      <div class="right"><button type="button" class="btn" id="day-close">Close</button></div>
+    </div>
+  </dialog>
+
   <dialog id="settings-dialog" class="dialog dialog-wide">
     <form method="dialog">
       <h2>Settings</h2>
@@ -266,7 +285,7 @@
         <h3>Mouse</h3>
         <table class="shortcuts">
           <tr><td>Click</td><td>Move the highlight to a task, or to a day’s empty row. Keys always act on the highlight, never on where the mouse is</td></tr>
-          <tr><td>Double-click</td><td>Open the task’s editing window</td></tr>
+          <tr><td>Double-click</td><td>On a task: open its editing window. On a day: open the day view</td></tr>
           <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
           <tr><td>Click outside a window</td><td>Close it (pop-ups, menus and dialogs)</td></tr>
           <tr><td>Drag</td><td>Move a task to another day</td></tr>

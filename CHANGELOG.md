@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.17.0
+- Day view: double-click a day's date bar or an empty row to see everything on it, with times, tags, full descriptions and checkboxes
+- Click a task there to edit it, type to add one, step days with the arrows; the window stays the same size and scrolls when a day is full
+- Delete from the day view with the trash can or the Delete key (repeating tasks are skipped for that day)
+- Undo works inside open windows: the toast's Undo button and Ctrl+Z / Ctrl+Y
+
 ## 1.16.0
 - New setting: continuous scroll in month view. Months stack into one long list of weeks that keeps loading as you scroll up or down
 - The title, month color, logo and season follow the month you've scrolled to; days outside it are greyed out

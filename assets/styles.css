@@ -528,6 +528,63 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .weekday-picker label:has(input:checked) { color: #102040; }
 
 .note { color: var(--text-dim); font-size: 12px; margin: 0 0 12px; }
+/* ---------- Day view ---------- */
+.day-dialog { width: min(560px, 94vw); padding-top: 16px; }
+.day-view-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.day-view-title { flex: 1; text-align: center; }
+.day-view-title h2 { margin: 0; }
+.day-view-sub { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+.day-dialog.complete .day-view-sub { color: var(--accent); font-weight: 700; }
+.day-dialog.complete .sb-seg { background: var(--accent); }
+.day-list {
+  --day-row-h: 40px;
+  list-style: none; margin: 0; padding: 0; overflow-y: auto; border-top: 1px solid var(--grid);
+  height: min(calc(var(--day-rows, 8) * var(--day-row-h) + 1px), 60vh); /* +1px: the top border */
+}
+.day-item {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 6px 9px; min-height: var(--day-row-h);
+  box-sizing: border-box; border-bottom: 1px solid var(--grid);
+}
+.day-item input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 2px 0 0; cursor: pointer;
+  width: 15px; height: 15px; border-radius: 3px; border: 1.5px solid var(--text-dim); background: transparent; position: relative;
+}
+.day-item input[type="checkbox"]:checked { background: var(--check); border-color: var(--check); }
+.day-item input[type="checkbox"]:checked::after {
+  content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+:root[data-theme="dark"] .day-item input[type="checkbox"]:checked::after { border-color: #202020; }
+.day-time { flex: none; width: 52px; padding-top: 1px; }
+.day-time .time {
+  display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 700;
+  color: var(--tag, var(--accent)); background: color-mix(in srgb, var(--tag, var(--accent)) 16%, transparent);
+}
+.day-body {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left;
+  border: 0; background: none; padding: 0; color: var(--text); font: inherit; cursor: pointer;
+}
+.day-body:hover .day-text { text-decoration: underline; text-decoration-color: var(--text-dim); }
+.day-text { font-size: 14px; line-height: 18px; overflow-wrap: anywhere; }
+.day-text .rep { color: var(--text-dim); font-size: 12px; }
+.day-notes { font-size: 12px; color: var(--text-dim); white-space: pre-wrap; overflow-wrap: anywhere; }
+.day-tag { flex: none; display: flex; align-items: center; gap: 6px; padding-top: 2px; font-size: 12px; color: var(--text-dim); }
+.day-item.done .day-text { text-decoration: line-through; color: var(--text-dim); }
+.day-item.done .day-tag .tag-dot { background: color-mix(in srgb, var(--text) 30%, transparent); }
+.day-item.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
+.day-add input {
+  width: 100%; margin-top: 10px; padding: 8px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--day-border); background: var(--cell); color: var(--text);
+}
+.day-add input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.day-hint { font-size: 11px; color: var(--text-dim); align-self: center; }
+.day-del {
+  flex: none; display: grid; place-items: center; width: 26px; height: 24px; margin: -3px -2px -3px 0;
+  border: 0; border-radius: 6px; background: none; color: var(--text-dim); cursor: pointer; opacity: .35;
+}
+.day-item:hover .day-del, .day-del:focus-visible { opacity: 1; }
+.day-del:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+
 /* ---------- Continuous month view ---------- */
 .check-field small { display: block; font-size: 11px; color: var(--text-dim); font-weight: 400; margin-top: 2px; }
 

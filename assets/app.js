@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.16.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.17.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -341,6 +341,7 @@
     $('#redo-btn').disabled = !redoStack.length;
     renderTodayProgress();
     updateBell();
+    if (dayDialog.open) renderDayView();
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
@@ -518,6 +519,111 @@
     });
   }, { passive: true });
 
+  // ---------- Day view ----------
+  // Double-click a day: everything on it in one list, with times, tags,
+  // descriptions and checkboxes. Click a task to edit it; type to add one.
+  const dayDialog = $('#day-dialog');
+  let dayViewKey = null;
+
+  function openDayView(k) {
+    dayViewKey = k;
+    if (!dayDialog.open) dayDialog.showModal(); // open first so the rows can be measured
+    renderDayView();
+    $('#day-add-text').value = '';
+    $('#day-add-text').focus();
+  }
+  const TRASH_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></svg>';
+  function delBtn(it) {
+    const b = el('button', {
+      type: 'button', class: 'day-del',
+      title: it.kind === 'rec' ? 'Skip on this day (Delete)' : 'Delete (Delete)',
+      'aria-label': it.kind === 'rec' ? `Skip "${it.text}" on this day` : `Delete "${it.text}"`,
+    });
+    b.innerHTML = TRASH_SVG;
+    return b;
+  }
+  function renderDayView() {
+    const k = dayViewKey;
+    const d = parseKey(k);
+    const items = itemsFor(k);
+    const n = items.length, done = items.filter((it) => it.done).length;
+    const today = todayKey();
+    const rel = k === today ? 'Today · ' : k === addDays(today, 1) ? 'Tomorrow · ' : k === addDays(today, -1) ? 'Yesterday · ' : '';
+    $('#day-title').textContent = `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+    dayDialog.style.setProperty('--month', state.settings.monthColors[d.getMonth()]);
+    $('#day-count').textContent = rel + (!n ? 'Nothing planned' : done === n ? `All ${n} done` : `${done} of ${n} done`);
+    dayDialog.classList.toggle('complete', n > 0 && done === n);
+    renderSegments($('#day-bar'), n, done);
+    $('#day-list').replaceChildren(...items.map((it) => {
+      const tag = tagById(it.tag);
+      return el('li', {
+        class: 'day-item' + (it.done ? ' done' : ''), dataset: { kind: it.kind, id: it.id },
+        style: tag ? `--tag:${tag.color}` : null,
+      },
+      el('input', { type: 'checkbox', checked: it.done, 'aria-label': `Mark "${it.text}" done` }),
+      el('span', { class: 'day-time' }, it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null),
+      el('button', { type: 'button', class: 'day-body', title: 'Edit this task' },
+        el('span', { class: 'day-text' }, it.text, it.kind === 'rec' ? el('span', { class: 'rep', title: describeRule(it.rule) }, ' ↻') : null),
+        it.notes ? el('span', { class: 'day-notes' }, it.notes) : null),
+      tag ? el('span', { class: 'day-tag' }, el('span', { class: 'tag-dot' }), tag.name) : null,
+      delBtn(it));
+    }));
+    // Always the same size: the usual number of rows (blank ones fill in), and it
+    // scrolls when a day has more than fits.
+    const rows = Math.max(1, Number(state.settings.minRows) || 1);
+    const list = $('#day-list');
+    list.style.setProperty('--day-rows', rows);
+    // Blank rows fill whatever room is left (a task with a long description takes more).
+    const rowH = 40;
+    let used = [...list.children].reduce((sum, li) => sum + li.offsetHeight, 0);
+    for (; used + rowH <= list.clientHeight; used += rowH) list.append(el('li', { class: 'day-item blank', 'aria-hidden': 'true' }));
+    list.scrollTop = 0;
+  }
+  $('#day-list').addEventListener('change', (e) => {
+    const row = e.target.closest('.day-item');
+    if (row) setDone(dayViewKey, row.dataset.kind, row.dataset.id, e.target.checked);
+  });
+  $('#day-list').addEventListener('click', (e) => {
+    const del = e.target.closest('.day-del');
+    if (del) {
+      const r = del.closest('.day-item');
+      removeTask(dayViewKey, r.dataset.kind, r.dataset.id);
+      return;
+    }
+    const row = e.target.closest('.day-body') && e.target.closest('.day-item');
+    if (row) openTaskDialog(dayViewKey, row.dataset.kind, row.dataset.id); // opens on top; closing it comes back here
+  });
+  $('#day-add').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#day-add-text').value.trim();
+    if (!text) return;
+    const k = dayViewKey;
+    mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+    $('#day-add-text').value = '';
+  });
+  const stepDay = (n) => openDayView(addDays(dayViewKey, n));
+  $('#day-prev').addEventListener('click', () => stepDay(-1));
+  $('#day-next').addEventListener('click', () => stepDay(1));
+  $('#day-close').addEventListener('click', () => dayDialog.close());
+  dayDialog.addEventListener('keydown', (e) => {
+    // Delete on a focused task (Tab to it) removes it; focus moves to the next one.
+    const row = e.target.closest && e.target.closest('.day-item');
+    if (e.key === 'Delete' && row && !row.classList.contains('blank')) {
+      e.preventDefault();
+      const idx = [...$('#day-list').children].indexOf(row);
+      removeTask(dayViewKey, row.dataset.kind, row.dataset.id);
+      const next = $('#day-list').children[idx]?.querySelector('.day-body') || $('#day-list').children[idx - 1]?.querySelector('.day-body');
+      (next || $('#day-add-text')).focus();
+      return;
+    }
+    if (e.target.matches('input[type="text"]') && e.target.value) return; // arrows move the text cursor
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); redo(); return; }
+    if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undo(); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepDay(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepDay(1); }
+  });
+
   /** Bottom bar: how many of today's tasks are done, with a slim bar that turns
       green with a check once everything is done. Redrawn on every change. */
   function renderTodayProgress() {
@@ -629,17 +735,19 @@
     if (!e.target.matches('.task input[type="checkbox"]')) return;
     const li = e.target.closest('.task');
     const k = li.closest('.day').dataset.date;
-    const checked = e.target.checked;
+    setDone(k, li.dataset.kind, li.dataset.id, e.target.checked);
+  });
+  function setDone(k, kind, id, checked) {
     mutate(() => {
-      if (li.dataset.kind === 'rec') {
-        const r = findRule(li.dataset.id);
+      if (kind === 'rec') {
+        const r = findRule(id);
         r.done = r.done || {};
         if (checked) r.done[k] = true; else delete r.done[k];
       } else {
-        findTask(k, li.dataset.id).done = checked;
+        findTask(k, id).done = checked;
       }
     });
-  });
+  }
 
   calendarEl.addEventListener('click', (e) => {
     if (view.mode === 'year') {
@@ -683,9 +791,11 @@
   calendarEl.addEventListener('dblclick', (e) => {
     if (view.mode === 'year' || e.shiftKey || e.target.matches('input')) return;
     const task = e.target.closest('.task');
-    if (!task) return;
+    const day = e.target.closest('.day');
+    if (!day) return;
     getSelection().removeAllRanges(); // double-click selects a word; clear it
-    openTaskDialog(task.closest('.day').dataset.date, task.dataset.kind, task.dataset.id);
+    if (task) openTaskDialog(day.dataset.date, task.dataset.kind, task.dataset.id);
+    else openDayView(day.dataset.date); // the date bar or an empty row
   });
   // Shift+click shouldn't select text.
   calendarEl.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('.task')) e.preventDefault(); });
@@ -1792,6 +1902,9 @@
   let toastTimer = null;
   function toast(msg, withUndo) {
     const t = $('#toast');
+    // Inside an open window, so its Undo button can be clicked (a window blocks the page behind it).
+    const open = [...document.querySelectorAll('dialog[open]')].pop();
+    if (t.parentElement !== (open || document.body)) (open || document.body).append(t);
     t.replaceChildren(el('span', {}, msg));
     if (withUndo) t.append(el('button', { type: 'button', onclick: () => { t.hidden = true; undo(); } }, 'Undo'));
     t.hidden = false;
