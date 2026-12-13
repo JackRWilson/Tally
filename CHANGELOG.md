@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.21.0
+- Two kinds of notes: + Note (N) makes a full note that opens as a whole page (first line is its title), + Sticky (S) makes a quick sticky card
+- + Note and + Sticky sit above the folders; the folder panel runs to the bottom of the screen and scrolls when it's long
+- Keyboard shortcuts window has a Calendar tab and a Notes tab (opens on the page you're on); the Notes tab lists making notes, search, folders, undo and mouse
+- Calendar and Notes switch is now two icons, named on hover; switching slides like changing months
+- Fixed: the top bar no longer shifts on the notes page, and the bottom bar's save, backup and version stay on the right
+
 ## 1.20.0
 - Notes: a page of its own (Calendar | Notes switch at the top) for quick plain-text sticky notes
 - Folders on the left: nest folders inside folders, rename (double-click or ⋯ menu), pick a color (subfolders without one take their parent's), delete with undo

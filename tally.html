@@ -27,8 +27,12 @@
     <div class="topbar-left">
       <span class="brand"><svg class="brand-logo" viewBox="160 26 344 264" aria-hidden="true"><path class="t" d="M177 62h119a12 12 0 0 1 12 12v199a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V117h-71a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12z"/><clipPath id="tally-leg"><rect x="322" y="0" width="200" height="300"/></clipPath><path class="tl" clip-path="url(#tally-leg)" d="M300 89.5h36l46 41" fill="none" stroke-width="55" stroke-linejoin="round"/><path class="cl" d="M384 131l88-72" fill="none" stroke-width="55" stroke-linecap="round"/></svg>Tally</span>
       <div class="seg page-switch" role="group" aria-label="Page">
-        <button id="page-calendar" class="seg-btn" title="Calendar">Calendar</button>
-        <button id="page-notes" class="seg-btn" title="Notes">Notes</button>
+        <button id="page-calendar" class="seg-btn" aria-label="Calendar" data-tip="Calendar">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        </button>
+        <button id="page-notes" class="seg-btn" aria-label="Notes" data-tip="Notes">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5h13a2 2 0 0 1 2 2v9l-6 6h-9a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M20.5 14.5h-4a2 2 0 0 0-2 2v4M8 8.5h8M8 12.5h5"/></svg>
+        </button>
       </div>
       <button id="today-btn" class="btn btn-today cal-only" title="Go to today (T)">Today</button>
       <div class="seg cal-only" role="group" aria-label="View">
@@ -37,7 +41,7 @@
         <button id="view-year" class="seg-btn" title="Year view (Y)">Year</button>
       </div>
     </div>
-    <div class="title-wrap cal-only">
+    <div class="title-wrap">
       <button id="prev-month" class="nav-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
       <div class="title-picker">
         <h1 class="month-title"><button id="month-title" class="title-btn" aria-haspopup="true" aria-expanded="false"
@@ -112,11 +116,17 @@
   <!-- Notes: quick sticky notes in folders, a page of its own -->
   <main id="notes-page" class="notes-page" hidden>
     <aside class="notes-side">
-      <div class="notes-side-head">
-        <span>Folders</span>
-        <button type="button" id="new-folder" class="btn btn-quiet" title="New folder">+ Folder</button>
+      <div class="notes-new">
+        <button type="button" id="new-note" class="btn btn-primary" title="New full note (N)">+ Note</button>
+        <button type="button" id="new-sticky" class="btn" title="New sticky note (S)">+ Sticky</button>
       </div>
-      <div id="folder-tree" class="folder-tree" role="tree" aria-label="Folders"></div>
+      <div class="notes-folders">
+        <div class="notes-side-head">
+          <span>Folders</span>
+          <button type="button" id="new-folder" class="btn btn-quiet" title="New folder">+ Folder</button>
+        </div>
+        <div id="folder-tree" class="folder-tree" role="tree" aria-label="Folders"></div>
+      </div>
     </aside>
     <section class="notes-main">
       <div class="notes-head">
@@ -129,7 +139,6 @@
           <button type="button" id="ns-prev" class="find-btn" title="Previous match (Shift+Enter)" aria-label="Previous match">&#8593;&#xFE0E;</button>
           <button type="button" id="ns-next" class="find-btn" title="Next match (Enter)" aria-label="Next match">&#8595;&#xFE0E;</button>
         </div>
-        <button type="button" id="new-note" class="btn btn-primary" title="New note (N)">+ Note</button>
       </div>
       <div id="notes-grid" class="notes-grid"></div>
     </section>
@@ -151,7 +160,7 @@
         <div id="theme-menu" class="theme-menu" role="menu" hidden></div>
       </div>
     </div>
-    <button id="today-progress" class="sb-progress cal-only" title="Today's tasks (click to go to today)">
+    <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
       <span class="sb-progress-label"></span>
       <span class="sb-bar" aria-hidden="true"></span>
     </button>
@@ -313,7 +322,14 @@
   <!-- Keyboard shortcuts (? key or the bottom bar) -->
   <dialog id="shortcuts-dialog" class="dialog dialog-wide">
     <form method="dialog">
-      <h2>Keyboard shortcuts</h2>
+      <div class="sc-head">
+        <h2>Keyboard shortcuts</h2>
+        <div class="seg sc-tabs" role="tablist" aria-label="Shortcuts for">
+          <button type="button" class="seg-btn" role="tab" data-sc="calendar">Calendar</button>
+          <button type="button" class="seg-btn" role="tab" data-sc="notes">Notes</button>
+        </div>
+      </div>
+      <div class="sc-page" data-sc-page="calendar">
       <section class="settings-section">
         <h3>Moving around</h3>
         <table class="shortcuts">
@@ -350,16 +366,6 @@
         </table>
       </section>
       <section class="settings-section">
-        <h3>Notes</h3>
-        <table class="shortcuts">
-          <tr><td><kbd>N</kbd></td><td>New note in the open folder</td></tr>
-          <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>Search every note (Enter / Shift+Enter step through matches, Esc clears)</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td>Stop editing a note</td></tr>
-          <tr><td>Double-click a folder</td><td>Rename it (or use its &#8943; menu for colors, subfolders and delete)</td></tr>
-          <tr><td>Drag</td><td>Drag a note by its bottom edge onto a folder to move it; drag a folder onto another to nest it</td></tr>
-        </table>
-      </section>
-      <section class="settings-section">
         <h3>Copy, undo</h3>
         <table class="shortcuts">
           <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the selected tasks, or the highlighted one</td></tr>
@@ -386,6 +392,52 @@
           <tr><td><kbd>Alt</kbd> + drag</td><td>Copy instead of move</td></tr>
         </table>
       </section>
+      </div>
+      <div class="sc-page" data-sc-page="notes" hidden>
+      <section class="settings-section">
+        <h3>Making notes</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>N</kbd></td><td>New full note in the open folder (the first line is its title)</td></tr>
+          <tr><td><kbd>S</kbd></td><td>New sticky note in the open folder</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Stop typing in a note; press again to close a full note</td></tr>
+          <tr><td>Click away</td><td>Saves the note (it saves as you type too). A note left empty is removed</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Searching</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>Search every note (the calendar's tasks aren't included)</td></tr>
+          <tr><td><kbd>Enter</kbd> <span class="or">or</span> <kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Next / previous match (F3 and Shift+F3 work too)</td></tr>
+          <tr><td><kbd>Alt</kbd> + <kbd>C</kbd> <span class="or">or</span> <kbd>Alt</kbd> + <kbd>W</kbd></td><td>Match case / match whole word</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Clear the search</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Folders</h3>
+        <table class="shortcuts">
+          <tr><td>Double-click <span class="or">or</span> <kbd>F2</kbd></td><td>Rename a folder</td></tr>
+          <tr><td>&#8943; menu</td><td>New folder inside, rename, color, delete</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Open the folder that has keyboard focus</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Undo</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>While typing: undo typing. Otherwise: undo the last change (a whole note edit, a move, a delete)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Mouse</h3>
+        <table class="shortcuts">
+          <tr><td>Click a full note</td><td>Open it (&#8249; Back returns to the folder)</td></tr>
+          <tr><td>Drag a note</td><td>Onto a folder to move it (drag a sticky by its bottom edge); onto All notes to take it out of its folder</td></tr>
+          <tr><td>Drag a folder</td><td>Onto another folder to put it inside; onto All notes to bring it back to the top</td></tr>
+          <tr><td>Hover the icons at the top</td><td>Shows which is Calendar and which is Notes</td></tr>
+        </table>
+      </section>
+      </div>
       <div class="dialog-actions">
         <div class="right"><button class="btn btn-primary">Done</button></div>
       </div>

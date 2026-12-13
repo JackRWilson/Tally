@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.20.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.21.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2416,7 +2416,7 @@
     // Typing on a highlighted box starts writing in it, like a spreadsheet: the
     // focus moves to the new input during keydown, so the key lands there.
     else if (!mod && hasCursor && onPage && e.key.length === 1 && e.key !== ' ') cursorEnter();
-    else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
+    else if (!mod && e.key === '?') openShortcuts();
     else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
     else if (e.key === 'Escape' && (cursor || selected.size || selectedDays.size)) { cursor = null; paintCursor(false); clearSelection(); }
     else if (!mod && key === 't') goToday();
@@ -2503,7 +2503,18 @@
   $('#undo-btn').addEventListener('click', undo);
   $('#redo-btn').addEventListener('click', redo);
   $('#today-progress').addEventListener('click', goToday);
-  $('#shortcuts-btn').addEventListener('click', () => $('#shortcuts-dialog').showModal());
+  $('#shortcuts-btn').addEventListener('click', () => openShortcuts());
+  /** The shortcuts window has a tab per page; it opens on the page you're on. */
+  function showShortcutsTab(which) {
+    for (const b of document.querySelectorAll('[data-sc]')) b.setAttribute('aria-selected', String(b.dataset.sc === which));
+    for (const b of document.querySelectorAll('[data-sc]')) b.setAttribute('aria-pressed', String(b.dataset.sc === which));
+    for (const p of document.querySelectorAll('[data-sc-page]')) p.hidden = p.dataset.scPage !== which;
+  }
+  function openShortcuts() {
+    showShortcutsTab(page);
+    $('#shortcuts-dialog').showModal();
+  }
+  for (const b of document.querySelectorAll('[data-sc]')) b.addEventListener('click', () => showShortcutsTab(b.dataset.sc));
   $('#app-version').textContent = `Tally v${APP_VERSION}`;
   // The weekday row sticks just under the top bar, so it needs the bar's height.
   new ResizeObserver(([entry]) => {
@@ -2525,6 +2536,7 @@
   const FOLDER_COLORS = ['#e57373', '#f0a35e', '#e9cf5c', '#7cc08a', '#6fb3d9', '#9b8be0', '#e48fbf', '#9e9e9e'];
   let notesFolder = sessionStorage.getItem('tally.notesFolder') || ''; // '' = All notes
   const ns = { q: '', matchCase: false, word: false, ranges: [], idx: -1 }; // the notes search
+  let openPage = sessionStorage.getItem('tally.openNote') || null; // a full note that's open
   let freshNote = null; // a note just made: left empty, it disappears without an undo step
   let dragNote = null, dragFolder = null;
 
@@ -2573,9 +2585,12 @@
       closePicker();
       cursor = null;
     } else cont = null; // continuous month view rebuilds around the month it was on
-    applyPage();
-    window.scrollTo(0, 0);
-    render();
+    // Slide like the calendar's next/previous: notes sit to the right of the calendar.
+    const draw = () => { applyPage(); window.scrollTo(0, 0); render(); };
+    if (!document.startViewTransition || reduceMotion.matches) return draw();
+    document.documentElement.dataset.vt = p === 'notes' ? 'next' : 'prev';
+    const t = document.startViewTransition(draw);
+    t.finished.finally(() => { delete document.documentElement.dataset.vt; });
   }
   $('#page-calendar').addEventListener('click', () => setPage('calendar'));
   $('#page-notes').addEventListener('click', () => setPage('notes'));
@@ -2682,20 +2697,38 @@
 
   function renderNoteGrid() {
     const grid = $('#notes-grid');
-    const f = folderById(notesFolder);
+    const opened = openPage && noteById(openPage);
+    if (openPage && !opened) openPage = null;
+    const f = folderById(opened ? opened.folder : notesFolder);
     const title = $('#notes-title');
-    title.replaceChildren(ns.q ? 'Search results' : f ? folderPath(f.id) : 'All notes');
-    title.style.cssText = !ns.q && f && folderColor(f.id) ? `--fc:${folderColor(f.id)}` : '';
-    title.classList.toggle('colored', !ns.q && !!f && !!folderColor(f.id));
+    const label = ns.q && !opened ? 'Search results' : f ? folderPath(f.id) : 'All notes';
+    title.replaceChildren(...[
+      opened ? el('button', { type: 'button', class: 'btn btn-quiet notes-back', title: 'Back (Esc)', onclick: closePage }, '‹ Back') : null,
+      el('span', { class: 'notes-title-text' }, label)].filter(Boolean));
+    const color = f && !(ns.q && !opened) ? folderColor(f.id) : null;
+    title.style.cssText = color ? `--fc:${color}` : '';
+    title.classList.toggle('colored', !!color);
     // Don't redraw under a note that's being typed in.
     const active = document.activeElement;
     if (active && active.classList && active.classList.contains('note-text') && grid.contains(active)) return;
+    grid.classList.toggle('page-open', !!opened);
+    if (opened) {
+      grid.replaceChildren(pageEditor(opened));
+      paintNotesSearch();
+      return;
+    }
     const list = visibleNotes();
     const showFolder = !!ns.q || !notesFolder;
-    grid.replaceChildren(...list.map((n) => noteCard(n, showFolder)));
+    const pages = list.filter((n) => n.kind === 'page'), stickies = list.filter((n) => n.kind !== 'page');
+    const section = (name, cls, items, make) => items.length
+      ? [el('h3', { class: 'notes-section' }, name), el('div', { class: cls }, items.map((n) => make(n, showFolder)))]
+      : [];
+    grid.replaceChildren(
+      ...section('Notes', 'pages-grid', pages, pageTile),
+      ...section('Stickies', 'stickies-grid', stickies, stickyCard));
     if (!list.length) {
       grid.append(el('p', { class: 'notes-empty' },
-        ns.q ? 'No notes match.' : 'No notes here yet. Click + Note (or press N) to add one.'));
+        ns.q ? 'No notes match.' : 'Nothing here yet. Click + Note (N) for a full note or + Sticky (S) for a quick one.'));
     }
     paintNotesSearch();
   }
@@ -2707,35 +2740,81 @@
     const md = `${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
     return d.getFullYear() === t.getFullYear() ? md : `${md}, ${d.getFullYear()}`;
   }
-
-  function noteCard(n, showFolder) {
-    const color = folderColor(n.folder);
-    const text = el('div', {
-      class: 'note-text', contenteditable: 'plaintext-only', spellcheck: 'true',
-      role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note',
+  const noteText = (n, cls, label) => {
+    const t = el('div', {
+      class: 'note-text ' + cls, contenteditable: 'plaintext-only', spellcheck: 'true',
+      role: 'textbox', 'aria-multiline': 'true', 'aria-label': label,
     });
-    text.textContent = n.text;
-    const date = el('span', { class: 'note-date', title: n.updated ? `Edited ${new Date(n.updated).toLocaleString()}` : '' }, noteDate(n.updated));
-    const foot = el('div', { class: 'note-foot', title: 'Drag onto a folder to move this note' },
-      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null,
-      date,
-      el('button', {
-        type: 'button', class: 'note-del', title: 'Delete note', 'aria-label': 'Delete note',
-        onclick: () => deleteNote(n.id),
-      }, '×'));
-    const card = el('article', { class: 'sticky' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' }, text, foot);
-
-    // Drag by the bottom edge (the text itself is for selecting words).
-    foot.addEventListener('mousedown', (e) => { if (!e.target.closest('button')) card.draggable = true; });
+    t.textContent = n.text;
+    return t;
+  };
+  const dateEl = (n) => el('span', { class: 'note-date', title: n.updated ? `Edited ${new Date(n.updated).toLocaleString()}` : '' }, noteDate(n.updated));
+  const noteDelBtn = (n) => el('button', {
+    type: 'button', class: 'note-del', title: 'Delete', 'aria-label': 'Delete',
+    onclick: (e) => { e.stopPropagation(); deleteNote(n.id); },
+  }, '×');
+  function makeDraggable(card, n, handle) {
+    if (handle) handle.addEventListener('mousedown', (e) => { if (!e.target.closest('button')) card.draggable = true; });
+    else card.draggable = true;
     card.addEventListener('dragstart', (e) => {
       dragNote = n.id;
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', n.text.slice(0, 80));
       card.classList.add('dragging');
     });
-    card.addEventListener('dragend', () => { dragNote = null; card.draggable = false; card.classList.remove('dragging'); });
+    card.addEventListener('dragend', () => { dragNote = null; if (handle) card.draggable = false; card.classList.remove('dragging'); });
+  }
 
-    // Typing saves as you go; leaving the note makes it one undo step.
+  /** A quick sticky: edited right on its card, dragged by its bottom edge. */
+  function stickyCard(n, showFolder) {
+    const color = folderColor(n.folder);
+    const text = noteText(n, '', 'Sticky note');
+    const date = dateEl(n);
+    const foot = el('div', { class: 'note-foot', title: 'Drag onto a folder to move this sticky' },
+      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, date, noteDelBtn(n));
+    const card = el('article', { class: 'sticky' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' }, text, foot);
+    makeDraggable(card, n, foot);
+    wireEditing(text, card, n, date, () => { card.remove(); if (!$('#notes-grid .sticky, #notes-grid .page-tile')) renderNoteGrid(); });
+    return card;
+  }
+
+  /** A full note shows as a page in the list; click it to open it. */
+  function pageTile(n, showFolder) {
+    const color = folderColor(n.folder);
+    const [first, ...rest] = n.text.split('\n');
+    const tile = el('article', {
+      class: 'page-tile' + (color ? ' colored' : ''), dataset: { id: n.id }, tabindex: '0', role: 'button',
+      title: 'Open', style: color ? `--nc:${color}` : '',
+    },
+    el('div', { class: 'page-tile-title' }, first.trim() || 'Untitled'),
+    // The whole text is here (clipped), so the search can light up any of it.
+    el('div', { class: 'note-text page-tile-body' }, rest.join('\n').trim()),
+    el('div', { class: 'note-foot' },
+      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, dateEl(n), noteDelBtn(n)));
+    tile.addEventListener('click', () => openPageNote(n.id));
+    tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tile) openPageNote(n.id); });
+    makeDraggable(tile, n, null);
+    return tile;
+  }
+
+  /** An open full note: a whole page of plain text. */
+  function pageEditor(n) {
+    const color = folderColor(n.folder);
+    const text = noteText(n, 'page-text', 'Note');
+    text.dataset.placeholder = 'Start writing. The first line is the title.';
+    const date = dateEl(n);
+    const paper = el('article', { class: 'page-paper' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' },
+      text,
+      el('div', { class: 'note-foot' }, date, noteDelBtn(n)));
+    wireEditing(text, paper, n, date, () => closePage());
+    if (n.text === '') text.classList.add('empty');
+    text.addEventListener('input', () => text.classList.toggle('empty', !text.textContent));
+    return paper;
+  }
+
+  /** Typing saves as you go; leaving the note makes it one undo step. A sticky
+      left empty disappears; a new full note left empty too. */
+  function wireEditing(text, card, n, date, onRemoved) {
     let before = null, startText = '';
     text.addEventListener('focus', () => {
       before = JSON.stringify(state);
@@ -2761,14 +2840,18 @@
       const fresh = freshNote === n.id;
       if (fresh) freshNote = null;
       item.text = item.text.replace(/\s+$/, '');
-      if (!item.text.trim()) {
-        // An empty note doesn't stay. A new one goes as if it was never made.
+      if (!item.text.trim() && (fresh || item.kind !== 'page')) {
+        // A new one goes as if it was never made.
         state.notes.items = state.notes.items.filter((x) => x.id !== n.id);
         if (fresh) undoStack.pop();
         else { undoStack.push(before); redoStack.length = 0; }
-        card.remove();
-        if (!$('#notes-grid .sticky')) renderNoteGrid();
-      } else if (item.text !== startText && !fresh) {
+        persist();
+        syncUndoButtons();
+        renderFolderTree();
+        onRemoved();
+        return;
+      }
+      if (item.text !== startText && !fresh) {
         undoStack.push(before);
         if (undoStack.length > 100) undoStack.shift();
         redoStack.length = 0;
@@ -2778,7 +2861,6 @@
       renderFolderTree();
     });
     text.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); text.blur(); } });
-    return card;
   }
   let noteSaveTimer = null, nsPaintTimer = null;
   document.addEventListener('mouseup', () => {
@@ -2790,20 +2872,51 @@
     notesFolder = id;
     sessionStorage.setItem('tally.notesFolder', id);
     if (ns.q) { ns.q = ''; $('#notes-search').value = ''; }
+    setOpenPage(null);
+    renderNotes();
+  }
+  function setOpenPage(id) {
+    openPage = id;
+    if (id) sessionStorage.setItem('tally.openNote', id); else sessionStorage.removeItem('tally.openNote');
+  }
+  function openPageNote(id) {
+    setOpenPage(id);
+    renderNotes();
+    window.scrollTo(0, 0);
+    const t = $('#notes-grid .page-text');
+    if (t && !ns.q) {
+      t.focus();
+      // Caret at the end, ready to keep writing.
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      r.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    }
+  }
+  function closePage() {
+    if (!openPage) return;
+    const t = $('#notes-grid .page-text');
+    if (t && document.activeElement === t) t.blur(); // saves (or drops an empty new note)
+    setOpenPage(null);
     renderNotes();
   }
 
-  function newNote() {
+  /** kind 'page' is a full note that opens as a page; otherwise a sticky. */
+  function newNote(kind) {
     if (ns.q) { ns.q = ''; $('#notes-search').value = ''; }
+    if (openPage) closePage();
     const now = new Date().toISOString();
-    const n = { id: uid(), folder: notesFolder || null, text: '', created: now, updated: now };
+    const n = { id: uid(), kind: kind === 'page' ? 'page' : 'sticky', folder: notesFolder || null, text: '', created: now, updated: now };
     mutate(() => { state.notes.items.push(n); });
     freshNote = n.id;
+    if (n.kind === 'page') return openPageNote(n.id);
     const t = $(`.sticky[data-id="${n.id}"] .note-text`);
     if (t) { t.focus(); t.scrollIntoView({ block: 'nearest' }); }
   }
   function deleteNote(id) {
     if (!noteById(id)) return;
+    if (openPage === id) setOpenPage(null);
     mutate(() => { state.notes.items = state.notes.items.filter((x) => x.id !== id); }, 'Deleted note');
   }
   function moveNote(id, folder) {
@@ -2905,7 +3018,8 @@
   }, true);
 
   $('#new-folder').addEventListener('click', () => newFolder(null));
-  $('#new-note').addEventListener('click', newNote);
+  $('#new-note').addEventListener('click', () => newNote('page'));
+  $('#new-sticky').addEventListener('click', () => newNote('sticky'));
 
   // ----- Search (Ctrl+F on this page): every note, not the calendar -----
   function notesRegex(global) {
@@ -2948,7 +3062,7 @@
     if (!n) return;
     ns.idx = ns.idx < 0 ? (dir > 0 ? 0 : n - 1) : (ns.idx + dir + n) % n;
     paintCurrentNoteMatch();
-    const card = ns.ranges[ns.idx].startContainer.parentElement.closest('.sticky');
+    const card = ns.ranges[ns.idx].startContainer.parentElement.closest('.sticky, .page-tile, .page-paper');
     if (card) card.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
   }
   function clearNotesSearch() {
@@ -2987,8 +3101,10 @@
     const key = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); redo(); }
     else if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undo(); }
-    else if (!mod && key === 'n') { e.preventDefault(); newNote(); }
-    else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
+    else if (!mod && key === 'n') { e.preventDefault(); newNote('page'); }
+    else if (!mod && key === 's') { e.preventDefault(); newNote('sticky'); }
+    else if (e.key === 'Escape' && openPage) closePage();
+    else if (!mod && e.key === '?') openShortcuts();
     else if (e.key === 'Escape' && ns.q) clearNotesSearch();
     else if (e.key === 'F3' && ns.q) { e.preventDefault(); stepNotesMatch(e.shiftKey ? -1 : 1); }
   }

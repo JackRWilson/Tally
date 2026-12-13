@@ -801,16 +801,36 @@ kbd {
 
 /* ---------- Notes page ---------- */
 body[data-page="notes"] .cal-only { display: none; }
-body[data-page="notes"] .title-wrap.cal-only { display: block; visibility: hidden; } /* keeps the top bar's layout */
-.page-switch .seg-btn { padding: 5px 12px; }
+/* Hidden but still taking their place, so the bars keep their layout. */
+body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visibility: hidden; }
+.page-switch { overflow: visible; }
+.page-switch .seg-btn { position: relative; display: flex; align-items: center; padding: 5px 10px; }
+.page-switch .seg-btn:first-child { border-radius: var(--radius-btn) 0 0 var(--radius-btn); }
+.page-switch .seg-btn:last-child { border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
+/* Name of the page on hover, quicker than a browser tooltip */
+.page-switch .seg-btn::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30;
+  transform: translate(-50%, -2px); padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  background: var(--text); color: var(--page); font-size: 12px; font-weight: 400;
+  opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s;
+}
+.page-switch .seg-btn:hover::after, .page-switch .seg-btn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
+.notes-page { view-transition-name: cal; } /* only one page shows at a time: they slide like months do */
 .notes-page {
   flex: 1; display: grid; grid-template-columns: 240px 1fr; gap: 16px;
   padding: 4px 16px 16px; min-height: 0; align-items: start;
 }
 .notes-page[hidden], .layout[hidden] { display: none; }
+/* Runs down to just above the bottom bar; the folder list scrolls when it's long. */
 .notes-side {
   position: sticky; top: calc(var(--topbar-h, 52px) + 4px);
-  max-height: calc(100vh - var(--topbar-h, 52px) - 48px); overflow: auto;
+  height: calc(100vh - var(--topbar-h, 52px) - 30px - 20px);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.notes-new { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.notes-new .btn { padding: 7px 10px; font-weight: 700; }
+.notes-folders {
+  flex: 1; min-height: 0; overflow: auto;
   background: var(--cell); border: 1px solid var(--day-border); border-radius: var(--radius);
   padding: 8px 6px;
 }
@@ -893,9 +913,6 @@ body[data-page="notes"] .title-wrap.cal-only { display: block; visibility: hidde
 #notes-search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 #ns-count:empty { display: none; }
 
-.notes-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; align-items: start;
-}
 .notes-empty { grid-column: 1 / -1; color: var(--text-dim); text-align: center; padding: 48px 0; }
 .sticky {
   --nc: var(--month);
@@ -931,3 +948,64 @@ body[data-page="notes"] .title-wrap.cal-only { display: block; visibility: hidde
 .note-del:hover { color: var(--danger); background: var(--hover); }
 ::highlight(note-find) { background-color: #f2c94c; color: #202124; }
 ::highlight(note-find-current) { background-color: #f08a24; color: #202124; }
+
+/* Full notes: pages in the list, a whole sheet when open */
+.notes-section {
+  margin: 4px 0 10px; font-size: 12px; font-weight: 700; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: .5px;
+}
+.notes-section ~ .notes-section { margin-top: 22px; }
+.pages-grid, .stickies-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; align-items: start;
+}
+.page-tile {
+  --nc: var(--month);
+  position: relative; display: flex; flex-direction: column; height: 180px; cursor: pointer;
+  background: var(--cell); border: 1px solid var(--day-border); border-radius: var(--radius);
+  border-top: 4px solid var(--day-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06); transition: box-shadow .12s, transform .12s;
+}
+.page-tile.colored { border-top-color: var(--nc); }
+.page-tile:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .12); transform: translateY(-1px); }
+.page-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-tile.dragging { opacity: .4; }
+.page-tile-title {
+  padding: 12px 14px 4px; font-size: 15px; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.page-tile-body {
+  flex: 1; min-height: 0; overflow: hidden; padding: 0 14px; color: var(--text-dim);
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 12.5px;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.page-tile .note-foot { cursor: pointer; }
+.page-tile:hover .note-del { opacity: 1; }
+
+.notes-back { padding: 4px 10px; font-size: 13px; font-weight: 400; }
+.notes-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-title.colored::before { order: 1; }
+.notes-title .notes-back { order: 0; }
+.notes-title .notes-title-text { order: 2; }
+.page-paper {
+  --nc: var(--month);
+  display: flex; flex-direction: column; max-width: 860px; margin: 0 auto;
+  min-height: calc(100vh - var(--topbar-h, 52px) - 30px - 90px);
+  background: var(--cell); border: 1px solid var(--day-border); border-radius: var(--radius);
+  border-top: 4px solid var(--day-border); box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+}
+.page-paper.colored { border-top-color: var(--nc); }
+.page-paper.editing { border-color: color-mix(in srgb, var(--accent) 60%, var(--day-border)); border-top-color: var(--nc); }
+.page-paper:not(.colored).editing { border-top-color: var(--accent); }
+.page-text {
+  flex: 1; padding: 28px 40px 16px; outline: none; cursor: text;
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65;
+}
+.page-text::first-line { font-size: 22px; font-weight: 700; line-height: 1.6; }
+.page-text.empty::before { content: attr(data-placeholder); color: var(--text-dim); pointer-events: none; }
+.page-paper .note-foot { padding: 0 12px 8px 40px; cursor: default; }
+.page-paper .note-del { opacity: 1; }
+
+/* Shortcuts window: a tab for each page */
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sc-tabs .seg-btn { padding: 4px 12px; font-size: 12px; }
+.sc-page[hidden] { display: none; }
