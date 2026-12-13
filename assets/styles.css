@@ -19,7 +19,12 @@
   --hover: rgba(0, 0, 0, .07);
   --text: #202124;
   --text-dim: #6e6e6e;
-  --accent: #1a73e8;
+  /* The theme color is the month's color: a deeper shade of it so it reads on
+     light backgrounds (dark mode uses a lighter one). Logo, highlight, bell dot,
+     progress all follow it. Tags keep their own colors; red means a problem. */
+  --accent: oklch(from var(--month) 0.52 clamp(0.09, calc(c * 2), 0.18) h);
+  --brand: oklch(from var(--month) 0.56 clamp(0.09, calc(c * 2), 0.18) h);
+  --brand-2: oklch(from var(--month) 0.74 clamp(0.08, calc(c * 2), 0.16) h);  /* the check's long stroke */
   --danger: #c5221f;
   --ok: #188038;
   --done-text: #3c4043;
@@ -45,7 +50,7 @@
   --hover: rgba(255, 255, 255, .07);
   --text: #e6e6e6;
   --text-dim: #959595;
-  --accent: #8ab4f8;
+  --accent: oklch(from var(--month) 0.80 clamp(0.07, calc(c * 1.5), 0.15) h);
   --danger: #f28b82;
   --ok: #81c995;
   --done-text: #c8c8c8;
@@ -74,7 +79,7 @@
   --hover: rgba(0, 0, 0, .07);
   --text: #2b2a28;
   --text-dim: #6b6862;
-  --accent: #3a6ea5;
+  --accent: oklch(from var(--month) 0.52 clamp(0.09, calc(c * 2), 0.18) h);
   --danger: #b3261e;
   --ok: #2e7d32;
   --done-text: #3c3a36;
@@ -126,7 +131,11 @@ button, input, select { font: inherit; color: inherit; }
 }
 .topbar-left { display: flex; align-items: center; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 700; letter-spacing: .3px; user-select: none; }
-.brand img { border-radius: 6px; }
+.brand-logo { width: 29px; height: 22px; flex: none; }
+.brand-logo .t { fill: var(--brand); }
+.brand-logo .tl { stroke: var(--brand); }
+.brand-logo .cl { stroke: var(--brand-2); }
+.brand-logo path { transition: fill .35s, stroke .35s; }
 .topbar-right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .month-title {
   margin: 0;
@@ -192,7 +201,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn:hover { border-color: var(--text-dim); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-:root[data-theme="dark"] .btn-primary { color: #102040; }
+:root[data-theme="dark"] .btn-primary { color: #161616; }
 .btn-danger { color: var(--danger); }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--text-dim); }
 .btn-icon { width: 34px; height: 32px; padding: 0; text-align: center; font-size: 15px; border-radius: 50%; }
@@ -207,7 +216,7 @@ button, input, select { font: inherit; color: inherit; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
 }
 .btn-today:hover { background: color-mix(in srgb, var(--month) 85%, #000); border-color: color-mix(in srgb, var(--month) 60%, #000); }
-.btn-quiet.ok { color: var(--ok); font-weight: 700; }
+.btn-quiet.ok { color: var(--text-dim); }
 
 /* ---------- Banner / toast ---------- */
 .banner {
@@ -245,15 +254,19 @@ button, input, select { font: inherit; color: inherit; }
   border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer;
 }
 .sb-progress:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
-.sb-bar { width: 90px; height: 5px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text) 12%, transparent); }
-.sb-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--text-dim); transition: width .35s var(--ease-out, ease), background-color .35s; }
-.sb-progress.complete { color: var(--ok); font-weight: 700; }
-.sb-progress.complete .sb-fill { background: var(--ok); }
+.sb-bar { display: flex; gap: 2px; width: 90px; height: 5px; }
+.sb-seg {
+  flex: 1; min-width: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 14%, transparent);
+  transition: background-color .35s;
+}
+.sb-seg.done { background: var(--text-dim); }
+.sb-progress.complete { color: var(--accent); font-weight: 700; }
+.sb-progress.complete .sb-seg { background: var(--accent); }
 .sb-progress.empty .sb-bar { display: none; }
 .statusbar .btn { padding: 3px 9px; font-size: 12px; color: var(--text-dim); }
 .statusbar .btn:not(:disabled):hover { color: var(--text); }
 .statusbar .btn:disabled { opacity: 1; } /* same gray as the version number */
-.statusbar .btn.ok { color: var(--ok); }
+.statusbar .btn.ok { color: var(--text-dim); }
 .backup-time { color: var(--text-dim); } /* same as the version number */
 .statusbar .btn.warn { color: var(--danger); }
 /* Theme switch in the bottom bar: ‹ icon name › with a menu above it */
@@ -518,7 +531,7 @@ button, input, select { font: inherit; color: inherit; }
 #notif-btn { position: relative; display: grid; place-items: center; }
 .notif-dot {
   position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%;
-  background: #4c8df6; box-shadow: 0 0 0 2px var(--page);
+  background: var(--accent); box-shadow: 0 0 0 2px var(--page);
 }
 .notif-dot[hidden] { display: none; }
 .notif-panel {
@@ -542,7 +555,7 @@ button, input, select { font: inherit; color: inherit; }
 .notif-item.past { opacity: .5; }
 .notif-item.done .notif-text { text-decoration: line-through; color: var(--text-dim); }
 .notif-dot-sm { flex: none; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; }
-.notif-item.unseen .notif-dot-sm { background: #4c8df6; }
+.notif-item.unseen .notif-dot-sm { background: var(--accent); }
 .notif-when { flex: none; width: 74px; display: flex; flex-direction: column; gap: 3px; }
 .notif-date { font-size: 11px; color: var(--text-dim); }
 .notif-when .time {

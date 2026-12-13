@@ -5,9 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tally</title>
-  <link rel="icon" type="image/png" href="assets/favicon-96x96.png" sizes="96x96">
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="shortcut icon" href="assets/favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="assets/tally-logo.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Tally">
   <link rel="manifest" href="assets/site.webmanifest">
@@ -28,7 +26,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <span class="brand"><img src="assets/favicon-96x96.png" alt="" width="24" height="24">Tally</span>
+      <span class="brand"><svg class="brand-logo" viewBox="160 26 344 264" aria-hidden="true"><path class="t" d="M177 62h119a12 12 0 0 1 12 12v199a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V117h-71a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12z"/><clipPath id="tally-leg"><rect x="322" y="0" width="200" height="300"/></clipPath><path class="tl" clip-path="url(#tally-leg)" d="M300 89.5h36l46 41" fill="none" stroke-width="55" stroke-linejoin="round"/><path class="cl" d="M384 131l88-72" fill="none" stroke-width="55" stroke-linecap="round"/></svg>Tally</span>
       <button id="today-btn" class="btn btn-today" title="Go to today (T)">Today</button>
       <div class="seg" role="group" aria-label="View">
         <button id="view-week" class="seg-btn" title="Week view (W)">Week</button>
@@ -99,7 +97,7 @@
     </div>
     <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
       <span class="sb-progress-label"></span>
-      <span class="sb-bar"><span class="sb-fill"></span></span>
+      <span class="sb-bar" aria-hidden="true"></span>
     </button>
     <div class="sb-group sb-right">
       <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>

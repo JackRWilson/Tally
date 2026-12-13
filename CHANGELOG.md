@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.15.0
+- The month's color is now the app's theme color: logo, Today, highlight, selection, bell dot, buttons and a finished progress bar all follow it
+- New logo (a T with a check mark), freestanding with no box; the browser tab icon follows the month too
+- Today's progress is a segmented bar, one segment per task
+- "Backed up" is neutral gray; red is kept for problems only
+- Removed the old blue icon files
+
 ## 1.14.0
 - Scheduled bell next to Settings: lists tasks with a time, grouped Today, Tomorrow, This week, Next week, Later; it opens at the next upcoming one, with past ones greyed out above
 - Blue dot on the bell (and on each item) for something today or tomorrow you haven't looked at; hovering it marks it seen

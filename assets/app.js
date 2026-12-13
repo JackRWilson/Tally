@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.14.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.15.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -329,6 +329,7 @@
     const isYear = view.mode === 'year', isWeek = view.mode === 'week';
     document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
     document.title = 'Tally';
+    updateFavicon();
     for (const mode of ['week', 'month', 'year']) $(`#view-${mode}`).setAttribute('aria-pressed', String(view.mode === mode));
     const unit = view.mode;
     $('#undo-btn').disabled = !undoStack.length;
@@ -407,7 +408,35 @@
     btn.classList.toggle('empty', !n);
     btn.querySelector('.sb-progress-label').textContent = !n ? 'Nothing planned today'
       : `${all ? '✓ ' : ''}Today ${d}/${n} done`;
-    btn.querySelector('.sb-fill').style.width = n ? `${(d / n) * 100}%` : '0';
+    renderSegments(btn.querySelector('.sb-bar'), n, d);
+  }
+
+  /** One segment per task today; a segment fills in when its task is checked off. */
+  function renderSegments(bar, n, d) {
+    bar.replaceChildren(...Array.from({ length: n }, (_, i) => el('span', { class: 'sb-seg' + (i < d ? ' done' : '') })));
+  }
+
+  /** The tab icon is the logo in this month's colors. */
+  let faviconFor = null, colorProbe = null;
+  function updateFavicon() {
+    // Read the colors off hidden spans (the logo itself fades, so it would lag a month behind).
+    if (!colorProbe) {
+      colorProbe = [el('span', { hidden: true, style: 'color: var(--brand)' }), el('span', { hidden: true, style: 'color: var(--brand-2)' })];
+      document.body.append(...colorProbe);
+    }
+    const probe = $('.brand-logo');
+    const [t, c] = colorProbe.map((n) => getComputedStyle(n).color);
+    if (faviconFor === t + c) return;
+    faviconFor = t + c;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 26 344 264">${probe.innerHTML}</svg>`
+      .replace(/class="t"/g, `fill="${t}"`).replace(/class="tl"/g, `stroke="${t}"`).replace(/class="cl"/g, `stroke="${c}"`);
+    let link = document.querySelector('link#live-icon');
+    if (!link) {
+      document.querySelectorAll('link[rel~="icon"]').forEach((n) => n.remove());
+      link = el('link', { id: 'live-icon', rel: 'icon', type: 'image/svg+xml' });
+      document.head.append(link);
+    }
+    link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
 
   /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
