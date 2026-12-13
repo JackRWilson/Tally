@@ -670,7 +670,7 @@ mark.find-mark { background: color-mix(in srgb, #f2c94c 55%, transparent); color
 }
 .notif-panel[hidden] { display: none; }
 .notif-head { padding: 12px 14px 8px; font-weight: 700; font-size: 14px; border-bottom: 1px solid var(--grid); }
-.notif-list { max-height: min(460px, 65vh); overflow-y: auto; padding: 4px 6px 8px; position: relative; }
+.notif-list { height: min(460px, 65vh); overflow-y: auto; padding: 4px 6px 8px; position: relative; }
 .notif-more {
   display: block; width: 100%; margin: 4px 0 2px; padding: 6px; border: 1px dashed var(--day-border); border-radius: 8px;
   background: none; color: var(--text-dim); font: inherit; font-size: 12px; cursor: pointer;

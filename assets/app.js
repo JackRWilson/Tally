@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.19.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.19.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2260,9 +2260,7 @@
       frag.append(empty, el('p', { class: 'notif-empty' }, 'Nothing scheduled. Give a task a time and it shows up here.'));
     }
     list.replaceChildren(frag);
-    if (!scrollToNow) { list.scrollTop = keep; return; }
-    // Open at the next upcoming one; anything already past sits above it,
-    // out of sight until you scroll up.
+    // Where "now" starts: the next upcoming one (or its group heading).
     let anchor = empty || firstUpcoming, top = anchor.offsetTop;
     const prev = anchor.previousElementSibling;
     if (prev?.classList.contains('notif-group')) top = prev.offsetTop;      // its group heading starts the list
@@ -2270,11 +2268,14 @@
       let h = prev; while (h && !h.classList.contains('notif-group')) h = h.previousElementSibling;
       if (h) top -= h.offsetHeight;
     }
-    // Only as tall as what's coming up, so nothing past peeks in at the bottom.
-    list.style.height = '';
-    const fit = list.scrollHeight - top;
-    if (fit < list.clientHeight) list.style.height = `${fit}px`;
-    list.scrollTop = top;
+    // The panel is always the same height. With little coming up, blank space fills
+    // the bottom so it can still open at "now" with everything past above, out of sight.
+    // (Measured from the last row: scrollHeight never reports less than the box itself.)
+    const last = list.lastElementChild;
+    const contentEnd = last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(list).paddingBottom);
+    const room = list.clientHeight - (contentEnd - top);
+    if (room > 0) list.append(el('div', { class: 'notif-spacer', style: `height:${room}px` }));
+    list.scrollTop = scrollToNow ? top : keep;
   }
 
   // "Show 5 earlier": add them above without moving what you're looking at.

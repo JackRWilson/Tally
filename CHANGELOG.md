@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.19.1
+- The Scheduled panel is always the same height, so scrolling up shows several past appointments even when little is coming up
+
 ## 1.19.0
 - Find (Ctrl+F): search task wording and descriptions in this month, this year or everything; match count, next / previous (Enter, Shift+Enter, F3), match case and whole word
 - Find and replace (Ctrl+H): Replace (and go to the next) or Replace all, with one-step undo
