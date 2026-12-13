@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.19.2
+- Typing while a box is highlighted with the arrow keys writes straight into it: an empty row starts a new task, a task's wording is replaced (Esc cancels)
+- Enter after writing or editing a task saves it and highlights the row below instead of opening it: keep typing to fill it in, or move away with the arrow keys
+
 ## 1.19.1
 - The Scheduled panel is always the same height, so scrolling up shows several past appointments even when little is coming up
 

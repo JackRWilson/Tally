@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.19.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.19.2'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -1257,20 +1257,26 @@
     input.focus();
     input.select();
     let finished = false;
-    const finish = (save) => {
+    const finish = (save, moveDown) => {
       if (finished) return;
       finished = true;
       const text = input.value.trim();
-      if (!save || !text || text === old) return render();
       const { kind, id } = li.dataset;
-      mutate(() => {
+      if (!save || !text || text === old) render();
+      else mutate(() => {
         const src = kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id);
         const t = withAutoTime(text, src.time);
         src.text = t.text; src.time = t.time;
       });
+      // Enter: highlight the row below (the task may have moved if it got a time).
+      if (moveDown) {
+        const at = [...(dayEl(k) || calendarEl).querySelectorAll('.task')].findIndex((n) => n.dataset.id === id);
+        cursor = { k, i: at < 0 ? itemsFor(k).length : at + 1 };
+        paintCursor(true);
+      }
     };
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Enter') { e.preventDefault(); finish(true, true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
       else if (e.key === 'Tab') { e.preventDefault(); finish(true); addOnDay(addDays(k, e.shiftKey ? -1 : 1)); }
     });
@@ -1346,7 +1352,7 @@
     });
   }
 
-  /** Type straight into an empty row, like a spreadsheet. Enter adds and moves to the next row. */
+  /** Type straight into an empty row, like a spreadsheet. Enter adds and highlights the next row. */
   function startInlineAdd(k, slot) {
     const input = el('input', { type: 'text', 'aria-label': `New task for ${shortDate(k)}` });
     slot.replaceChildren(input);
@@ -1360,10 +1366,8 @@
       const t = withAutoTime(text, null);
       mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text: t.text, done: false, tag: defaultTag(), time: t.time }); });
       if (cursor && cursor.k === k) { cursor.i = itemsFor(k).length; paintCursor(false); }
-      if (keepGoing) {
-        const next = calendarEl.querySelector(`.day[data-date="${k}"] .slot`);
-        if (next) startInlineAdd(k, next);
-      }
+      // Enter: highlight the next row; typing fills it in, the arrows move on.
+      if (keepGoing) { cursor = { k, i: itemsFor(k).length }; paintCursor(true); }
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
@@ -2395,6 +2399,9 @@
     else if (!mod && e.key === 'Enter' && onPage && view.mode !== 'year') toast('Click a day or task first');
     else if (!mod && e.key === 'Delete' && selectedList().length) { e.preventDefault(); removeMany(selectedList()); }
     else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
+    // Typing on a highlighted box starts writing in it, like a spreadsheet: the
+    // focus moves to the new input during keydown, so the key lands there.
+    else if (!mod && hasCursor && onPage && e.key.length === 1 && e.key !== ' ') cursorEnter();
     else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
     else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
     else if (e.key === 'Escape' && (cursor || selected.size || selectedDays.size)) { cursor = null; paintCursor(false); clearSelection(); }
