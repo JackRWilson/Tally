@@ -269,7 +269,15 @@ button, input, select { font: inherit; color: inherit; }
 .statusbar .btn:not(:disabled):hover { color: var(--text); }
 .statusbar .btn:disabled { opacity: 1; } /* same gray as the version number */
 .statusbar .btn.ok { color: var(--text-dim); }
-.backup-time { color: var(--text-dim); } /* same as the version number */
+.backup-time { color: var(--text-dim); }
+.sb-save { font-size: 12px; color: var(--text-dim); padding: 0 4px; white-space: nowrap; transition: color .2s; }
+.sb-save.saving { color: var(--text); }
+.sb-save.saving::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
+  background: var(--accent); vertical-align: 1px; animation: save-pulse .8s ease-in-out infinite alternate;
+}
+.sb-save.error { color: var(--danger); }
+@keyframes save-pulse { from { opacity: .3; } } /* same as the version number */
 .statusbar .btn.warn { color: var(--danger); }
 /* Theme switch in the bottom bar: ‹ icon name › with a menu above it */
 .theme-switch { position: relative; display: flex; align-items: center; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--day-border); }
@@ -445,8 +453,7 @@ button, input, select { font: inherit; color: inherit; }
   min-height: 22px; font-size: 12px; cursor: pointer; padding: 0; font-variant-numeric: tabular-nums;
 }
 .mini-day:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.mini-day.has-tasks { background: color-mix(in srgb, var(--done-bg) 35%, transparent); }
-.mini-day.all-done { background: var(--done-bg); }
+.mini-day.has-tasks, .mini-day.all-done { background: color-mix(in srgb, var(--done-bg) var(--fill, 35%), transparent); }
 :root:not([data-theme="dark"]) .mini-day.all-done { color: #202124; }
 .mini-day.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 
@@ -528,6 +535,51 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .weekday-picker label:has(input:checked) { color: #102040; }
 
 .note { color: var(--text-dim); font-size: 12px; margin: 0 0 12px; }
+/* ---------- Find bar ---------- */
+.findbar {
+  position: fixed; top: calc(var(--topbar-h, 52px) + 4px); right: 16px; z-index: 15;
+  display: flex; align-items: flex-start; gap: 2px; padding: 5px 6px 5px 3px;
+  background: var(--surface); border: 1px solid var(--day-border); border-radius: 10px; box-shadow: var(--shadow);
+}
+.find-rows { display: flex; flex-direction: column; gap: 5px; }
+.find-row { display: flex; align-items: center; gap: 4px; }
+.find-row[hidden] { display: none; }
+.find-expand { min-width: 18px; padding: 0 3px; height: 28px; font-size: 16px; transition: transform .15s; }
+.find-expand[aria-expanded="true"] { transform: rotate(90deg); }
+#replace-input {
+  width: 220px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--day-border);
+  background: var(--cell); color: var(--text);
+}
+#replace-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find-action { padding: 4px 10px; font-size: 12px; }
+.findbar[hidden] { display: none; }
+#find-input {
+  width: 220px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--day-border);
+  background: var(--cell); color: var(--text);
+}
+#find-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find-toggle, .find-btn {
+  min-width: 26px; height: 26px; padding: 0 5px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--text-dim); cursor: pointer; font-size: 12px; font-weight: 700;
+}
+.find-toggle:hover, .find-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.find-toggle[aria-pressed="true"] {
+  color: var(--text); background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.find-word-icon { text-decoration: underline; text-underline-offset: 2px; }
+.find-btn { font-size: 14px; font-weight: 400; font-variant-emoji: text; }
+.find-btn:disabled { opacity: .35; cursor: default; }
+.find-count { min-width: 64px; padding: 0 6px; font-size: 12px; color: var(--text-dim); text-align: center; white-space: nowrap; }
+.find-count.none { color: var(--danger); }
+.find-scope .seg-btn { padding: 3px 9px; font-size: 12px; }
+/* Matches: the words get a soft mark; the current match is also outlined. */
+mark.find-mark { background: color-mix(in srgb, #f2c94c 55%, transparent); color: inherit; border-radius: 2px; }
+.task.find-current mark.find-mark { background: #f2c94c; color: #202124; }
+.task.find-notes .notes-mark { color: #f2c94c; }
+.mini-day.find-hit { box-shadow: inset 0 0 0 2px #f2c94c; }
+.mini-day.find-current { background: #f2c94c; color: #202124; }
+
 /* ---------- Day view ---------- */
 .day-dialog { width: min(560px, 94vw); padding-top: 16px; }
 .day-view-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -587,6 +639,21 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Continuous month view ---------- */
 .check-field small { display: block; font-size: 11px; color: var(--text-dim); font-weight: 400; margin-top: 2px; }
+/* ⓘ bubble: a setting's explanation on hover or focus, instead of a line of small print. */
+.info {
+  position: relative; display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 4px;
+  border-radius: 50%; border: 1px solid var(--text-dim); color: var(--text-dim);
+  font: italic 700 10px/1 Georgia, serif; text-transform: none; letter-spacing: 0; vertical-align: 1px; cursor: help;
+}
+.info:hover, .info:focus { color: var(--text); border-color: var(--text); outline: none; }
+.info::after {
+  content: attr(data-tip); position: absolute; left: -10px; bottom: calc(100% + 8px);
+  width: max-content; max-width: 260px; padding: 7px 10px; border-radius: 8px; z-index: 30;
+  background: var(--text); color: var(--surface); box-shadow: var(--shadow);
+  font: 400 12px/1.4 var(--font); text-align: left; white-space: normal;
+  opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none;
+}
+.info:hover::after, .info:focus::after { opacity: 1; visibility: visible; }
 
 /* ---------- Appointments bell ---------- */
 .notif { position: relative; }
@@ -603,7 +670,12 @@ button, input, select { font: inherit; color: inherit; }
 }
 .notif-panel[hidden] { display: none; }
 .notif-head { padding: 12px 14px 8px; font-weight: 700; font-size: 14px; border-bottom: 1px solid var(--grid); }
-.notif-list { max-height: min(460px, 65vh); overflow-y: auto; padding: 4px 6px 8px; position: relative; }
+.notif-list { height: min(460px, 65vh); overflow-y: auto; padding: 4px 6px 8px; position: relative; }
+.notif-more {
+  display: block; width: 100%; margin: 4px 0 2px; padding: 6px; border: 1px dashed var(--day-border); border-radius: 8px;
+  background: none; color: var(--text-dim); font: inherit; font-size: 12px; cursor: pointer;
+}
+.notif-more:hover { color: var(--text); background: var(--hover); }
 .notif-empty { color: var(--text-dim); padding: 14px 8px; margin: 0; }
 .notif-group {
   position: sticky; top: -4px; z-index: 1; background: var(--surface);

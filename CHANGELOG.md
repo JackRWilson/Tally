@@ -3,6 +3,41 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.19.2
+- Typing while a box is highlighted with the arrow keys writes straight into it: an empty row starts a new task, a task's wording is replaced (Esc cancels)
+- Enter after writing or editing a task saves it and highlights the row below instead of opening it: keep typing to fill it in, or move away with the arrow keys
+
+## 1.19.1
+- The Scheduled panel is always the same height, so scrolling up shows several past appointments even when little is coming up
+
+## 1.19.0
+- Find (Ctrl+F): search task wording and descriptions in this month, this year or everything; match count, next / previous (Enter, Shift+Enter, F3), match case and whole word
+- Find and replace (Ctrl+H): Replace (and go to the next) or Replace all, with one-step undo
+- Moving around while searching (Today, arrows, picker) searches where you land
+- Time auto-detect: "Dentist 1pm" becomes "Dentist" at 1:00pm; handles 1:00 pm, p.m., P.M, 1;00, ranges like 2-4pm, noon, 14:00 (setting, on by default)
+- "Detect times in existing tasks" converts tasks you already have, after showing what it found
+- Auto-capitalize the first letter of a task (setting, on by default)
+- Settings: a Typing section, and explanations moved into ⓘ bubbles
+- Bell: scroll up for past appointments, 5 at a time with "Show 5 earlier", as far back as your tasks go
+
+## 1.18.0
+- Year view: each day's color gets brighter with the share of its tasks done (4/6 is brighter than 1/5), not just all-or-nothing
+- Year view: the scroll wheel steps to the previous / next year
+- Tab on a highlighted task, or while typing one, starts a new task on the next day (Shift+Tab: the day before)
+- .gitignore tidied (the school spreadsheet is listed once, with the other personal data)
+
+## 1.17.4
+- Spreadsheet importer reads semester tabs (e.g. "Fall 2024") as well as month tabs, skipping "(Online)" checklists and the "Blank Calendar" template
+- The school spreadsheet is kept out of git
+
+## 1.17.3
+- Backup helper: a second copy now exits instead of quietly sharing the port on Windows (copies were piling up)
+- The helper can start with Windows (Startup folder shortcut, no browser tab)
+
+## 1.17.2
+- A tab left open makes each new day's backup on its own: checked every minute, right after midnight and when the computer wakes; failed tries are retried
+- "Saving…" / "✓ Saved" in the bottom bar shows when changes are saved in this browser
+
 ## 1.17.1
 - Removed the old calendar app icons; the app manifest now uses the new Tally logo
 
