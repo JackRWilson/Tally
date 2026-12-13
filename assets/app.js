@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.17.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.17.2'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -163,10 +163,34 @@
   const undoStack = [];
   const redoStack = [];
   function persist() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-    catch (e) { toast('Could not save: ' + e.message); }
+    showSaving();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      showSaved();
+    } catch (e) {
+      showSaveError();
+      toast('Could not save: ' + e.message);
+    }
     scheduleQuietBackup();
   }
+
+  // Bottom bar: "Saving…" while a change is written to this browser, then "Saved".
+  // The write itself is instant, so "Saving…" stays up a moment to be seen.
+  let savingTimer = null;
+  function setSaveStatus(cls, text, title) {
+    const n = document.getElementById('save-status');
+    if (!n) return;
+    n.className = 'sb-save ' + cls;
+    n.textContent = text;
+    n.title = title;
+  }
+  function showSaving() { clearTimeout(savingTimer); setSaveStatus('saving', 'Saving…', 'Saving your changes in this browser'); }
+  function showSaved() {
+    clearTimeout(savingTimer);
+    const at = new Date();
+    savingTimer = setTimeout(() => setSaveStatus('saved', '✓ Saved', `Saved in this browser at ${fmtClock(at)}`), 600);
+  }
+  function showSaveError() { clearTimeout(savingTimer); setSaveStatus('error', '⚠ Not saved', 'This browser refused to save. Download a copy from Backups.'); }
   /** Change state with undo support, then save and redraw. */
   function mutate(fn, message) {
     undoStack.push(JSON.stringify(state));
@@ -1733,14 +1757,23 @@
     }
   });
 
-  // Catch the day rolling over while the page stays open.
-  setInterval(() => { if (state.meta.lastBackupDate !== todayKey()) writeBackup(); }, 30 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+  // The page is meant to stay open for days: make the new day's backup on its own.
+  // Checked every minute, right after midnight, and whenever the tab or computer
+  // wakes up (sleep doesn't count as hiding the tab). A failed try is retried.
+  function checkDailyBackup() {
     // Redraw only if the date changed (moves the "today" highlight).
     if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
-    if (state.meta.lastBackupDate !== todayKey()) writeBackup();
-  });
+    if (viaHelper && (state.meta.lastBackupDate !== todayKey() || backupState === 'error')) writeBackup();
+    else renderBackupStatus();
+  }
+  setInterval(checkDailyBackup, 60 * 1000);
+  (function atMidnight() {
+    const t = new Date(), next = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1, 0, 0, 5);
+    setTimeout(() => { checkDailyBackup(); atMidnight(); }, next - t);
+  })();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDailyBackup(); });
+  window.addEventListener('focus', checkDailyBackup);
+  window.addEventListener('online', checkDailyBackup);
 
   // ---------- Appointments (bell) ----------
   // An appointment is any task with a time. The bell gets a blue dot when one
