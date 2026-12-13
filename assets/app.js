@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.11.4'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.13.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -337,7 +337,7 @@
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
-    $('#theme-btn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+    renderSeason();
     if (isYear) {
       $('#month-title').textContent = String(y);
       return renderYear();
@@ -467,7 +467,7 @@
     el('span', { class: 'text' }, it.text));
     if (it.kind === 'rec') li.append(el('span', { class: 'rep', 'aria-label': 'Repeating' }, '↻'));
     // Has a description: a small notes mark just before the tag dot.
-    if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }, '≡'));
+    if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }));
     // Tag: a small colored dot on the right side of the row.
     if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
     return li;
@@ -1086,18 +1086,98 @@
 
   // ---------- Theme ----------
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
-  function applyTheme() {
+  // Four themes. The seasonal ones tint the page with the viewed month's color
+  // and add a few drifting snowflakes, petals, sparkles or leaves.
+  // The page gets data-theme="light|dark" (the base) plus data-seasonal.
+  const THEMES = ['light', 'dark', 'seasonal', 'seasonal-dark'];
+  const THEME_ICON = { light: '☀', dark: '☾', seasonal: '❀', 'seasonal-dark': '✾' };
+  const THEME_NAME = { light: 'Light', dark: 'Dark', seasonal: 'Seasonal', 'seasonal-dark': 'Seasonal dark' };
+  const currentTheme = () => {
     const t = state.settings.theme;
-    document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (systemDark.matches ? 'dark' : 'light');
-    $('#theme-btn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+    return THEMES.includes(t) ? t : (systemDark.matches ? 'dark' : 'light');
+  };
+  function applyTheme() {
+    const t = currentTheme();
+    const root = document.documentElement;
+    root.dataset.theme = t.endsWith('dark') ? 'dark' : 'light';
+    if (t.startsWith('seasonal')) root.dataset.seasonal = ''; else delete root.dataset.seasonal;
+    updateThemeButton();
+    renderSeason();
   }
-  systemDark.addEventListener('change', applyTheme);
-  $('#theme-btn').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    state.settings.theme = next;
+  function setTheme(t) {
+    state.settings.theme = t;
     persist();
     applyTheme();
+  }
+  function stepTheme(delta) {
+    const i = THEMES.indexOf(currentTheme());
+    setTheme(THEMES[(i + delta + THEMES.length) % THEMES.length]);
+  }
+  function updateThemeButton() {
+    const cur = currentTheme();
+    const btn = $('#theme-btn');
+    btn.textContent = THEME_ICON[cur]; // icon only; the name shows on hover
+    btn.title = THEME_NAME[cur];
+    btn.setAttribute('aria-label', `Theme: ${THEME_NAME[cur]}`);
+    if (!$('#theme-menu').hidden) renderThemeMenu();
+  }
+  function renderThemeMenu() {
+    const cur = state.settings.theme || 'system';
+    const item = (value, icon, name) => el('button', {
+      type: 'button', role: 'menuitemradio', class: 'theme-item', 'aria-checked': String(cur === value),
+      onclick: () => { closeThemeMenu(); setTheme(value); },
+    }, el('span', { class: 'theme-icon' }, icon), name);
+    $('#theme-menu').replaceChildren(
+      ...THEMES.map((t) => item(t, THEME_ICON[t], THEME_NAME[t])),
+      el('div', { class: 'theme-sep' }),
+      item('system', '◐', 'Match system'));
+  }
+  function closeThemeMenu() {
+    $('#theme-menu').hidden = true;
+    $('#theme-btn').setAttribute('aria-expanded', 'false');
+  }
+  systemDark.addEventListener('change', applyTheme);
+  $('#theme-prev').addEventListener('click', () => stepTheme(-1));
+  $('#theme-next').addEventListener('click', () => stepTheme(1));
+  $('#theme-btn').addEventListener('click', () => {
+    const menu = $('#theme-menu');
+    if (!menu.hidden) return closeThemeMenu();
+    renderThemeMenu();
+    menu.hidden = false;
+    $('#theme-btn').setAttribute('aria-expanded', 'true');
   });
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.theme-switch')) closeThemeMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#theme-menu').hidden) { e.stopImmediatePropagation(); closeThemeMenu(); }
+  }, true);
+
+  // ---------- Seasonal theme decorations ----------
+  const SEASON_OF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0]; // winter, spring, summer, autumn
+  const PARTICLES = [['❄', '❅', '❆'], ['🌸', '✿'], ['✦', '✧'], ['🍂', '🍁']];
+  let shownSeason = null;
+  reduceMotion.addEventListener('change', () => { shownSeason = null; renderSeason(); });
+  function renderSeason() {
+    const on = 'seasonal' in document.documentElement.dataset;
+    const fx = $('#season-fx');
+    const season = on ? SEASON_OF[view.m] : null;
+    if (season === shownSeason) return;
+    shownSeason = season;
+    fx.replaceChildren();
+    fx.dataset.season = season === null ? '' : ['winter', 'spring', 'summer', 'autumn'][season];
+    if (season === null || reduceMotion.matches) return;
+    const chars = PARTICLES[season];
+    // A few small, slow, faint particles: a hint of the season, not a snowstorm.
+    for (let i = 0; i < 7; i++) {
+      fx.append(el('span', {
+        class: 'flake',
+        style: `left:${(i * 11 + Math.random() * 8) % 100}%;`
+          + `font-size:${7 + Math.random() * 4}px;`
+          + `animation-duration:${26 + Math.random() * 16}s;`
+          + `animation-delay:${-Math.random() * 34}s;`
+          + `--sway:${(Math.random() * 60 - 30).toFixed(0)}px;`,
+      }, chars[i % chars.length]));
+    }
+  }
 
   // ---------- Settings dialog ----------
   const settingsDialog = $('#settings-dialog');

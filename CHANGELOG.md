@@ -3,6 +3,16 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.13.0
+- Seasonal dark theme
+- Theme switch moved to the bottom bar: ‹ icon › — arrows cycle themes, clicking the icon opens a menu of all of them
+- Seasonal particles are very sparse and faint; mascot removed
+- Seasonal colors are all shades of the month's color, so date bars and check-off highlights match
+
+## 1.12.0
+- Seasonal theme: the page takes on the viewed month's color, with drifting snow, petals, sparkles or leaves
+- Description marker is centred on the task line
+
 ## 1.11.4
 - Date bars stand out more from the first task: lighter, bold, with an edge and a small gap
 

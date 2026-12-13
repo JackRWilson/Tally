@@ -56,6 +56,48 @@
   color-scheme: dark;
 }
 
+/* Seasonal: a light theme tinted with the viewed month's color (set as --month
+   on the page by app.js), so it shifts from icy blue to spring green, summer
+   gold and autumn orange as you move through the year. */
+:root[data-seasonal][data-theme="light"] {
+  /* Every surface is the month color mixed only with white or black, so the
+     page, date bars and check-off highlights are all shades of one hue. */
+  --page: color-mix(in srgb, var(--month) 40%, #fff);
+  --cell: color-mix(in srgb, var(--month) 6%, #fff);
+  --cell-outside: color-mix(in srgb, color-mix(in srgb, var(--month) 22%, #fff) 95%, #000);
+  --date-bar: color-mix(in srgb, var(--month) 55%, #fff);
+  --date-bar-outside: color-mix(in srgb, color-mix(in srgb, var(--month) 40%, #fff) 94%, #000);
+  --date-line: color-mix(in srgb, var(--month) 85%, #000);
+  --grid: color-mix(in srgb, var(--month) 30%, #fff);
+  --day-border: color-mix(in srgb, var(--month) 80%, #000);
+  --row-bg: color-mix(in srgb, var(--month) 12%, #fff);
+  --hover: rgba(0, 0, 0, .07);
+  --text: #2b2a28;
+  --text-dim: #6b6862;
+  --accent: #3a6ea5;
+  --danger: #b3261e;
+  --ok: #2e7d32;
+  --done-text: #3c3a36;
+  --surface: color-mix(in srgb, var(--month) 5%, #fff);
+  --shadow: 0 6px 24px rgba(0, 0, 0, .18);
+  --slot-bg: rgba(0, 0, 0, .03);
+  --check: #5b5852;
+  color-scheme: light;
+}
+
+/* Seasonal dark: the dark theme with a gentle wash of the month's color. */
+:root[data-seasonal][data-theme="dark"] {
+  --page: color-mix(in srgb, var(--month) 13%, #121212);
+  --cell: color-mix(in srgb, var(--month) 5%, #1c1c1c);
+  --cell-outside: color-mix(in srgb, var(--month) 9%, #282828);
+  --date-bar: color-mix(in srgb, var(--month) 24%, #2c2c2c);
+  --date-bar-outside: color-mix(in srgb, var(--month) 16%, #363636);
+  --date-line: color-mix(in srgb, var(--month) 30%, #444);
+  --grid: color-mix(in srgb, var(--month) 10%, #303030);
+  --day-border: color-mix(in srgb, var(--month) 22%, #363636);
+  --row-bg: color-mix(in srgb, var(--month) 8%, #242424);
+}
+
 * { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; }
@@ -214,6 +256,23 @@ button, input, select { font: inherit; color: inherit; }
 .statusbar .btn.ok { color: var(--ok); }
 .backup-time { color: var(--text-dim); } /* same as the version number */
 .statusbar .btn.warn { color: var(--danger); }
+/* Theme switch in the bottom bar: ‹ icon name › with a menu above it */
+.theme-switch { position: relative; display: flex; align-items: center; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--day-border); }
+.statusbar .theme-arrow { padding: 3px 2px; font-size: 15px; line-height: 1; }
+.statusbar #theme-btn { padding: 0 4px; font-size: 16px; line-height: 20px; min-width: 24px; }
+.theme-menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 20; min-width: 170px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--day-border); border-radius: 12px; box-shadow: var(--shadow);
+}
+.theme-menu[hidden] { display: none; }
+.theme-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.theme-item:hover { background: var(--hover); }
+.theme-item[aria-checked="true"] { font-weight: 700; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.theme-icon { width: 20px; text-align: center; font-size: 16px; line-height: 1; }
+.theme-sep { height: 1px; margin: 5px 4px; background: var(--day-border); }
 .sb-version { color: var(--text-dim); padding: 0 4px 0 10px; border-left: 1px solid var(--day-border); margin-left: 6px; user-select: none; }
 
 /* ---------- Layout ---------- */
@@ -323,7 +382,14 @@ button, input, select { font: inherit; color: inherit; }
 
 .task.done .text { text-decoration: line-through; color: var(--text-dim); }
 .task.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
-.task .notes-mark { flex: none; color: var(--text-dim); font-size: 12px; line-height: 15px; padding-top: 5px; margin-right: 5px; }
+.task .notes-mark {
+  /* Three short lines, drawn so they sit exactly on the text's middle line. */
+  flex: none; width: 9px; height: 7px; margin: 9px 6px 0 0; color: var(--text-dim);
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 100% 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 50% / 100% 1.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 100% / 100% 1.5px no-repeat;
+}
 .task .task-tag { width: 4px; height: 13px; margin: 6px 9px 0 0; }
 /* Once a task is checked off its urgency doesn't matter: the pill goes soft gray
    so it never clashes with the month's check-off color. */
@@ -447,6 +513,27 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .weekday-picker label:has(input:checked) { color: #102040; }
 
 .note { color: var(--text-dim); font-size: 12px; margin: 0 0 12px; }
+/* ---------- Seasonal decorations ---------- */
+.season-fx { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
+.season-fx .flake {
+  position: absolute; top: 0; opacity: .18; will-change: transform;
+  animation: fx-fall linear infinite;
+}
+.season-fx[data-season="winter"] .flake { color: #fff; opacity: .35; text-shadow: 0 0 2px rgba(40, 60, 110, .35); }
+.season-fx[data-season="spring"] .flake { color: #e98fb0; }
+.season-fx[data-season="summer"] .flake { color: #f2b43c; animation-name: fx-rise; }
+@keyframes fx-fall {
+  from { transform: translate(0, -5vh) rotate(0); }
+  50% { transform: translate(var(--sway), 50vh) rotate(180deg); }
+  to { transform: translate(0, 105vh) rotate(360deg); }
+}
+@keyframes fx-rise {
+  from { transform: translate(0, 105vh) scale(.8); opacity: 0; }
+  20% { opacity: .22; }
+  80% { opacity: .22; }
+  to { transform: translate(var(--sway), 30vh) scale(1.1); opacity: 0; }
+}
+
 /* ---------- View transitions (Chrome / Edge) ---------- */
 /* Only the calendar moves: it slides for next/previous and zooms slightly
    between week, month and year. The old view fades out quickly while the new

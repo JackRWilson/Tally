@@ -18,7 +18,9 @@
       var s = JSON.parse(localStorage.getItem('todoCalendar.v1') || '{}').settings || {};
       var t = s.theme && s.theme !== 'system' ? s.theme
         : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.dataset.theme = t;
+      // "seasonal-dark" is the dark base plus the seasonal tint.
+      document.documentElement.dataset.theme = /dark$/.test(t) ? 'dark' : 'light';
+      if (/^seasonal/.test(t)) document.documentElement.dataset.seasonal = '';
     } catch (e) { }
   </script>
 </head>
@@ -51,7 +53,6 @@
       <button id="next-month" class="nav-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
     </div>
     <div class="topbar-right">
-      <button id="theme-btn" class="btn btn-icon" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
       <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
     </div>
   </header>
@@ -66,11 +67,20 @@
     <div id="calendar" class="calendar"></div>
   </main>
 
+  <!-- Seasonal theme: snow, petals, sparkles or leaves drifting over the page -->
+  <div id="season-fx" class="season-fx" aria-hidden="true"></div>
+
   <footer class="statusbar">
     <div class="sb-group">
       <button id="undo-btn" class="btn btn-quiet" title="Undo (Ctrl+Z)">&#8630; Undo</button>
       <button id="redo-btn" class="btn btn-quiet" title="Redo (Ctrl+Y)">&#8631; Redo</button>
       <button id="shortcuts-btn" class="btn btn-quiet" title="Keyboard shortcuts (?)">&#9000; Shortcuts</button>
+      <div class="theme-switch">
+        <button id="theme-prev" class="btn btn-quiet theme-arrow" title="Previous theme" aria-label="Previous theme">&#8249;</button>
+        <button id="theme-btn" class="btn btn-quiet" aria-haspopup="true" aria-expanded="false" title="Theme"></button>
+        <button id="theme-next" class="btn btn-quiet theme-arrow" title="Next theme" aria-label="Next theme">&#8250;</button>
+        <div id="theme-menu" class="theme-menu" role="menu" hidden></div>
+      </div>
     </div>
     <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
       <span class="sb-progress-label"></span>
@@ -157,6 +167,8 @@
             <option value="system">Match system</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
+            <option value="seasonal">Seasonal (changes with the month)</option>
+            <option value="seasonal-dark">Seasonal dark</option>
           </select>
         </label>
         <label class="field inline">
