@@ -3,6 +3,20 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.11.0
+- Bottom bar shows today's progress (e.g. "Today 4/6 done") with a slim bar that turns green with a check when everything is done; click it to jump to today
+
+## 1.10.0
+- Previous/next arrows sit right beside the title
+- Click the title to pick a month (or a whole year) from a small picker
+
+## 1.9.0
+- Tag colors: Relaxed green, Normal blue, Urgent red
+- Tag indicator is a slim pill instead of a dot
+
+## 1.8.1
+- Alt+dragging a task onto its own day no longer duplicates it
+
 ## 1.8.0
 - Select several days with Ctrl+click on a date bar or empty space, or a Ctrl+drag box started there
 - Ctrl+V pastes the copied task(s) into every selected day at once (one undo step)

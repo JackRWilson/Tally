@@ -34,7 +34,22 @@
         <button id="view-year" class="seg-btn" title="Year view (Y)">Year</button>
       </div>
     </div>
-    <h1 id="month-title" class="month-title"></h1>
+    <div class="title-wrap">
+      <button id="prev-month" class="nav-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
+      <div class="title-picker">
+        <h1 class="month-title"><button id="month-title" class="title-btn" aria-haspopup="true" aria-expanded="false"
+            title="Pick a month or year"></button></h1>
+        <div id="picker" class="picker" hidden>
+          <div class="picker-head">
+            <button id="picker-prev" class="nav-arrow" aria-label="Previous year">&#8249;</button>
+            <button id="picker-year" class="picker-year" title="Show this whole year"></button>
+            <button id="picker-next" class="nav-arrow" aria-label="Next year">&#8250;</button>
+          </div>
+          <div id="picker-months" class="picker-months"></div>
+        </div>
+      </div>
+      <button id="next-month" class="nav-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
+    </div>
     <div class="topbar-right">
       <button id="theme-btn" class="btn btn-icon" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
       <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
@@ -48,10 +63,7 @@
   </div>
 
   <main class="layout">
-    <button id="prev-month" class="side-arrow" title="Previous month (&larr;)"
-      aria-label="Previous month">&#8249;</button>
     <div id="calendar" class="calendar"></div>
-    <button id="next-month" class="side-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
   </main>
 
   <footer class="statusbar">
@@ -60,7 +72,11 @@
       <button id="redo-btn" class="btn btn-quiet" title="Redo (Ctrl+Y)">&#8631; Redo</button>
       <button id="shortcuts-btn" class="btn btn-quiet" title="Keyboard shortcuts (?)">&#9000; Shortcuts</button>
     </div>
-    <div class="sb-group">
+    <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
+      <span class="sb-progress-label"></span>
+      <span class="sb-bar"><span class="sb-fill"></span></span>
+    </button>
+    <div class="sb-group sb-right">
       <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
       <span id="app-version" class="sb-version"></span>
     </div>

@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.8.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.11.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -31,9 +31,9 @@
   const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
     '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
   const DEFAULT_TAGS = [
-    { id: 'urgent', name: 'Urgent', color: '#d93025' },
-    { id: 'normal', name: 'Normal', color: '#7f8790' },
-    { id: 'relaxed', name: 'Relaxed', color: '#4285f4' },
+    { id: 'urgent', name: 'Urgent', color: '#d93025' },  // red
+    { id: 'normal', name: 'Normal', color: '#4285f4' },  // blue
+    { id: 'relaxed', name: 'Relaxed', color: '#34a853' }, // green
   ];
   // Shift+click a task: Normal -> Urgent -> Relaxed -> Normal.
   const TAG_CYCLE = { normal: 'urgent', urgent: 'relaxed', relaxed: 'normal' };
@@ -74,7 +74,7 @@
   // ---------- State ----------
   function defaultState() {
     return {
-      version: 5,
+      version: 6,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
@@ -133,6 +133,15 @@
       s.settings.tags = [...order.map((id) => s.settings.tags.find((t) => t.id === id)).filter(Boolean),
         ...s.settings.tags.filter((t) => !order.includes(t.id))];
       s.version = 5;
+    }
+    if (s.version < 6) {
+      // v6: Relaxed is green, Normal is blue, Urgent red (custom colors are kept).
+      const recolor = { relaxed: ['#4285f4', '#34a853'], normal: ['#7f8790', '#4285f4'], urgent: ['#d93025', '#d93025'] };
+      for (const t of s.settings.tags) {
+        const c = recolor[t.id];
+        if (c && (t.color || '').toLowerCase() === c[0]) t.color = c[1];
+      }
+      s.version = 6;
     }
     return s;
   }
@@ -315,6 +324,7 @@
     const unit = view.mode;
     $('#undo-btn').disabled = !undoStack.length;
     $('#redo-btn').disabled = !redoStack.length;
+    renderTodayProgress();
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
@@ -374,6 +384,20 @@
     calendarEl.replaceChildren(frag);
     paintCursor(false);
     paintSelection();
+  }
+
+  /** Bottom bar: how many of today's tasks are done, with a slim bar that turns
+      green with a check once everything is done. Redrawn on every change. */
+  function renderTodayProgress() {
+    const items = itemsFor(todayKey());
+    const n = items.length, d = items.filter((it) => it.done).length;
+    const all = n > 0 && d === n;
+    const btn = $('#today-progress');
+    btn.classList.toggle('complete', all);
+    btn.classList.toggle('empty', !n);
+    btn.querySelector('.sb-progress-label').textContent = !n ? 'Nothing planned today'
+      : `${all ? '✓ ' : ''}Today ${d}/${n} done`;
+    btn.querySelector('.sb-fill').style.width = n ? `${(d / n) * 100}%` : '0';
   }
 
   /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
@@ -856,10 +880,17 @@
     drag = null;
 
     if (multi) {
-      const copy = e.ctrlKey || e.altKey;
+      // Copying never duplicates tasks onto the day they're already on: those are
+      // left alone (or, if every selected task is on that day, just reordered).
+      let copy = e.ctrlKey || e.altKey;
+      let list = multi;
+      if (copy) {
+        list = multi.filter((s) => s.k !== to);
+        if (!list.length) { copy = false; list = multi; }
+      }
       let entries = [];
       mutate(() => {
-        entries = multi.map((s) => {
+        entries = list.map((s) => {
           const src = s.kind === 'rec' ? findRule(s.id) : findTask(s.k, s.id);
           if (!src) return null;
           const done = s.kind === 'rec' ? !!(src.done && src.done[s.k]) : !!src.done;
@@ -867,16 +898,17 @@
           const newId = copy || s.kind === 'rec' ? uid() : s.id;
           return { id: newId, text: src.text, tag: src.tag || null, time: src.time || null, notes: src.notes || '', done: copy ? false : done };
         }).filter(Boolean);
-        if (!copy) dropFromDays(multi);
+        if (!copy) dropFromDays(list);
         const bId = beforeId && !entries.some((t) => t.id === beforeId) ? beforeId : null;
         const atStart = beforeIsRec && !bId;
         for (const t of atStart ? [...entries].reverse() : entries) insertTask(to, t, bId, atStart);
-      }, `${copy ? 'Copied' : 'Moved'} ${multi.length} tasks to ${shortDate(to)}`);
+      }, `${copy ? 'Copied' : 'Moved'} ${list.length} task${list.length === 1 ? '' : 's'} to ${shortDate(to)}`);
       if (!copy) { selected = new Set(entries.map((t) => selKey(to, 'task', t.id))); paintSelection(); }
       return;
     }
 
-    if (e.ctrlKey || e.altKey) {
+    // Alt/Ctrl copies to another day; dropped back on its own day it just moves (no duplicate).
+    if ((e.ctrlKey || e.altKey) && from !== to) {
       const item = itemAt(from, kind, id);
       if (!item) return render();
       mutate(() => insertTask(to, { id: uid(), ...item, done: false }, beforeId, beforeIsRec), `Copied "${item.text}" to ${shortDate(to)}`);
@@ -1433,6 +1465,44 @@
     }
   });
 
+  // ---------- Month / year picker (click the title) ----------
+  const picker = $('#picker');
+  let pickerYear = view.y;
+  function renderPicker() {
+    const t = new Date();
+    $('#picker-year').textContent = String(pickerYear);
+    $('#picker-months').replaceChildren(...MONTH_NAMES.map((name, m) => el('button', {
+      type: 'button',
+      class: 'picker-month'
+        + (view.mode !== 'year' && pickerYear === view.y && m === view.m ? ' current' : '')
+        + (pickerYear === t.getFullYear() && m === t.getMonth() ? ' this-month' : ''),
+      style: `--month:${state.settings.monthColors[m]}`,
+      onclick: () => {
+        closePicker();
+        // This month opens on today (so week view shows this week); others on the 1st.
+        const d = pickerYear === t.getFullYear() && m === t.getMonth() ? t.getDate() : 1;
+        setView({ y: pickerYear, m, d, mode: view.mode === 'year' ? 'month' : view.mode });
+      },
+    }, name.slice(0, 3))));
+  }
+  function openPicker() {
+    pickerYear = view.y;
+    renderPicker();
+    picker.hidden = false;
+    $('#month-title').setAttribute('aria-expanded', 'true');
+  }
+  function closePicker() {
+    if (picker.hidden) return;
+    picker.hidden = true;
+    $('#month-title').setAttribute('aria-expanded', 'false');
+  }
+  $('#month-title').addEventListener('click', () => (picker.hidden ? openPicker() : closePicker()));
+  $('#picker-prev').addEventListener('click', () => { pickerYear--; renderPicker(); });
+  $('#picker-next').addEventListener('click', () => { pickerYear++; renderPicker(); });
+  $('#picker-year').addEventListener('click', () => { closePicker(); setView({ y: pickerYear, mode: 'year' }); });
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.title-picker')) closePicker(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !picker.hidden) { e.stopImmediatePropagation(); closePicker(); } }, true);
+
   $('#prev-month').addEventListener('click', () => goMonth(-1));
   $('#next-month').addEventListener('click', () => goMonth(1));
   $('#today-btn').addEventListener('click', goToday);
@@ -1440,6 +1510,7 @@
   $('#view-week').addEventListener('click', () => setView({ mode: 'week' }));
   $('#undo-btn').addEventListener('click', undo);
   $('#redo-btn').addEventListener('click', redo);
+  $('#today-progress').addEventListener('click', goToday);
   $('#shortcuts-btn').addEventListener('click', () => $('#shortcuts-dialog').showModal());
   $('#app-version').textContent = `Tally v${APP_VERSION}`;
   // The weekday row sticks just under the top bar, so it needs the bar's height.

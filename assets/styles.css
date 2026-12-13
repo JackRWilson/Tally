@@ -85,9 +85,44 @@ button, input, select { font: inherit; color: inherit; }
   font-size: 22px;
   font-weight: 700;
   letter-spacing: .2px;
-  padding: 2px 14px;
   user-select: none;
 }
+
+/* Title with the previous/next arrows right beside it. Clicking the title
+   opens a month/year picker. */
+.title-wrap { display: flex; align-items: center; gap: 2px; }
+.nav-arrow {
+  border: 0; background: transparent; color: var(--text-dim); cursor: pointer;
+  width: 34px; height: 34px; border-radius: 50%; font-size: 26px; line-height: 1; padding: 0 0 3px;
+}
+.nav-arrow:hover { background: color-mix(in srgb, var(--month) 30%, transparent); color: var(--text); }
+.nav-arrow:focus-visible, .title-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.title-picker { position: relative; }
+.title-btn {
+  font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0;
+  padding: 3px 12px; border-radius: 10px; cursor: pointer;
+}
+.title-btn::after { content: "▾"; font-size: 13px; color: var(--text-dim); margin-left: 7px; vertical-align: 3px; }
+.title-btn:hover, .title-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+.picker {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 20;
+  width: 290px; padding: 10px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--day-border); box-shadow: var(--shadow);
+  font-size: 13px; font-weight: 400;
+}
+.picker[hidden] { display: none; }
+.picker-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.picker-year { font: 700 15px var(--font); color: inherit; background: none; border: 0; padding: 4px 12px; border-radius: 8px; cursor: pointer; }
+.picker-year:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.picker-months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.picker-month {
+  border: 1px solid var(--day-border); background: var(--cell); border-radius: 8px;
+  padding: 8px 0; cursor: pointer; color: inherit;
+}
+.picker-month:hover { background: color-mix(in srgb, var(--month) 35%, var(--cell)); }
+.picker-month.this-month { border-color: var(--accent); }
+.picker-month.current { background: var(--month); border-color: transparent; color: #202124; font-weight: 700; }
 
 /* Month / Year switch */
 .seg { display: flex; border: 1px solid var(--day-border); border-radius: var(--radius-btn); overflow: hidden; background: var(--surface); }
@@ -96,7 +131,7 @@ button, input, select { font: inherit; color: inherit; }
 .seg-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--month) 45%, var(--surface)); color: var(--text); font-weight: 700; }
 .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.tag-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tag); flex: none; }
+.tag-dot { width: 5px; height: 13px; border-radius: 999px; background: var(--tag); flex: none; } /* slim pill */
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -108,7 +143,7 @@ button, input, select { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .btn:hover { border-color: var(--text-dim); }
-.btn:focus-visible, .side-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 :root[data-theme="dark"] .btn-primary { color: #102040; }
 .btn-danger { color: var(--danger); }
@@ -150,11 +185,24 @@ button, input, select { font: inherit; color: inherit; }
 /* Stays pinned to the bottom of the window while the page scrolls. */
 .statusbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;  /* always on screen */
-  display: flex; justify-content: space-between; align-items: center;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
   padding: 3px 12px; font-size: 12px;
   background: var(--page); border-top: 1px solid var(--day-border);
 }
 .sb-group { display: flex; align-items: center; gap: 4px; }
+.sb-right { justify-self: end; }
+
+/* Today's progress, centred in the bottom bar */
+.sb-progress {
+  display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 8px;
+  border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer;
+}
+.sb-progress:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.sb-bar { width: 90px; height: 5px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.sb-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--text-dim); transition: width .35s var(--ease-out, ease), background-color .35s; }
+.sb-progress.complete { color: var(--ok); font-weight: 700; }
+.sb-progress.complete .sb-fill { background: var(--ok); }
+.sb-progress.empty .sb-bar { display: none; }
 .statusbar .btn { padding: 3px 9px; font-size: 12px; color: var(--text-dim); }
 .statusbar .btn:not(:disabled):hover { color: var(--text); }
 .statusbar .btn:disabled { opacity: 1; } /* same gray as the version number */
@@ -167,17 +215,10 @@ button, input, select { font: inherit; color: inherit; }
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
-  gap: 6px;
-  padding: 0 6px 16px;
+  grid-template-columns: 1fr;
+  padding: 0 16px 16px;
   min-height: 0;
 }
-.side-arrow {
-  border: 0; background: transparent; color: var(--text-dim);
-  font-size: 40px; line-height: 1; cursor: pointer; border-radius: 22px;
-  align-self: start; position: sticky; top: 40vh; height: 120px;
-}
-.side-arrow:hover { background: color-mix(in srgb, var(--month) 30%, transparent); color: var(--text); }
 
 /* ---------- Calendar grid ---------- */
 .calendar {
@@ -275,7 +316,7 @@ button, input, select { font: inherit; color: inherit; }
 .task.done .text { text-decoration: line-through; color: var(--text-dim); }
 .task.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
 .task .notes-mark { flex: none; color: var(--text-dim); font-size: 12px; line-height: 15px; padding-top: 3px; margin-right: 5px; }
-.task .task-tag { width: 8px; height: 8px; margin: 7px 9px 0 0; }
+.task .task-tag { width: 4px; height: 13px; margin: 4px 9px 0 0; }
 
 .slot { cursor: text; background: var(--slot-bg); }
 .slot:hover::after {
@@ -463,6 +504,5 @@ kbd {
 @media (max-width: 1100px) { .calendar.year { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .calendar.year { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .layout { grid-template-columns: 28px 1fr 28px; }
-  .side-arrow { font-size: 28px; }
+  .layout { padding: 0 8px 16px; }
 }
