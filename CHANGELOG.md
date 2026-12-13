@@ -3,6 +3,15 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.25.0
+- Star a note or sticky with the ☆ in its top-right corner: starred notes stay at the top of every list (whatever the sort), and all of them are listed under Starred, below All notes
+- Drop a note on Starred to star it; new notes made there start starred
+
+## 1.24.0
+- Unfiled, under All notes: every note and sticky that isn't in a folder (drop a note there to take it out of its folder; new notes made there stay unfiled)
+- Sort button (⇅) next to the layout switch, on All notes, Unfiled, folders and search: newest, oldest, recently edited, title A–Z, longest, shortest or by tag; plus show only one tag. Remembered between visits
+- Notes take the calendar's tags: every note and sticky starts as Normal (existing ones too); click the dot in a note's bottom-right corner to change it (a split note keeps its tag)
+
 ## 1.23.0
 - Notes have their own settings window (the gear on the Notes page): Autocorrect, Capitalize first word, Automatic bullets (all on by default) and the layout
 - Autocorrect fixes common slips as you type ("teh", "dont", "alot", lone "i"…), keeping how you capitalized the word

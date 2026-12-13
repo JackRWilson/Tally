@@ -131,6 +131,7 @@
     <section class="notes-main">
       <div class="notes-head">
         <h2 id="notes-title" class="notes-title"></h2>
+        <button type="button" id="notes-sort-btn" class="btn btn-quiet notes-sort-btn" aria-haspopup="true" title="Sort and filter"></button>
         <div class="seg notes-view" role="group" aria-label="Layout">
           <button type="button" class="seg-btn" data-notes-view="sections" aria-label="Sections: full notes, then stickies" data-tip="Sections">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="7.5" height="6" rx="1.5"/><rect x="13" y="14" width="7.5" height="6" rx="1.5"/></svg>
@@ -488,6 +489,10 @@
           <tr><td>Click a full note</td><td>Open it (&#8249; Back returns to the folder)</td></tr>
           <tr><td>Drag a note</td><td>Onto a folder to move it (drag a sticky by its bottom edge); onto All notes to take it out of its folder</td></tr>
           <tr><td>Drag a folder</td><td>Onto another folder to put it inside; onto All notes to bring it back to the top</td></tr>
+          <tr><td>Sort button (&#8645;)</td><td>Sort by newest, oldest, recently edited, title, length or tag, and show only one tag</td></tr>
+          <tr><td>Dot in a note's corner</td><td>Click it to change the note's tag (the same tags as the calendar; new notes start as Normal)</td></tr>
+          <tr><td>&#9734; in a note's corner</td><td>Star it: starred notes stay at the top of every list, and all of them are under Starred (dropping a note on Starred stars it too)</td></tr>
+          <tr><td>Unfiled</td><td>Notes that aren't in a folder. Drop a note here to take it out of its folder</td></tr>
           <tr><td>Layout buttons</td><td>Next to the search: Sections (full notes, then stickies) or Dynamic (everything packed together, full notes shown big)</td></tr>
           <tr><td>Hover the icons at the top</td><td>Shows which is Calendar and which is Notes</td></tr>
         </table>

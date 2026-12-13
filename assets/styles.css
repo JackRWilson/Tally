@@ -850,7 +850,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .folder-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .folder-row.current { background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 700; }
 .folder-row.drop { background: color-mix(in srgb, var(--accent) 28%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
-.folder-row.all { margin-bottom: 4px; }
+.folder-row.special.unfiled { margin-bottom: 4px; }
 .folder-caret {
   flex: none; width: 16px; height: 20px; padding: 0; border: 0; background: none; color: var(--text-dim);
   font-size: 15px; line-height: 20px; cursor: pointer; transition: transform .12s;
@@ -1033,3 +1033,49 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 }
 .page-tile.big.clipped .page-tile-body { mask-image: linear-gradient(to bottom, #000 82%, transparent); }
 .page-tile.big .note-foot { padding-left: 22px; }
+
+/* Sort and filter (⇅) */
+.notes-sort-btn { display: flex; align-items: center; gap: 6px; padding: 5px 10px; flex: none; }
+.notes-sort-btn[hidden] { display: none; }
+.sort-icon { display: flex; }
+.sort-icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sort-filter {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--tc, var(--text-dim)) 22%, transparent); color: var(--text); font-size: 12px;
+}
+.sort-filter::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tc, transparent); border: 1px solid var(--tc, var(--text-dim)); }
+.menu-radio { display: flex; align-items: center; gap: 8px; }
+.menu-radio.on { font-weight: 700; }
+.menu-radio.on::after { content: "✓"; margin-left: auto; color: var(--accent); }
+.menu-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tc); }
+.menu-dot.empty { background: none; border: 1.5px solid var(--text-dim); width: 8px; height: 8px; }
+
+/* A note's tag dot, bottom-right */
+.note-tag {
+  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.note-tag::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid var(--text-dim);
+}
+.note-tag.set::before { background: var(--tc); border-color: color-mix(in srgb, var(--tc) 70%, var(--text)); }
+.note-tag:not(.set) { opacity: 0; }
+.sticky:hover .note-tag, .page-tile:hover .note-tag, .page-paper .note-tag, .note-tag:focus-visible { opacity: 1; }
+.note-tag:hover { background: var(--hover); }
+
+/* Star, top-right of every note (shown on hover until it's on) */
+.sticky, .page-paper { position: relative; }
+.note-star {
+  position: absolute; top: 6px; right: 6px; z-index: 1; width: 26px; height: 26px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: none; color: var(--text-dim); cursor: pointer; opacity: 0;
+}
+.star-icon { display: flex; }
+.star-icon svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.sticky:hover .note-star, .page-tile:hover .note-star, .page-paper .note-star, .note-star:focus-visible, .note-star.on { opacity: 1; }
+.note-star:hover { background: var(--hover); color: var(--text); }
+.note-star.on { color: #e5b53a; }
+.note-star.on svg { fill: currentColor; }
+.page-tile-title, .sticky .note-text { padding-right: 34px; }
+.folder-row.starred .folder-icon { color: #e5b53a; }

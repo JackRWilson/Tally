@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.23.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.25.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -77,7 +77,7 @@
       version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
-      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, notesView: 'sections', notesAutocorrect: true, notesAutoCap: true, notesBullets: true, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, notesView: 'sections', notesAutocorrect: true, notesAutoCap: true, notesBullets: true, notesSort: 'created', notesTag: 'all', monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
       // Notes page: folders nest (parent is another folder's id, or null at the top).
       notes: { folders: [], items: [] }, // folders [{ id, name, color, parent, open }], items [{ id, folder, text, created, updated }]
@@ -87,7 +87,7 @@
   function normalize(s) {
     const d = defaultState();
     s = s && typeof s === 'object' ? s : {};
-    return migrate({
+    return tagNotes(migrate({
       version: s.version || 1,
       tasks: s.tasks && typeof s.tasks === 'object' ? s.tasks : {},
       recurring: Array.isArray(s.recurring) ? s.recurring : [],
@@ -102,7 +102,14 @@
         folders: Array.isArray(s.notes?.folders) ? s.notes.folders : [],
         items: Array.isArray(s.notes?.items) ? s.notes.items : [],
       },
-    });
+    }));
+  }
+  /** Every note has a tag, like every task: one without a known tag gets Normal. */
+  function tagNotes(s) {
+    const ids = new Set(s.settings.tags.map((t) => t.id));
+    const fallback = ids.has(DEFAULT_TAG_ID) ? DEFAULT_TAG_ID : s.settings.tags[0]?.id;
+    if (fallback) for (const n of s.notes.items) if (!ids.has(n.tag)) n.tag = fallback;
+    return s;
   }
 
   /** Bring older saved data (and older backup files) up to date. */
@@ -2566,6 +2573,10 @@
   }
   const FOLDER_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   const STACK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
+  const TRAY_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 13.5 6.2 6a2 2 0 0 1 1.9-1.5h7.8A2 2 0 0 1 17.8 6l2.2 7.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/></svg>';
+  const UNFILED = '__unfiled'; // the list of notes that aren't in any folder
+  const STARRED = '__starred'; // the list of starred notes
+  const STAR_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>';
   const icon = (svg, cls) => { const s = el('span', { class: cls }); s.innerHTML = svg; return s; };
 
   // ----- Switching pages -----
@@ -2599,7 +2610,7 @@
 
   // ----- Drawing -----
   function renderNotes() {
-    if (notesFolder && !folderById(notesFolder)) notesFolder = '';
+    if (notesFolder && notesFolder !== UNFILED && notesFolder !== STARRED && !folderById(notesFolder)) notesFolder = '';
     renderFolderTree();
     renderNoteGrid();
   }
@@ -2607,7 +2618,11 @@
   function renderFolderTree() {
     const counts = {};
     for (const n of state.notes.items) if (n.folder) counts[n.folder] = (counts[n.folder] || 0) + 1;
-    const rows = [folderRow(null, 0, state.notes.items.length)];
+    const rows = [
+      folderRow(null, 0, state.notes.items.length, { id: '', name: 'All notes', svg: STACK_SVG }),
+      folderRow(null, 0, state.notes.items.filter((n) => n.starred).length, { id: STARRED, name: 'Starred', svg: STAR_SVG }),
+      folderRow(null, 0, state.notes.items.filter((n) => !n.folder).length, { id: UNFILED, name: 'Unfiled', svg: TRAY_SVG }),
+    ];
     const walk = (parent, depth) => {
       for (const f of childFolders(parent)) {
         rows.push(folderRow(f, depth, counts[f.id] || 0));
@@ -2618,13 +2633,16 @@
     $('#folder-tree').replaceChildren(...rows);
   }
 
-  function folderRow(f, depth, count) {
-    const id = f ? f.id : '';
+  /** A folder, or one of the two lists above them (special: All notes, Unfiled). */
+  function folderRow(f, depth, count, special) {
+    const id = f ? f.id : special.id;
+    // Dropping on All notes or Unfiled takes things out of their folder; on Starred, stars a note.
+    const target = f ? f.id : id === STARRED ? STARRED : null;
     const kids = f ? childFolders(f.id).length : 0;
     const open = f && f.open !== false;
     const color = f ? folderColor(f.id) : null;
     const row = el('div', {
-      class: 'folder-row' + (f ? '' : ' all') + (notesFolder === id && !ns.q ? ' current' : '') + (color ? ' colored' : ''),
+      class: 'folder-row' + (f ? '' : ' special') + (id === UNFILED ? ' unfiled' : '') + (id === STARRED ? ' starred' : '') + (notesFolder === id && !ns.q ? ' current' : '') + (color ? ' colored' : ''),
       role: 'treeitem', tabindex: '0', dataset: { id },
       style: `--depth:${depth}` + (color ? `;--fc:${color}` : ''),
       'aria-expanded': kids ? String(open) : null,
@@ -2635,8 +2653,8 @@
       'aria-label': open ? 'Collapse' : 'Expand',
       onclick: (e) => { e.stopPropagation(); f.open = !open; persist(); renderFolderTree(); },
     }, '›') : el('span', { class: 'folder-caret' }),
-    icon(f ? FOLDER_SVG : STACK_SVG, 'folder-icon'),
-    el('span', { class: 'folder-name' }, f ? f.name : 'All notes'),
+    icon(f ? FOLDER_SVG : special.svg, 'folder-icon'),
+    el('span', { class: 'folder-name' }, f ? f.name : special.name),
     el('span', { class: 'folder-count' }, count ? String(count) : ''),
     f ? el('button', {
       type: 'button', class: 'folder-more', tabindex: '-1', title: 'Folder options', 'aria-label': `Options for ${f.name}`,
@@ -2659,7 +2677,7 @@
       e.dataTransfer.setData('text/plain', f.name);
     });
     row.addEventListener('dragover', (e) => {
-      if (!canDrop(id || null)) return;
+      if (!canDrop(target)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       row.classList.add('drop');
@@ -2668,15 +2686,17 @@
     row.addEventListener('drop', (e) => {
       e.preventDefault();
       row.classList.remove('drop');
-      if (!canDrop(id || null)) return;
+      if (!canDrop(target)) return;
       const [note, folder] = [dragNote, dragFolder];
       dragNote = dragFolder = null; // the dragged card may be redrawn away before its dragend
-      if (note) moveNote(note, id || null);
-      else if (folder) moveFolder(folder, id || null);
+      if (note && target === STARRED) setStar(note, true);
+      else if (note) moveNote(note, target);
+      else if (folder) moveFolder(folder, target);
     });
     return row;
   }
   function canDrop(target) {
+    if (target === STARRED) { const n = dragNote && noteById(dragNote); return !!n && !n.starred; }
     if (dragNote) { const n = noteById(dragNote); return !!n && (n.folder || null) !== target; }
     if (dragFolder) {
       const f = folderById(dragFolder);
@@ -2689,11 +2709,106 @@
     document.querySelectorAll('.folder-row.drop').forEach((n) => n.classList.remove('drop'));
   });
 
+  // ----- Sorting and the tag filter (the ⇅ button) -----
+  const byText = (x, y) => (x || '').localeCompare(y || '');
+  const newest = (a, b) => byText(b.created, a.created);
+  const noteTitle = (n) => (n.text.trim().split('\n')[0] || '').replace(/^\t*[•◦▪] /, '');
+  const tagRank = (n) => { const i = state.settings.tags.findIndex((t) => t.id === n.tag); return i < 0 ? 1e6 : i; };
+  const NOTE_SORTS = {
+    created: ['Newest first', newest],
+    oldest: ['Oldest first', (a, b) => byText(a.created, b.created)],
+    edited: ['Recently edited', (a, b) => byText(b.updated, a.updated)],
+    title: ['Title A–Z', (a, b) => noteTitle(a).localeCompare(noteTitle(b), undefined, { sensitivity: 'base', numeric: true })],
+    longest: ['Longest first', (a, b) => b.text.length - a.text.length],
+    shortest: ['Shortest first', (a, b) => a.text.length - b.text.length],
+    tag: ['By tag', (a, b) => tagRank(a) - tagRank(b)],
+  };
+  const noteSort = () => (NOTE_SORTS[state.settings.notesSort] ? state.settings.notesSort : 'created');
+  const noteTagFilter = () => {
+    const f = state.settings.notesTag || 'all';
+    return f === 'all' || state.settings.tags.some((t) => t.id === f) ? f : 'all';
+  };
+
   function visibleNotes() {
     let list = state.notes.items;
     if (ns.q) { const re = notesRegex(false); list = list.filter((n) => re.test(n.text)); }
+    else if (notesFolder === UNFILED) list = list.filter((n) => !n.folder);
+    else if (notesFolder === STARRED) list = list.filter((n) => n.starred);
     else if (notesFolder) list = list.filter((n) => n.folder === notesFolder);
-    return list.slice().sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+    const tag = noteTagFilter();
+    if (tag !== 'all') list = list.filter((n) => n.tag === tag);
+    const by = NOTE_SORTS[noteSort()][1];
+    // Starred notes always come first, then the chosen order.
+    return list.slice().sort((a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0) || by(a, b) || newest(a, b));
+  }
+
+  function renderSortButton() {
+    const tag = noteTagFilter();
+    const t = state.settings.tags.find((x) => x.id === tag);
+    const btn = $('#notes-sort-btn');
+    btn.replaceChildren(...[
+      icon('<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>', 'sort-icon'),
+      el('span', {}, NOTE_SORTS[noteSort()][0]),
+      t ? el('span', { class: 'sort-filter', style: `--tc:${t.color}` }, t.name) : null,
+    ].filter(Boolean));
+    btn.classList.toggle('filtered', tag !== 'all');
+  }
+  function showSortMenu(anchor) {
+    const radio = (label, on, fn, dot) => el('button', {
+      type: 'button', role: 'menuitemradio', 'aria-checked': String(on), class: 'menu-radio' + (on ? ' on' : ''),
+      onclick: () => { fn(); hideFolderMenu(); },
+    }, dot !== undefined ? el('span', { class: 'menu-dot' + (dot ? '' : ' empty'), style: dot ? `--tc:${dot}` : '' }) : null, label);
+    const setSort = (k) => () => { state.settings.notesSort = k; persist(); renderNotes(); };
+    const setTag = (k) => () => { state.settings.notesTag = k; persist(); renderNotes(); };
+    const sort = noteSort(), tag = noteTagFilter();
+    popMenu(anchor, 'sort', [
+      el('div', { class: 'folder-menu-label' }, 'Sort'),
+      ...Object.entries(NOTE_SORTS).map(([k, [label]]) => radio(label, sort === k, setSort(k))),
+      el('div', { class: 'folder-menu-label' }, 'Show'),
+      radio('All tags', tag === 'all', setTag('all')),
+      ...state.settings.tags.map((t) => radio(t.name, tag === t.id, setTag(t.id), t.color)),
+    ]);
+  }
+  $('#notes-sort-btn').addEventListener('click', (e) => showSortMenu(e.currentTarget));
+
+  // ----- Starring: the ☆ in a note's top-right corner -----
+  function noteStar(n) {
+    return el('button', {
+      type: 'button', class: 'note-star' + (n.starred ? ' on' : ''), 'aria-pressed': String(!!n.starred),
+      title: n.starred ? 'Unstar' : 'Star (keeps it at the top)', 'aria-label': n.starred ? 'Unstar' : 'Star',
+      onclick: (e) => { e.stopPropagation(); setStar(n.id, !(noteById(n.id) || n).starred); },
+    }, icon(STAR_SVG, 'star-icon'));
+  }
+  function setStar(id, on) {
+    if (!noteById(id)) return;
+    mutate(() => { noteById(id).starred = on; }, on ? 'Starred' : 'Unstarred');
+  }
+
+  // ----- A note's tag: the dot in its bottom-right corner -----
+  function noteTagDot(n) {
+    const t = state.settings.tags.find((x) => x.id === n.tag);
+    return el('button', {
+      type: 'button', class: 'note-tag' + (t ? ' set' : ''), style: t ? `--tc:${t.color}` : '',
+      title: t ? `${t.name} (click to change)` : 'Add a tag', 'aria-label': t ? `Tag: ${t.name}` : 'Add a tag',
+      onclick: (e) => { e.stopPropagation(); showTagMenu(n.id, e.currentTarget); },
+    });
+  }
+  function showTagMenu(id, anchor) {
+    const n = noteById(id);
+    if (!n) return;
+    const set = (tag) => () => {
+      hideFolderMenu();
+      if ((noteById(id) || {}).tag === tag) return;
+      mutate(() => { noteById(id).tag = tag; });
+    };
+    const item = (label, tag, color) => el('button', {
+      type: 'button', role: 'menuitemradio', 'aria-checked': String((n.tag || null) === tag),
+      class: 'menu-radio' + ((n.tag || null) === tag ? ' on' : ''), onclick: set(tag),
+    }, el('span', { class: 'menu-dot' + (color ? '' : ' empty'), style: color ? `--tc:${color}` : '' }), label);
+    popMenu(anchor, 'tag:' + id, [
+      el('div', { class: 'folder-menu-label' }, 'Tag'),
+      ...state.settings.tags.map((t) => item(t.name, t.id, t.color)),
+    ], true);
   }
 
   function renderNoteGrid() {
@@ -2702,7 +2817,7 @@
     if (openPage && !opened) openPage = null;
     const f = folderById(opened ? opened.folder : notesFolder);
     const title = $('#notes-title');
-    const label = ns.q && !opened ? 'Search results' : f ? folderPath(f.id) : 'All notes';
+    const label = ns.q && !opened ? 'Search results' : f ? folderPath(f.id) : notesFolder === UNFILED && !opened ? 'Unfiled' : notesFolder === STARRED && !opened ? 'Starred' : 'All notes';
     title.replaceChildren(...[
       opened ? el('button', { type: 'button', class: 'btn btn-quiet notes-back', title: 'Back (Esc)', onclick: closePage }, '‹ Back') : null,
       el('span', { class: 'notes-title-text' }, label)].filter(Boolean));
@@ -2713,6 +2828,8 @@
     const active = document.activeElement;
     if (active && active.classList && active.classList.contains('note-text') && grid.contains(active)) return;
     grid.classList.toggle('page-open', !!opened);
+    $('#notes-sort-btn').hidden = !!opened;
+    renderSortButton();
     if (opened) {
       grid.replaceChildren(pageEditor(opened));
       paintNotesSearch();
@@ -2784,8 +2901,8 @@
     const text = noteText(n, '', 'Sticky note');
     const date = dateEl(n);
     const foot = el('div', { class: 'note-foot', title: 'Drag onto a folder to move this sticky' },
-      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, date, noteDelBtn(n));
-    const card = el('article', { class: 'sticky' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' }, text, foot);
+      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, date, noteDelBtn(n), noteTagDot(n));
+    const card = el('article', { class: 'sticky' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' }, noteStar(n), text, foot);
     makeDraggable(card, n, foot);
     wireEditing(text, card, n, date, () => { card.remove(); if (!$('#notes-grid .sticky, #notes-grid .page-tile')) renderNoteGrid(); });
     return card;
@@ -2799,11 +2916,12 @@
       class: 'page-tile' + (big ? ' big' : '') + (color ? ' colored' : ''), dataset: { id: n.id }, tabindex: '0', role: 'button',
       title: 'Open', style: color ? `--nc:${color}` : '',
     },
+    noteStar(n),
     el('div', { class: 'page-tile-title' }, first.trim() || 'Untitled'),
     // The whole text is here (clipped), so the search can light up any of it.
     el('div', { class: 'note-text page-tile-body' }, rest.join('\n').trim()),
     el('div', { class: 'note-foot' },
-      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, dateEl(n), noteDelBtn(n)));
+      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, dateEl(n), noteDelBtn(n), noteTagDot(n)));
     tile.addEventListener('click', () => openPageNote(n.id));
     tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tile) openPageNote(n.id); });
     makeDraggable(tile, n, null);
@@ -2843,8 +2961,9 @@
     text.dataset.placeholder = 'Start writing. The first line is the title.';
     const date = dateEl(n);
     const paper = el('article', { class: 'page-paper' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' },
+      noteStar(n),
       text,
-      el('div', { class: 'note-foot' }, date, noteDelBtn(n)));
+      el('div', { class: 'note-foot' }, date, noteDelBtn(n), noteTagDot(n)));
     wireEditing(text, paper, n, date, () => closePage());
     if (n.text === '') text.classList.add('empty');
     text.addEventListener('input', () => text.classList.toggle('empty', !text.textContent));
@@ -2952,7 +3071,7 @@
     if (ns.q) { ns.q = ''; $('#notes-search').value = ''; }
     if (openPage) closePage();
     const now = new Date().toISOString();
-    const n = { id: uid(), kind: kind === 'page' ? 'page' : 'sticky', folder: notesFolder || null, text: '', created: now, updated: now };
+    const n = { id: uid(), kind: kind === 'page' ? 'page' : 'sticky', folder: folderById(notesFolder) ? notesFolder : null, starred: notesFolder === STARRED, tag: defaultTag(), text: '', created: now, updated: now };
     mutate(() => { state.notes.items.push(n); });
     freshNote = n.id;
     if (n.kind === 'page') return openPageNote(n.id);
@@ -3037,7 +3156,7 @@
     picker.addEventListener('change', () => setFolderColor(f.id, picker.value));
     const isCustom = f.color && !FOLDER_COLORS.includes(f.color);
     const custom = el('label', { class: 'swatch swatch-custom' + (isCustom ? ' on' : ''), title: 'Any color', style: isCustom ? `--sw:${f.color}` : '' }, picker);
-    folderMenu.replaceChildren(
+    popMenu(anchor, 'folder:' + f.id, [
       item('New folder inside', () => newFolder(f.id)),
       item('Rename', () => renameFolder(f.id)),
       el('div', { class: 'folder-menu-label' }, 'Color'),
@@ -3048,15 +3167,24 @@
           onclick: () => setFolderColor(f.id, c),
         })),
         custom),
-      item('Delete folder', () => deleteFolder(f.id), 'danger'));
-    const r = anchor.getBoundingClientRect();
-    folderMenu.style.left = `${Math.min(r.left, innerWidth - 230)}px`;
-    folderMenu.style.top = `${r.bottom + 4}px`;
-    folderMenu.hidden = false;
+      item('Delete folder', () => deleteFolder(f.id), 'danger')]);
   }
-  function hideFolderMenu() { folderMenu.hidden = true; }
+  /** Show a small menu under anchor (the same pop-up the folder ⋯ uses).
+      Clicking the same button again closes it. */
+  function popMenu(anchor, key, items, alignRight) {
+    if (!folderMenu.hidden && folderMenu.dataset.key === key) return hideFolderMenu();
+    folderMenu.replaceChildren(...items);
+    folderMenu.dataset.key = key;
+    folderMenu.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = folderMenu.offsetWidth, h = folderMenu.offsetHeight;
+    const left = alignRight ? r.right - w : r.left;
+    folderMenu.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
+    // Open upward when there's no room below (tag dots sit at the bottom of cards).
+    folderMenu.style.top = `${r.bottom + 4 + h > innerHeight - 34 ? Math.max(8, r.top - 4 - h) : r.bottom + 4}px`;
+  }
+  function hideFolderMenu() { folderMenu.hidden = true; delete folderMenu.dataset.key; }
   document.addEventListener('mousedown', (e) => {
-    if (!folderMenu.hidden && !e.target.closest('.folder-menu, .folder-more')) hideFolderMenu();
+    if (!folderMenu.hidden && !e.target.closest('.folder-menu, .folder-more, .note-tag, #notes-sort-btn')) hideFolderMenu();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !folderMenu.hidden) { e.stopImmediatePropagation(); hideFolderMenu(); }
@@ -3259,7 +3387,7 @@
     const now = new Date().toISOString();
     // One millisecond older than the original, so it sits right after it.
     const created = new Date(new Date(item.created || now).getTime() - 1).toISOString();
-    const part = { id: uid(), kind: item.kind || 'sticky', folder: item.folder, text: second, created, updated: now };
+    const part = { id: uid(), kind: item.kind || 'sticky', folder: item.folder, tag: item.tag || defaultTag(), text: second, created, updated: now };
     mutate(() => {
       const it = noteById(id);
       it.text = first;
