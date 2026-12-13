@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.14.0
+- Scheduled bell next to Settings: lists tasks with a time, grouped Today, Tomorrow, This week, Next week, Later; it opens at the next upcoming one, with past ones greyed out above
+- Blue dot on the bell (and on each item) for something today or tomorrow you haven't looked at; hovering it marks it seen
+- Clicking an appointment jumps to it and highlights it
+- Clicking outside any pop-up or dialog closes it
+
 ## 1.13.0
 - Seasonal dark theme
 - Theme switch moved to the bottom bar: ‹ icon › — arrows cycle themes, clicking the icon opens a menu of all of them

@@ -513,6 +513,53 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .weekday-picker label:has(input:checked) { color: #102040; }
 
 .note { color: var(--text-dim); font-size: 12px; margin: 0 0 12px; }
+/* ---------- Appointments bell ---------- */
+.notif { position: relative; }
+#notif-btn { position: relative; display: grid; place-items: center; }
+.notif-dot {
+  position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%;
+  background: #4c8df6; box-shadow: 0 0 0 2px var(--page);
+}
+.notif-dot[hidden] { display: none; }
+.notif-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: 360px;
+  background: var(--surface); border: 1px solid var(--day-border); border-radius: 14px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.notif-panel[hidden] { display: none; }
+.notif-head { padding: 12px 14px 8px; font-weight: 700; font-size: 14px; border-bottom: 1px solid var(--grid); }
+.notif-list { max-height: min(460px, 65vh); overflow-y: auto; padding: 4px 6px 8px; position: relative; }
+.notif-empty { color: var(--text-dim); padding: 14px 8px; margin: 0; }
+.notif-group {
+  position: sticky; top: -4px; z-index: 1; background: var(--surface);
+  padding: 10px 8px 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim);
+}
+.notif-item {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 8px; margin: 1px 0;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.notif-item:hover { background: var(--hover); }
+.notif-item.past { opacity: .5; }
+.notif-item.done .notif-text { text-decoration: line-through; color: var(--text-dim); }
+.notif-dot-sm { flex: none; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; }
+.notif-item.unseen .notif-dot-sm { background: #4c8df6; }
+.notif-when { flex: none; width: 74px; display: flex; flex-direction: column; gap: 3px; }
+.notif-date { font-size: 11px; color: var(--text-dim); }
+.notif-when .time {
+  align-self: flex-start; padding: 0 5px; border-radius: 999px; font-size: 10px; line-height: 15px; font-weight: 700;
+  color: var(--tag, var(--accent)); background: color-mix(in srgb, var(--tag, var(--accent)) 16%, transparent);
+}
+.notif-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.notif-text { font-size: 13px; overflow-wrap: anywhere; }
+.notif-item > .tag-dot { margin: 2px 2px 0 4px; }
+.notif-notes { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A task you jumped to from the bell pulses once. */
+.task.flash::after { animation: task-flash 1.4s ease-out; }
+@keyframes task-flash {
+  0%, 30% { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+}
+
 /* ---------- Seasonal decorations ---------- */
 .season-fx { position: fixed; inset: 0; pointer-events: none; z-index: 7; overflow: hidden; }
 .season-fx .flake {

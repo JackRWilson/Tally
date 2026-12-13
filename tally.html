@@ -53,6 +53,21 @@
       <button id="next-month" class="nav-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
     </div>
     <div class="topbar-right">
+      <div class="notif">
+        <button id="notif-btn" class="btn btn-icon" title="Scheduled" aria-label="Scheduled"
+          aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span id="notif-dot" class="notif-dot" hidden></span>
+        </button>
+        <div id="notif-panel" class="notif-panel" hidden>
+          <div class="notif-head">Scheduled</div>
+          <div id="notif-list" class="notif-list"></div>
+        </div>
+      </div>
       <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
     </div>
   </header>
@@ -251,6 +266,7 @@
           <tr><td>Click</td><td>Move the highlight to a task, or to a day’s empty row. Keys always act on the highlight, never on where the mouse is</td></tr>
           <tr><td>Double-click</td><td>Open the task’s editing window</td></tr>
           <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
+          <tr><td>Click outside a window</td><td>Close it (pop-ups, menus and dialogs)</td></tr>
           <tr><td>Drag</td><td>Move a task to another day</td></tr>
           <tr><td><kbd>Ctrl</kbd> + click</td><td>Select several tasks (click again to unselect)</td></tr>
           <tr><td><kbd>Ctrl</kbd> + drag</td><td>Draw a box to select every task it touches</td></tr>

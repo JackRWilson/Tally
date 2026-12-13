@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.13.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.14.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -78,7 +78,7 @@
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
-      meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null },
+      meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
     };
   }
 
@@ -334,6 +334,7 @@
     $('#undo-btn').disabled = !undoStack.length;
     $('#redo-btn').disabled = !redoStack.length;
     renderTodayProgress();
+    updateBell();
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
@@ -1472,6 +1473,162 @@
     if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
     if (state.meta.lastBackupDate !== todayKey()) writeBackup();
   });
+
+  // ---------- Appointments (bell) ----------
+  // An appointment is any task with a time. The bell gets a blue dot when one
+  // today or tomorrow hasn't been looked at yet; hovering it in the list marks
+  // it seen. The list runs from the past month (greyed out, scroll up) to the
+  // next three months, grouped Today / Tomorrow / This week / Next week / Later.
+  const notifPanel = $('#notif-panel');
+  const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const apptKey = (a) => `${a.k}|${a.kind}|${a.id}`;
+  const seenAlerts = () => (state.meta.seenAlerts = state.meta.seenAlerts || {});
+
+  function appointments() {
+    const today = todayKey();
+    const out = [];
+    for (let k = addDays(today, -30); k <= addDays(today, 90); k = addDays(k, 1)) {
+      for (const it of itemsFor(k)) if (it.time) out.push({ ...it, k });
+    }
+    return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  }
+  function apptInfo(a) {
+    const today = todayKey(), tomorrow = addDays(today, 1);
+    const past = a.k < today || (a.k === today && a.time < nowHM());
+    const soon = !past && (a.k === today || a.k === tomorrow);
+    return { past, soon, unseen: soon && !seenAlerts()[apptKey(a)] };
+  }
+  function apptGroup(a, past) {
+    const today = todayKey();
+    const weekEnd = addDays(today, 6 - parseKey(today).getDay()); // this Saturday
+    if (a.k < today) return 'Earlier';
+    if (a.k === today) return 'Today';
+    if (a.k === addDays(today, 1)) return 'Tomorrow';
+    if (a.k <= weekEnd) return 'This week';
+    if (a.k <= addDays(weekEnd, 7)) return 'Next week';
+    return 'Later';
+  }
+
+  function updateBell() {
+    const unseen = appointments().some((a) => apptInfo(a).unseen);
+    $('#notif-dot').hidden = !unseen;
+    $('#notif-btn').title = unseen ? 'Scheduled (something new today or tomorrow)' : 'Scheduled';
+    if (!notifPanel.hidden) renderNotifications(false);
+  }
+
+  function renderNotifications(scrollToNow) {
+    const list = $('#notif-list');
+    const keep = list.scrollTop;
+    const appts = appointments();
+    const frag = document.createDocumentFragment();
+    let group = null, firstUpcoming = null;
+    for (const a of appts) {
+      const info = apptInfo(a);
+      const g = apptGroup(a);
+      if (g !== group) { group = g; frag.append(el('div', { class: 'notif-group' + (g === 'Earlier' ? ' past' : '') }, g)); }
+      const tag = tagById(a.tag);
+      const d = parseKey(a.k);
+      const row = el('button', {
+        type: 'button',
+        class: 'notif-item' + (info.past ? ' past' : '') + (info.unseen ? ' unseen' : '') + (a.done ? ' done' : ''),
+        style: tag ? `--tag:${tag.color}` : null,
+        dataset: { k: a.k, kind: a.kind, id: a.id },
+        title: 'Go to this task',
+      },
+      el('span', { class: 'notif-dot-sm', 'aria-label': info.unseen ? 'New' : null }),
+      el('span', { class: 'notif-when' },
+        el('span', { class: 'notif-date' }, ['Today', 'Tomorrow'].includes(g) ? g : `${DAY_NAMES[d.getDay()].slice(0, 3)} ${shortDate(a.k)}`),
+        el('span', { class: 'time' }, fmtTime(a.time))),
+      el('span', { class: 'notif-body' },
+        el('span', { class: 'notif-text' }, a.text),
+        a.notes ? el('span', { class: 'notif-notes' }, a.notes.split('\n')[0]) : null),
+      tag ? el('span', { class: 'tag-dot', title: tag.name }) : null);
+      if (!info.past && !firstUpcoming) firstUpcoming = row;
+      frag.append(row);
+    }
+    let empty = null;
+    if (!firstUpcoming) {
+      empty = el('div', { class: 'notif-group' }, 'Upcoming');
+      frag.append(empty, el('p', { class: 'notif-empty' }, 'Nothing scheduled. Give a task a time and it shows up here.'));
+    }
+    list.replaceChildren(frag);
+    if (!scrollToNow) { list.scrollTop = keep; return; }
+    // Open at the next upcoming one; anything already past sits above it,
+    // out of sight until you scroll up.
+    let anchor = empty || firstUpcoming, top = anchor.offsetTop;
+    const prev = anchor.previousElementSibling;
+    if (prev?.classList.contains('notif-group')) top = prev.offsetTop;      // its group heading starts the list
+    else if (anchor === firstUpcoming) {                                      // mid-group: leave room for the pinned heading
+      let h = prev; while (h && !h.classList.contains('notif-group')) h = h.previousElementSibling;
+      if (h) top -= h.offsetHeight;
+    }
+    // Only as tall as what's coming up, so nothing past peeks in at the bottom.
+    list.style.height = '';
+    const fit = list.scrollHeight - top;
+    if (fit < list.clientHeight) list.style.height = `${fit}px`;
+    list.scrollTop = top;
+  }
+
+  function openNotifications() {
+    notifPanel.hidden = false;
+    $('#notif-btn').setAttribute('aria-expanded', 'true');
+    renderNotifications(true);
+  }
+  function closeNotifications() {
+    if (notifPanel.hidden) return;
+    notifPanel.hidden = true;
+    $('#notif-btn').setAttribute('aria-expanded', 'false');
+  }
+  $('#notif-btn').addEventListener('click', () => (notifPanel.hidden ? openNotifications() : closeNotifications()));
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.notif')) closeNotifications(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !notifPanel.hidden) { e.stopImmediatePropagation(); closeNotifications(); }
+  }, true);
+
+  // Hovering a new appointment marks it seen (no undo step; it's not a task change).
+  $('#notif-list').addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.notif-item.unseen');
+    if (!row) return;
+    row.classList.remove('unseen');
+    const seen = seenAlerts();
+    seen[`${row.dataset.k}|${row.dataset.kind}|${row.dataset.id}`] = true;
+    // Forget acknowledgements for days that are long gone.
+    const cutoff = addDays(todayKey(), -2);
+    for (const key of Object.keys(seen)) if (key.slice(0, 10) < cutoff) delete seen[key];
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* ignore */ }
+    $('#notif-dot').hidden = !appointments().some((a) => apptInfo(a).unseen);
+  });
+
+  // Clicking an appointment goes to it and highlights it.
+  $('#notif-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.notif-item');
+    if (!row) return;
+    closeNotifications();
+    const { k, kind, id } = row.dataset;
+    const idx = itemsFor(k).findIndex((it) => it.kind === kind && it.id === id);
+    cursor = { k, i: Math.max(0, idx) };
+    clearSelection();
+    const shown = view.mode !== 'year' && dayEl(k);
+    const go = shown ? Promise.resolve() : setView({ ...dateView(parseKey(k)), mode: view.mode === 'year' ? 'month' : view.mode });
+    go.then(() => {
+      paintCursor(true);
+      const n = cursorEl();
+      if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); }
+    });
+  });
+  // Keep the dot honest as time passes (an appointment can become "today").
+  setInterval(updateBell, 60 * 1000);
+
+  // ---------- Click outside a dialog closes it ----------
+  for (const d of document.querySelectorAll('dialog')) {
+    let downOutside = false;
+    const outside = (e) => {
+      const r = d.getBoundingClientRect();
+      return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    d.addEventListener('mousedown', (e) => { downOutside = outside(e); });
+    d.addEventListener('click', (e) => { if (downOutside && outside(e)) d.close(); downOutside = false; });
+  }
 
   // ---------- Toast ----------
   let toastTimer = null;
