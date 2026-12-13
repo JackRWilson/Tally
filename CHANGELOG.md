@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.11.1
+- Checked-off tasks show their tag pill in soft gray, so it doesn't clash with the month color
+- Softer, less neon tag colors
+- Removed the dropdown arrow next to the title
+
 ## 1.11.0
 - Bottom bar shows today's progress (e.g. "Today 4/6 done") with a slim bar that turns green with a check when everything is done; click it to jump to today
 

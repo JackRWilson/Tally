@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.11.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.11.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -31,9 +31,9 @@
   const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
     '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
   const DEFAULT_TAGS = [
-    { id: 'urgent', name: 'Urgent', color: '#d93025' },  // red
-    { id: 'normal', name: 'Normal', color: '#4285f4' },  // blue
-    { id: 'relaxed', name: 'Relaxed', color: '#34a853' }, // green
+    { id: 'urgent', name: 'Urgent', color: '#d0675f' },  // soft red
+    { id: 'normal', name: 'Normal', color: '#6f9bd1' },  // soft blue
+    { id: 'relaxed', name: 'Relaxed', color: '#6cb383' }, // soft green
   ];
   // Shift+click a task: Normal -> Urgent -> Relaxed -> Normal.
   const TAG_CYCLE = { normal: 'urgent', urgent: 'relaxed', relaxed: 'normal' };
@@ -74,7 +74,7 @@
   // ---------- State ----------
   function defaultState() {
     return {
-      version: 6,
+      version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
@@ -142,6 +142,15 @@
         if (c && (t.color || '').toLowerCase() === c[0]) t.color = c[1];
       }
       s.version = 6;
+    }
+    if (s.version < 7) {
+      // v7: softer, less neon tag colors (custom colors are kept).
+      const soften = { '#d93025': '#d0675f', '#4285f4': '#6f9bd1', '#34a853': '#6cb383' };
+      for (const t of s.settings.tags) {
+        const c = soften[(t.color || '').toLowerCase()];
+        if (c && ['urgent', 'normal', 'relaxed'].includes(t.id)) t.color = c;
+      }
+      s.version = 7;
     }
     return s;
   }
