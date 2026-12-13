@@ -931,6 +931,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .sticky.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 3px 10px rgba(0, 0, 0, .1); }
 .sticky.dragging { opacity: .4; }
 .note-text {
+  tab-size: 3;
   flex: 1; padding: 12px 14px 6px; outline: none; cursor: text;
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 13.5px;
 }
@@ -998,6 +999,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-paper.editing { border-color: color-mix(in srgb, var(--accent) 60%, var(--day-border)); border-top-color: var(--nc); }
 .page-paper:not(.colored).editing { border-top-color: var(--accent); }
 .page-text {
+  tab-size: 4;
   flex: 1; padding: 28px 40px 16px; outline: none; cursor: text;
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65;
 }

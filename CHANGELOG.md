@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.23.0
+- Notes have their own settings window (the gear on the Notes page): Autocorrect, Capitalize first word, Automatic bullets (all on by default) and the layout
+- Autocorrect fixes common slips as you type ("teh", "dont", "alot", lone "i"…), keeping how you capitalized the word
+- Capitalize first word: each line and each sentence starts with a capital (words like "iPhone" are left alone)
+- Bullets: "- " starts one, Enter continues the list, Enter on an empty bullet steps out (sub-bullet → bullet → plain text), Tab / Shift+Tab indent and outdent, Backspace after a bullet removes it, Shift+Enter is a plain new line
+- Ctrl+Shift+− splits a sticky or full note at the cursor into two notes (one undo step to put it back)
+- Every automatic change can be undone with Ctrl+Z while typing
+
 ## 1.22.0
 - Notes layout choice next to the search: Sections (as before) or Dynamic
 - Dynamic packs stickies and full notes together on one board, newest first: every card is as tall as its writing, full notes take two columns and show their text at close to full size, and everything re-packs as notes grow

@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.22.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.23.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -77,7 +77,7 @@
       version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
-      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, notesView: 'sections', monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, notesView: 'sections', notesAutocorrect: true, notesAutoCap: true, notesBullets: true, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
       // Notes page: folders nest (parent is another folder's id, or null at the top).
       notes: { folders: [], items: [] }, // folders [{ id, name, color, parent, open }], items [{ id, folder, text, created, updated }]
@@ -1861,7 +1861,8 @@
     renderImportInfo();
     settingsDialog.showModal();
   }
-  $('#settings-btn').addEventListener('click', openSettings);
+  // The Notes page has its own settings.
+  $('#settings-btn').addEventListener('click', () => (page === 'notes' ? openNotesSettings() : openSettings()));
 
   $('#set-theme').addEventListener('change', (e) => { state.settings.theme = e.target.value; persist(); applyTheme(); });
   $('#set-min-rows').addEventListener('change', (e) => {
@@ -2757,6 +2758,7 @@
       role: 'textbox', 'aria-multiline': 'true', 'aria-label': label,
     });
     t.textContent = n.text;
+    wireWritingHelp(t);
     return t;
   };
   const dateEl = (n) => el('span', { class: 'note-date', title: n.updated ? `Edited ${new Date(n.updated).toLocaleString()}` : '' }, noteDate(n.updated));
@@ -2897,7 +2899,13 @@
       syncUndoButtons();
       renderFolderTree();
     });
-    text.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); text.blur(); } });
+    text.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); text.blur(); }
+      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === 'Minus' || e.key === '_' || e.key === '-')) {
+        e.preventDefault();
+        splitNote(n.id, text);
+      }
+    });
   }
   let noteSaveTimer = null, nsPaintTimer = null;
   document.addEventListener('mouseup', () => {
@@ -3057,6 +3065,223 @@
   $('#new-folder').addEventListener('click', () => newFolder(null));
   $('#new-note').addEventListener('click', () => newNote('page'));
   $('#new-sticky').addEventListener('click', () => newNote('sticky'));
+
+  // ----- Writing help in notes (stickies and full notes) -----
+  // Autocorrect common slips, capitalize the first word of a line or sentence,
+  // "- " starts a bullet (Enter continues it, Enter on an empty one ends it, Tab
+  // indents). Every change goes through insertText so Ctrl+Z undoes it.
+  const BULLETS = ['•', '◦', '▪'];
+  const BULLET_LINE = /^(\t*)([•◦▪]) /;
+  const bulletPrefix = (depth) => '\t'.repeat(depth) + BULLETS[depth % BULLETS.length] + ' ';
+  const AUTOCORRECT = {
+    teh: 'the', hte: 'the', adn: 'and', nad: 'and', taht: 'that', thta: 'that', waht: 'what', wiht: 'with',
+    jsut: 'just', knwo: 'know', konw: 'know', yuo: 'you', abotu: 'about', becuase: 'because', beacuse: 'because',
+    becasue: 'because', recieve: 'receive', recieved: 'received', beleive: 'believe', acheive: 'achieve',
+    wierd: 'weird', freind: 'friend', freinds: 'friends', thier: 'their', seperate: 'separate', definately: 'definitely',
+    definatly: 'definitely', occured: 'occurred', occurence: 'occurrence', untill: 'until', wich: 'which', alot: 'a lot',
+    aswell: 'as well', tommorow: 'tomorrow', tomorow: 'tomorrow', tommorrow: 'tomorrow', calender: 'calendar',
+    goverment: 'government', enviroment: 'environment', begining: 'beginning', accomodate: 'accommodate',
+    embarass: 'embarrass', existance: 'existence', independant: 'independent', neccessary: 'necessary',
+    necesary: 'necessary', noticable: 'noticeable', recomend: 'recommend', relevent: 'relevant', succesful: 'successful',
+    sucessful: 'successful', truely: 'truly', arguement: 'argument', comming: 'coming', dissapoint: 'disappoint',
+    excercise: 'exercise', foward: 'forward', grammer: 'grammar', happend: 'happened', immediatly: 'immediately',
+    occassion: 'occasion', persue: 'pursue', posession: 'possession', prefered: 'preferred', remeber: 'remember',
+    rember: 'remember', schedual: 'schedule', shedule: 'schedule', similiar: 'similar', speach: 'speech',
+    suprise: 'surprise', togehter: 'together', wendesday: 'Wednesday', wedensday: 'Wednesday', febuary: 'February',
+    dont: "don't", cant: "can't", didnt: "didn't", doesnt: "doesn't", isnt: "isn't", wasnt: "wasn't", werent: "weren't",
+    couldnt: "couldn't", shouldnt: "shouldn't", wouldnt: "wouldn't", havent: "haven't", hasnt: "hasn't", hadnt: "hadn't",
+    arent: "aren't", im: "I'm", ive: "I've", youre: "you're", youve: "you've", theyre: "they're", thats: "that's",
+    whats: "what's", theres: "there's", i: 'I',
+  };
+  /** Keep the case the word was typed in: "Teh" → "The", "TEH" → "THE". */
+  function matchCase(typed, fix) {
+    if (typed.length > 1 && typed === typed.toUpperCase()) return fix.toUpperCase();
+    if (typed[0] === typed[0].toUpperCase()) return fix[0].toUpperCase() + fix.slice(1);
+    return fix;
+  }
+  /** The word just before the caret, corrected: { len, word } or null if it's fine. */
+  function fixWord(all, lineStart, pos) {
+    const m = /[\p{L}\p{N}']+$/u.exec(all.slice(lineStart, pos));
+    if (!m) return null;
+    const typed = m[0];
+    const prev = all[pos - typed.length - 1];
+    if (prev && !/[\s("'“‘\-]/.test(prev)) return null; // part of a link, path or email: leave it
+    let out = typed;
+    if (state.settings.notesAutocorrect !== false) {
+      const fix = AUTOCORRECT[typed.toLowerCase()];
+      if (fix && (typed === typed.toLowerCase() || typed === typed.toUpperCase() || typed.slice(1) === typed.slice(1).toLowerCase())) {
+        out = typed.toLowerCase() === 'i' ? 'I' : matchCase(typed, fix);
+      }
+    }
+    if (state.settings.notesAutoCap !== false) {
+      const lead = all.slice(lineStart, pos - typed.length).replace(/^\t*[•◦▪] /, '');
+      const sentenceStart = /^\s*$/.test(lead) || /[.!?]["')\]”’]?\s+$/.test(lead);
+      if (sentenceStart && /^\p{Ll}[^\p{Lu}]*$/u.test(out)) out = out[0].toUpperCase() + out.slice(1);
+    }
+    return out !== typed ? { len: typed.length, word: out } : null;
+  }
+
+  function caretOffset(el) {
+    const sel = getSelection();
+    if (!sel.rangeCount || !el.contains(sel.focusNode)) return null;
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(sel.focusNode, sel.focusOffset);
+    return r.toString().length;
+  }
+  function selectOffsets(el, a, b = a) {
+    const at = (off) => {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (off <= n.data.length) return [n, off];
+        off -= n.data.length;
+      }
+      return [el, el.childNodes.length];
+    };
+    const r = document.createRange();
+    r.setStart(...at(a));
+    r.setEnd(...at(b));
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  /** Replace characters a..b of the note with s, as one undoable edit. */
+  function replaceText(el, a, b, s) {
+    selectOffsets(el, a, b);
+    if (s) document.execCommand('insertText', false, s);
+    else if (a !== b) document.execCommand('delete');
+  }
+  /** Swap in the finished word, then a line break (a real newline character:
+      insertText with "\n" would make <div>s), then the next line's start. */
+  function newLine(el, from, pos, word, next) {
+    if (word) replaceText(el, from, pos, word);
+    document.execCommand('insertLineBreak');
+    if (next) document.execCommand('insertText', false, next);
+  }
+  /** Where the caret's line starts and ends. */
+  function lineAt(all, pos) {
+    const start = all.lastIndexOf('\n', pos - 1) + 1;
+    const end = all.indexOf('\n', pos);
+    return { start, end: end < 0 ? all.length : end, text: all.slice(start, end < 0 ? all.length : end) };
+  }
+
+  function wireWritingHelp(text) {
+    text.addEventListener('beforeinput', (e) => {
+      if (e.inputType !== 'insertText' || !e.data || e.isComposing || !getSelection().isCollapsed) return;
+      const pos = caretOffset(text);
+      if (pos == null) return;
+      const all = text.textContent;
+      const line = lineAt(all, pos);
+      const before = all.slice(line.start, pos);
+      // "- " (or "* ") at the start of a line becomes a bullet.
+      if (e.data === ' ' && state.settings.notesBullets !== false && /^\t*[-*]$/.test(before)) {
+        e.preventDefault();
+        replaceText(text, line.start, pos, bulletPrefix(before.length - 1));
+        return;
+      }
+      if (/^[\s.,!?;:)]$/.test(e.data)) {
+        const fixed = fixWord(all, line.start, pos);
+        if (fixed) { e.preventDefault(); replaceText(text, pos - fixed.len, pos, fixed.word + e.data); }
+      }
+    });
+
+    text.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const sel = getSelection();
+      if (e.key === 'Enter') {
+        e.preventDefault(); // always a plain newline character, never a <br>
+        if (!sel.isCollapsed) { document.execCommand('insertLineBreak'); return; }
+        const pos = caretOffset(text);
+        const all = text.textContent;
+        const line = lineAt(all, pos);
+        const fixed = fixWord(all, line.start, pos);
+        const from = fixed ? pos - fixed.len : pos, word = fixed ? fixed.word : '';
+        const b = state.settings.notesBullets !== false && !e.shiftKey && BULLET_LINE.exec(line.text);
+        if (b && pos >= line.start + b[0].length) {
+          if (!line.text.slice(b[0].length).trim()) {
+            // Enter on an empty bullet: step out one level, or back to plain text.
+            const depth = b[1].length;
+            replaceText(text, line.start, line.end, depth ? bulletPrefix(depth - 1) : '');
+            return;
+          }
+          newLine(text, from, pos, word, b[1] + b[2] + ' ');
+          return;
+        }
+        newLine(text, from, pos, word, '');
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault(); // Tab stays in the note
+        if (!sel.isCollapsed) return;
+        const pos = caretOffset(text);
+        const all = text.textContent;
+        const line = lineAt(all, pos);
+        const b = BULLET_LINE.exec(line.text);
+        if (b) {
+          // Tab on a bullet: a sub-bullet; Shift+Tab back out.
+          const depth = Math.max(0, Math.min(6, b[1].length + (e.shiftKey ? -1 : 1)));
+          const prefix = bulletPrefix(depth);
+          replaceText(text, line.start, line.start + b[0].length, prefix);
+          selectOffsets(text, Math.max(line.start + prefix.length, pos + prefix.length - b[0].length));
+        } else if (e.shiftKey) {
+          if (line.text.startsWith('\t')) { replaceText(text, line.start, line.start + 1, ''); selectOffsets(text, Math.max(line.start, pos - 1)); }
+        } else document.execCommand('insertText', false, '\t');
+        return;
+      }
+      if (e.key === 'Backspace' && sel.isCollapsed) {
+        // Backspace just after a bullet: step out one level, or remove the bullet.
+        const pos = caretOffset(text);
+        const all = text.textContent;
+        const line = lineAt(all, pos);
+        const b = BULLET_LINE.exec(line.text);
+        if (b && pos === line.start + b[0].length) {
+          e.preventDefault();
+          const depth = b[1].length;
+          replaceText(text, line.start, pos, depth ? bulletPrefix(depth - 1) : '');
+        }
+      }
+    });
+  }
+
+  /** Ctrl+Shift+- : split the note at the caret into two notes of the same kind. */
+  function splitNote(id, text) {
+    const item = noteById(id);
+    const pos = caretOffset(text);
+    if (!item || pos == null) return;
+    const all = text.textContent;
+    const first = all.slice(0, pos).replace(/\s+$/, '');
+    const second = all.slice(pos).replace(/^[ \t]*\n+/, '').replace(/\s+$/, '');
+    if (!first.trim() || !second.trim()) {
+      toast(`Put the cursor where the ${item.kind === 'page' ? 'note' : 'sticky'} should split, then press Ctrl+Shift+−`);
+      return;
+    }
+    text.blur(); // what was typed becomes its own undo step
+    const now = new Date().toISOString();
+    // One millisecond older than the original, so it sits right after it.
+    const created = new Date(new Date(item.created || now).getTime() - 1).toISOString();
+    const part = { id: uid(), kind: item.kind || 'sticky', folder: item.folder, text: second, created, updated: now };
+    mutate(() => {
+      const it = noteById(id);
+      it.text = first;
+      it.updated = now;
+      state.notes.items.push(part);
+    }, part.kind === 'page' ? 'Split into 2 notes' : 'Split into 2 stickies');
+    const t = $(`.sticky[data-id="${part.id}"] .note-text`);
+    if (t) { t.focus(); selectOffsets(t, 0); t.closest('.sticky').scrollIntoView({ block: 'nearest' }); }
+  }
+
+  // ----- Notes settings (its own window, separate from the calendar's) -----
+  function openNotesSettings() {
+    $('#nset-autocorrect').checked = state.settings.notesAutocorrect !== false;
+    $('#nset-autocap').checked = state.settings.notesAutoCap !== false;
+    $('#nset-bullets').checked = state.settings.notesBullets !== false;
+    $('#nset-view').value = state.settings.notesView || 'sections';
+    $('#notes-settings-dialog').showModal();
+  }
+  $('#nset-autocorrect').addEventListener('change', (e) => { state.settings.notesAutocorrect = e.target.checked; persist(); });
+  $('#nset-autocap').addEventListener('change', (e) => { state.settings.notesAutoCap = e.target.checked; persist(); });
+  $('#nset-bullets').addEventListener('change', (e) => { state.settings.notesBullets = e.target.checked; persist(); });
+  $('#nset-view').addEventListener('change', (e) => { state.settings.notesView = e.target.value; persist(); renderNoteGrid(); });
 
   // ----- Search (Ctrl+F on this page): every note, not the calendar -----
   function notesRegex(global) {

@@ -327,6 +327,41 @@
     </form>
   </dialog>
 
+  <!-- Notes settings (the gear on the Notes page) -->
+  <dialog id="notes-settings-dialog" class="dialog">
+    <form method="dialog">
+      <h2>Notes settings</h2>
+      <section class="settings-section">
+        <h3>Typing</h3>
+        <label class="field inline check-field">
+          <span>Autocorrect <span class="info" tabindex="0" role="note" aria-label="Fixes common slips as you type: “teh” becomes “the”, “dont” becomes “don’t”, “i” becomes “I”. Ctrl+Z right after undoes a fix." data-tip="Fixes common slips as you type: “teh” becomes “the”, “dont” becomes “don’t”, “i” becomes “I”. Ctrl+Z right after undoes a fix.">i</span></span>
+          <input id="nset-autocorrect" type="checkbox">
+        </label>
+        <label class="field inline check-field">
+          <span>Capitalize first word <span class="info" tabindex="0" role="note" aria-label="Starts each line and each sentence with a capital letter. Words with capitals inside, like “iPhone”, are left alone." data-tip="Starts each line and each sentence with a capital letter. Words with capitals inside, like “iPhone”, are left alone.">i</span></span>
+          <input id="nset-autocap" type="checkbox">
+        </label>
+        <label class="field inline check-field">
+          <span>Automatic bullets <span class="info" tabindex="0" role="note" aria-label="Type - and a space to start a bullet. Enter makes the next bullet, Enter on an empty bullet goes back to plain text, Tab and Shift+Tab indent." data-tip="Type - and a space to start a bullet. Enter makes the next bullet, Enter on an empty bullet goes back to plain text, Tab and Shift+Tab indent.">i</span></span>
+          <input id="nset-bullets" type="checkbox">
+        </label>
+      </section>
+      <section class="settings-section">
+        <h3>Layout</h3>
+        <label class="field inline">
+          <span>Show notes as <span class="info" tabindex="0" role="note" aria-label="Sections lists full notes, then stickies. Dynamic packs them all together with full notes shown big." data-tip="Sections lists full notes, then stickies. Dynamic packs them all together with full notes shown big.">i</span></span>
+          <select id="nset-view">
+            <option value="sections">Sections</option>
+            <option value="dynamic">Dynamic</option>
+          </select>
+        </label>
+      </section>
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Keyboard shortcuts (? key or the bottom bar) -->
   <dialog id="shortcuts-dialog" class="dialog dialog-wide">
     <form method="dialog">
@@ -409,6 +444,17 @@
           <tr><td><kbd>S</kbd></td><td>New sticky note in the open folder</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Stop typing in a note; press again to close a full note</td></tr>
           <tr><td>Click away</td><td>Saves the note (it saves as you type too). A note left empty is removed</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>−</kbd></td><td>Split the note at the cursor into two notes</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Bullets</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>-</kbd> then <kbd>Space</kbd></td><td>Start a bullet (at the start of a line)</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>On a bullet: start the next one. On an empty bullet: back to plain text</td></tr>
+          <tr><td><kbd>Tab</kbd> <span class="or">or</span> <kbd>Shift</kbd> + <kbd>Tab</kbd></td><td>Indent a bullet into a sub-bullet, or bring it back out</td></tr>
+          <tr><td><kbd>Backspace</kbd></td><td>Right after a bullet: remove it (or step out one level)</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>New line without a bullet</td></tr>
         </table>
       </section>
       <section class="settings-section">
