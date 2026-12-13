@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tally</title>
+  <link rel="icon" type="image/svg+xml" href="assets/tally-logo.svg">
+  <meta name="apple-mobile-web-app-title" content="Tally">
+  <link rel="manifest" href="assets/site.webmanifest">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script>
+    // Set the theme before first paint so dark mode doesn't flash white.
+    try {
+      var s = JSON.parse(localStorage.getItem('todoCalendar.v1') || '{}').settings || {};
+      var t = s.theme && s.theme !== 'system' ? s.theme
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      // "seasonal-dark" is the dark base plus the seasonal tint.
+      document.documentElement.dataset.theme = /dark$/.test(t) ? 'dark' : 'light';
+      if (/^seasonal/.test(t)) document.documentElement.dataset.seasonal = '';
+    } catch (e) { }
+  </script>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand"><svg class="brand-logo" viewBox="160 26 344 264" aria-hidden="true"><path class="t" d="M177 62h119a12 12 0 0 1 12 12v199a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V117h-71a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12z"/><clipPath id="tally-leg"><rect x="322" y="0" width="200" height="300"/></clipPath><path class="tl" clip-path="url(#tally-leg)" d="M300 89.5h36l46 41" fill="none" stroke-width="55" stroke-linejoin="round"/><path class="cl" d="M384 131l88-72" fill="none" stroke-width="55" stroke-linecap="round"/></svg>Tally</span>
+      <button id="today-btn" class="btn btn-today" title="Go to today (T)">Today</button>
+      <div class="seg" role="group" aria-label="View">
+        <button id="view-week" class="seg-btn" title="Week view (W)">Week</button>
+        <button id="view-month" class="seg-btn" title="Month view (M)">Month</button>
+        <button id="view-year" class="seg-btn" title="Year view (Y)">Year</button>
+      </div>
+    </div>
+    <div class="title-wrap">
+      <button id="prev-month" class="nav-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
+      <div class="title-picker">
+        <h1 class="month-title"><button id="month-title" class="title-btn" aria-haspopup="true" aria-expanded="false"
+            title="Pick a month or year"></button></h1>
+        <div id="picker" class="picker" hidden>
+          <div class="picker-head">
+            <button id="picker-prev" class="nav-arrow" aria-label="Previous year">&#8249;</button>
+            <button id="picker-year" class="picker-year" title="Show this whole year"></button>
+            <button id="picker-next" class="nav-arrow" aria-label="Next year">&#8250;</button>
+          </div>
+          <div id="picker-months" class="picker-months"></div>
+        </div>
+      </div>
+      <button id="next-month" class="nav-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
+    </div>
+    <div class="topbar-right">
+      <div class="notif">
+        <button id="notif-btn" class="btn btn-icon" title="Scheduled" aria-label="Scheduled"
+          aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span id="notif-dot" class="notif-dot" hidden></span>
+        </button>
+        <div id="notif-panel" class="notif-panel" hidden>
+          <div class="notif-head">Scheduled</div>
+          <div id="notif-list" class="notif-list"></div>
+        </div>
+      </div>
+      <button id="settings-btn" class="btn btn-icon" title="Settings" aria-label="Settings">&#9881;</button>
+    </div>
+  </header>
+
+  <div id="backup-banner" class="banner" hidden>
+    <span id="backup-banner-text"></span>
+    <button id="backup-banner-btn" class="btn btn-primary"></button>
+    <button id="backup-banner-close" class="btn btn-quiet" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <main class="layout">
+    <div id="calendar" class="calendar"></div>
+  </main>
+
+  <!-- Seasonal theme: snow, petals, sparkles or leaves drifting over the page -->
+  <div id="season-fx" class="season-fx" aria-hidden="true"></div>
+
+  <footer class="statusbar">
+    <div class="sb-group">
+      <button id="undo-btn" class="btn btn-quiet" title="Undo (Ctrl+Z)">&#8630; Undo</button>
+      <button id="redo-btn" class="btn btn-quiet" title="Redo (Ctrl+Y)">&#8631; Redo</button>
+      <button id="shortcuts-btn" class="btn btn-quiet" title="Keyboard shortcuts (?)">&#9000; Shortcuts</button>
+      <div class="theme-switch">
+        <button id="theme-prev" class="btn btn-quiet theme-arrow" title="Previous theme" aria-label="Previous theme">&#8249;</button>
+        <button id="theme-btn" class="btn btn-quiet" aria-haspopup="true" aria-expanded="false" title="Theme"></button>
+        <button id="theme-next" class="btn btn-quiet theme-arrow" title="Next theme" aria-label="Next theme">&#8250;</button>
+        <div id="theme-menu" class="theme-menu" role="menu" hidden></div>
+      </div>
+    </div>
+    <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
+      <span class="sb-progress-label"></span>
+      <span class="sb-bar" aria-hidden="true"></span>
+    </button>
+    <div class="sb-group sb-right">
+      <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
+      <span id="app-version" class="sb-version"></span>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Edit task -->
+  <dialog id="task-dialog" class="dialog">
+    <form id="task-form" method="dialog">
+      <h2 id="task-dialog-title">Edit task</h2>
+      <label class="field">
+        <span>Task</span>
+        <input id="task-text" type="text" autocomplete="off" required>
+      </label>
+
+      <label class="field">
+        <span>Description <em class="optional">(optional)</em></span>
+        <textarea id="task-notes" rows="5" placeholder="Notes, links, details…"></textarea>
+      </label>
+
+      <div class="field">
+        <span>Time <em class="optional">(optional)</em></span>
+        <div class="inline">
+          <input id="task-time" type="time">
+          <button type="button" id="task-time-clear" class="btn btn-quiet">No time</button>
+        </div>
+      </div>
+
+      <fieldset class="field">
+        <legend>Tag</legend>
+        <div id="task-tags" class="tag-picker"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>Repeat</span>
+        <select id="task-repeat">
+          <option value="none">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Weekly on…</option>
+          <option value="interval">Every N days</option>
+          <option value="monthly">Monthly on this date</option>
+        </select>
+      </label>
+      <div id="repeat-weekly" class="field weekday-picker" hidden></div>
+      <label id="repeat-interval" class="field inline" hidden>
+        <span>Every</span>
+        <input id="task-every" type="number" min="2" max="365" value="2">
+        <span>days</span>
+      </label>
+      <p id="repeat-note" class="note" hidden>Changes to a repeating task apply from this day forward.</p>
+
+      <div class="dialog-actions">
+        <div class="left">
+          <button type="button" id="task-delete" class="btn btn-danger">Delete</button>
+          <button type="button" id="task-copy" class="btn" title="Copy, then click a day and press Ctrl+V">Copy</button>
+          <button type="button" id="task-skip" class="btn">Skip this day</button>
+          <button type="button" id="task-end" class="btn btn-danger">Stop repeating</button>
+        </div>
+        <div class="right">
+          <button type="button" id="task-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="day-dialog" class="dialog day-dialog" aria-labelledby="day-title">
+    <div class="day-view-head">
+      <button type="button" id="day-prev" class="nav-arrow" title="Previous day (&larr;)" aria-label="Previous day">&#8249;</button>
+      <div class="day-view-title">
+        <h2 id="day-title"></h2>
+        <div class="day-view-sub"><span id="day-count"></span><span id="day-bar" class="sb-bar" aria-hidden="true"></span></div>
+      </div>
+      <button type="button" id="day-next" class="nav-arrow" title="Next day (&rarr;)" aria-label="Next day">&#8250;</button>
+    </div>
+    <ul id="day-list" class="day-list"></ul>
+    <form id="day-add" class="day-add">
+      <input id="day-add-text" type="text" autocomplete="off" placeholder="Add a task" aria-label="Add a task">
+    </form>
+    <div class="dialog-actions">
+      <span class="day-hint">Click a task to edit it · the trash can deletes it</span>
+      <div class="right"><button type="button" class="btn" id="day-close">Close</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Settings</h2>
+
+      <section class="settings-section">
+        <h3>Appearance</h3>
+        <label class="field inline">
+          <span>Theme</span>
+          <select id="set-theme">
+            <option value="system">Match system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="seasonal">Seasonal (changes with the month)</option>
+            <option value="seasonal-dark">Seasonal dark</option>
+          </select>
+        </label>
+        <label class="field inline">
+          <span>Minimum rows per day</span>
+          <input id="set-min-rows" type="number" min="1" max="20">
+        </label>
+        <label class="field inline check-field">
+          <span>Continuous scroll in month view<small>Months stack into one long list you can keep scrolling</small></span>
+          <input id="set-continuous" type="checkbox">
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>Check-off color for each month</h3>
+        <div id="set-month-colors" class="month-colors"></div>
+        <button type="button" id="reset-colors" class="btn btn-quiet">Reset to defaults</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>Tags</h3>
+        <div id="set-tags" class="tag-editor"></div>
+        <button type="button" id="add-tag" class="btn">+ Add tag</button>
+      </section>
+
+      <section class="settings-section">
+        <h3>Spreadsheet import</h3>
+        <p id="set-import-info" class="note"></p>
+        <button type="button" id="import-sheet" class="btn">Import spreadsheet tasks</button>
+      </section>
+
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Keyboard shortcuts (? key or the bottom bar) -->
+  <dialog id="shortcuts-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Keyboard shortcuts</h2>
+      <section class="settings-section">
+        <h3>Moving around</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Previous / next month, week or year (when no task is highlighted)</td></tr>
+          <tr><td><kbd>T</kbd></td><td>Go to today</td></tr>
+          <tr><td><kbd>W</kbd> <span class="or">or</span> <kbd>M</kbd> <span class="or">or</span> <kbd>Y</kbd></td><td>Week, month or year view</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Highlighted task</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>↑&#xFE0E;</kbd> <span class="or">or</span> <kbd>↓&#xFE0E;</kbd></td><td>Show the highlight, then move up and down (into the day above or below at the ends)</td></tr>
+          <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Move to the day before or after</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>↑&#xFE0E;</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>↓&#xFE0E;</kbd></td><td>Jump to the first or last task of the day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>→&#xFE0E;</kbd></td><td>Jump to the start or end of the week</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Edit the task’s wording (or add a task on an empty row)</td></tr>
+          <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Change the tag: Normal → Urgent → Relaxed → Normal</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Check off / uncheck</td></tr>
+          <tr><td><kbd>Delete</kbd></td><td>Delete the highlighted or selected tasks (a repeating task is skipped for that day)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Hide the highlight and clear the selection</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Typing a task</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Enter</kbd></td><td>Save (on a new row, saves and starts the next one)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Copy, undo</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Copy the selected tasks, or the highlighted one</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>X</kbd></td><td>Cut the selected tasks, or the highlighted one (paste with Ctrl+V)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>Paste onto the selected days, or the highlighted day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Y</kbd> <span class="or">or</span> <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Redo</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Mouse</h3>
+        <table class="shortcuts">
+          <tr><td>Click</td><td>Move the highlight to a task, or to a day’s empty row. Keys always act on the highlight, never on where the mouse is</td></tr>
+          <tr><td>Double-click</td><td>On a task: open its editing window. On a day: open the day view</td></tr>
+          <tr><td><kbd>Shift</kbd> + click</td><td>Change a task’s tag</td></tr>
+          <tr><td>Click outside a window</td><td>Close it (pop-ups, menus and dialogs)</td></tr>
+          <tr><td>Drag</td><td>Move a task to another day</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + click</td><td>Select several tasks (click again to unselect)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + drag</td><td>Draw a box to select every task it touches</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + click a date</td><td>Select several days (click a date bar or empty space). Ctrl+V pastes into all of them</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + drag from a date</td><td>Draw a box from a date bar or empty space to select every day it touches</td></tr>
+          <tr><td>Drag a selected task</td><td>Move all selected tasks to another day</td></tr>
+          <tr><td><kbd>Alt</kbd> + drag</td><td>Copy instead of move</td></tr>
+        </table>
+      </section>
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Backups (opened from the backup status in the bottom bar) -->
+  <dialog id="backup-dialog" class="dialog dialog-wide">
+    <form method="dialog">
+      <h2>Backups</h2>
+      <p id="set-backup-info" class="note"></p>
+      <div id="backup-fix-row" class="button-row" hidden>
+        <button type="button" id="backup-fix" class="btn btn-primary"></button>
+      </div>
+
+      <section id="load-backup-section" class="settings-section">
+        <h3>Load a backup</h3>
+        <div class="field inline">
+          <select id="backup-list" aria-label="Saved backups"></select>
+          <button type="button" id="load-backup" class="btn">Load</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h3>Save and restore</h3>
+        <div class="button-row">
+          <button type="button" id="backup-now" class="btn">Back up now</button>
+          <button type="button" id="download-backup" class="btn">Download a copy</button>
+          <label class="btn">Restore from file…<input id="restore-file" type="file" accept=".json,application/json"
+              hidden></label>
+        </div>
+      </section>
+
+      <div class="dialog-actions">
+        <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/import-data.js" onerror="void 0"></script>
+  <script src="assets/app.js"></script>
+</body>
+
+</html>

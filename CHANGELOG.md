@@ -1,0 +1,132 @@
+# Changelog
+
+Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
+New features bump the middle number; fixes and styling bump the last.
+
+## 1.17.1
+- Removed the old calendar app icons; the app manifest now uses the new Tally logo
+
+## 1.17.0
+- Day view: double-click a day's date bar or an empty row to see everything on it, with times, tags, full descriptions and checkboxes
+- Click a task there to edit it, type to add one, step days with the arrows; the window stays the same size and scrolls when a day is full
+- Delete from the day view with the trash can or the Delete key (repeating tasks are skipped for that day)
+- Undo works inside open windows: the toast's Undo button and Ctrl+Z / Ctrl+Y
+
+## 1.16.0
+- New setting: continuous scroll in month view. Months stack into one long list of weeks that keeps loading as you scroll up or down
+- The title, month color, logo and season follow the month you've scrolled to; days outside it are greyed out
+- Arrows, Today and the month picker scroll to the month instead of switching pages
+- The top bar now stays pinned on long pages
+
+## 1.15.0
+- The month's color is now the app's theme color: logo, Today, highlight, selection, bell dot, buttons and a finished progress bar all follow it
+- New logo (a T with a check mark), freestanding with no box; the browser tab icon follows the month too
+- Today's progress is a segmented bar, one segment per task
+- "Backed up" is neutral gray; red is kept for problems only
+- Removed the old blue icon files
+
+## 1.14.0
+- Scheduled bell next to Settings: lists tasks with a time, grouped Today, Tomorrow, This week, Next week, Later; it opens at the next upcoming one, with past ones greyed out above
+- Blue dot on the bell (and on each item) for something today or tomorrow you haven't looked at; hovering it marks it seen
+- Clicking an appointment jumps to it and highlights it
+- Clicking outside any pop-up or dialog closes it
+
+## 1.13.0
+- Seasonal dark theme
+- Theme switch moved to the bottom bar: ‹ icon › — arrows cycle themes, clicking the icon opens a menu of all of them
+- Seasonal particles are very sparse and faint; mascot removed
+- Seasonal colors are all shades of the month's color, so date bars and check-off highlights match
+
+## 1.12.0
+- Seasonal theme: the page takes on the viewed month's color, with drifting snow, petals, sparkles or leaves
+- Description marker is centred on the task line
+
+## 1.11.4
+- Date bars stand out more from the first task: lighter, bold, with an edge and a small gap
+
+## 1.11.3
+- A task's time pill uses its tag's color
+
+## 1.11.2
+- Clearer lines between tasks, stronger hover, a little more space per row
+- Task rows set apart from the day card; darker, VS Code-like neutrals
+- No "New task" placeholder while typing
+
+## 1.11.1
+- Checked-off tasks show their tag pill in soft gray, so it doesn't clash with the month color
+- Softer, less neon tag colors
+- Removed the dropdown arrow next to the title
+
+## 1.11.0
+- Bottom bar shows today's progress (e.g. "Today 4/6 done") with a slim bar that turns green with a check when everything is done; click it to jump to today
+
+## 1.10.0
+- Previous/next arrows sit right beside the title
+- Click the title to pick a month (or a whole year) from a small picker
+
+## 1.9.0
+- Tag colors: Relaxed green, Normal blue, Urgent red
+- Tag indicator is a slim pill instead of a dot
+
+## 1.8.1
+- Alt+dragging a task onto its own day no longer duplicates it
+
+## 1.8.0
+- Select several days with Ctrl+click on a date bar or empty space, or a Ctrl+drag box started there
+- Ctrl+V pastes the copied task(s) into every selected day at once (one undo step)
+
+## 1.7.1
+- Keyboard actions (Enter, Delete, Ctrl+C/X/V…) always use the highlight box, never the mouse position
+- Clicking a day's date bar or empty space moves the highlight there
+- Hover is a faint grey tint; a message appears if a key needs a highlight first
+
+## 1.7.0
+- Smooth animated transitions between periods and between week, month and year views
+- Optional description on tasks, marked with a small ≡ on the task
+- Moving the highlight scrolls a week at a time so the dates stay visible
+- Select several tasks with Ctrl+click or a Ctrl+drag box, then copy, cut, delete or drag them together
+- Alt+drag copies a task instead of moving it
+- One highlight box while typing (was two)
+
+## 1.6.0
+- Arrow keys move a highlight between tasks and days; Enter edits, Space checks off, Esc hides it
+- Ctrl+arrows jump to the first/last task of a day or the start/end of the week
+- Shift+click or Shift+Enter cycles a task's tag: Urgent, Relaxed, Normal
+- Delete key removes the highlighted task (repeating tasks skip that day)
+- Keyboard shortcuts page (? key or the bottom bar)
+- Ctrl+X cuts a task to paste elsewhere
+- Click highlights a task; double-click opens its editing window
+- Tags listed Urgent, Normal, Relaxed
+- Top bar stays at the top while scrolling; bottom bar always on screen
+
+## 1.5.0
+- Week view (Week / Month / Year switch, W key)
+- Bottom bar with undo, redo, backup status (with time) and version
+- Redo (Ctrl+Y or Ctrl+Shift+Z)
+- Backups get their own window, opened from the backup status
+- More prominent Today button
+
+## 1.4.0
+- Copy and paste tasks (Ctrl+C / Ctrl+V, Copy button, Ctrl+drag); tags and times are kept
+- Day-of-week header stays at the top while scrolling
+
+## 1.3.0
+- Load any saved backup from the app
+- Gray checkboxes; softer checked-off highlight
+
+## 1.2.1
+- Neutral gray theme, full-page year view, smaller task text, rounded checkboxes
+
+## 1.2.0
+- Year view
+- Tag legend removed from the top bar; green backup status; blue Relaxed tag
+
+## 1.1.1
+- Browser tab title is just "Tally"
+
+## 1.1.0
+- Renamed from To Do Calendar to Tally; app icons
+- Local backup helper writes daily backups to the backups folder
+
+## 1.0.0
+- To-do calendar page: monthly grid, tags, times, repeating tasks, drag and drop, dark mode, seasonal month colors

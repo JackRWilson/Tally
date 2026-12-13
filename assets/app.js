@@ -1,0 +1,2063 @@
+/* Tally: a to-do calendar. Data lives in localStorage, with a daily JSON backup
+   written to a folder you choose (File System Access API, Chrome/Edge). */
+(() => {
+  'use strict';
+
+  // ---------- Constants ----------
+  const APP_VERSION = '1.17.1'; // shown in the bottom bar; see CHANGELOG.md
+  const STORAGE_KEY = 'todoCalendar.v1';
+  const VIEW_KEY = 'todoCalendar.view';
+  const BACKUPS_TO_KEEP = 30;
+  const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const DAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  // Follows the seasons, each month shading gradually into the next:
+  // winter blues -> spring greens -> summer yellows -> autumn oranges -> back to frost.
+  const DEFAULT_MONTH_COLORS = [
+    '#a9c6ec', // Jan  icy blue
+    '#b0c9e0', // Feb  late-winter blue-grey
+    '#acd8cf', // Mar  thaw: blue-green
+    '#b3e0b0', // Apr  spring green
+    '#cbe6a0', // May  fresh lime
+    '#e6e696', // Jun  early-summer yellow-green
+    '#f6dc8a', // Jul  sunny yellow
+    '#f7c785', // Aug  late-summer gold
+    '#f2b27e', // Sep  amber
+    '#e99c76', // Oct  pumpkin
+    '#cfa39a', // Nov  dusky russet
+    '#b8b9da', // Dec  frosty lavender-blue
+  ];
+  const OLD_MONTH_COLORS = ['#a4c2f4', '#eab6d0', '#b6e3c1', '#cdb8ee', '#ffe599', '#9fdde3',
+    '#f7a8a0', '#f9cb9c', '#e6c88f', '#f6b26b', '#b6d7a8', '#e59999'];
+  const DEFAULT_TAGS = [
+    { id: 'urgent', name: 'Urgent', color: '#d0675f' },  // soft red
+    { id: 'normal', name: 'Normal', color: '#6f9bd1' },  // soft blue
+    { id: 'relaxed', name: 'Relaxed', color: '#6cb383' }, // soft green
+  ];
+  // Shift+click a task: Normal -> Urgent -> Relaxed -> Normal.
+  const TAG_CYCLE = { normal: 'urgent', urgent: 'relaxed', relaxed: 'normal' };
+  const DEFAULT_TAG_ID = 'normal'; // new tasks start with this tag
+
+  // ---------- Small helpers ----------
+  const $ = (sel) => document.querySelector(sel);
+  const el = (tag, props = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') n.className = v;
+      else if (k === 'dataset') Object.assign(n.dataset, v);
+      else if (k === 'style') n.style.cssText = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null) n.append(kid);
+    return n;
+  };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parseKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dateKey(d); };
+  const dayDiff = (a, b) => { // whole days from a to b, DST-safe
+    const [ay, am, ad] = a.split('-').map(Number), [by, bm, bd] = b.split('-').map(Number);
+    return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
+  };
+  const todayKey = () => dateKey(new Date());
+  const shortDate = (k) => { const d = parseKey(k); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  /** '14:30' -> '2:30p', '09:00' -> '9a' */
+  const fmtTime = (t) => {
+    const [h, m] = t.split(':').map(Number);
+    return `${h % 12 || 12}${m ? ':' + pad(m) : ''}${h < 12 ? 'a' : 'p'}`;
+  };
+
+  // ---------- State ----------
+  function defaultState() {
+    return {
+      version: 7,
+      tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
+      recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
+      settings: { theme: 'system', minRows: 8, continuous: false, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
+    };
+  }
+
+  function normalize(s) {
+    const d = defaultState();
+    s = s && typeof s === 'object' ? s : {};
+    return migrate({
+      version: s.version || 1,
+      tasks: s.tasks && typeof s.tasks === 'object' ? s.tasks : {},
+      recurring: Array.isArray(s.recurring) ? s.recurring : [],
+      settings: {
+        ...d.settings, ...(s.settings || {}),
+        monthColors: Array.isArray(s.settings?.monthColors) && s.settings.monthColors.length === 12
+          ? s.settings.monthColors : d.settings.monthColors,
+        tags: Array.isArray(s.settings?.tags) ? s.settings.tags : d.settings.tags,
+      },
+      meta: { ...d.meta, ...(s.meta || {}) },
+    });
+  }
+
+  /** Bring older saved data (and older backup files) up to date. */
+  function migrate(s) {
+    if (s.version < 2) {
+      // v2: tags trimmed to Relaxed / Normal / Urgent. "Hurry" tasks become Urgent.
+      const fix = (x) => { if (x.tag === 'hurry') x.tag = 'urgent'; };
+      Object.values(s.tasks).forEach((list) => list.forEach(fix));
+      s.recurring.forEach(fix);
+      const others = s.settings.tags.filter((t) => !['relaxed', 'normal', 'urgent', 'hurry'].includes(t.id));
+      s.settings.tags = [...DEFAULT_TAGS.map((def) => s.settings.tags.find((t) => t.id === def.id) || clone(def)), ...others];
+      s.version = 2;
+    }
+    if (s.version < 3) {
+      // v3: every task without a tag becomes Normal; seasonal month colors
+      // replace the old defaults (custom colors are kept).
+      const fix = (x) => { if (!x.tag) x.tag = DEFAULT_TAG_ID; };
+      Object.values(s.tasks).forEach((list) => list.forEach(fix));
+      s.recurring.forEach(fix);
+      if (s.settings.monthColors.every((c, i) => c.toLowerCase() === OLD_MONTH_COLORS[i])) {
+        s.settings.monthColors = DEFAULT_MONTH_COLORS.slice();
+      }
+      s.version = 3;
+    }
+    if (s.version < 4) {
+      // v4: Relaxed is blue instead of teal (custom colors are kept).
+      const relaxed = s.settings.tags.find((t) => t.id === 'relaxed');
+      if (relaxed && (relaxed.color || '').toLowerCase() === '#1e9e8a') relaxed.color = '#4285f4';
+      s.version = 4;
+    }
+    if (s.version < 5) {
+      // v5: tags listed Urgent, Normal, Relaxed (any custom tags after them).
+      const order = ['urgent', 'normal', 'relaxed'];
+      s.settings.tags = [...order.map((id) => s.settings.tags.find((t) => t.id === id)).filter(Boolean),
+        ...s.settings.tags.filter((t) => !order.includes(t.id))];
+      s.version = 5;
+    }
+    if (s.version < 6) {
+      // v6: Relaxed is green, Normal is blue, Urgent red (custom colors are kept).
+      const recolor = { relaxed: ['#4285f4', '#34a853'], normal: ['#7f8790', '#4285f4'], urgent: ['#d93025', '#d93025'] };
+      for (const t of s.settings.tags) {
+        const c = recolor[t.id];
+        if (c && (t.color || '').toLowerCase() === c[0]) t.color = c[1];
+      }
+      s.version = 6;
+    }
+    if (s.version < 7) {
+      // v7: softer, less neon tag colors (custom colors are kept).
+      const soften = { '#d93025': '#d0675f', '#4285f4': '#6f9bd1', '#34a853': '#6cb383' };
+      for (const t of s.settings.tags) {
+        const c = soften[(t.color || '').toLowerCase()];
+        if (c && ['urgent', 'normal', 'relaxed'].includes(t.id)) t.color = c;
+      }
+      s.version = 7;
+    }
+    return s;
+  }
+
+  let state;
+  try { state = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY))); }
+  catch (e) { console.error('Could not read saved data', e); state = defaultState(); }
+  const isFirstRun = localStorage.getItem(STORAGE_KEY) === null;
+
+  const undoStack = [];
+  const redoStack = [];
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { toast('Could not save: ' + e.message); }
+    scheduleQuietBackup();
+  }
+  /** Change state with undo support, then save and redraw. */
+  function mutate(fn, message) {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 100) undoStack.shift();
+    redoStack.length = 0;
+    fn();
+    persist();
+    render();
+    if (message) toast(message, true);
+  }
+  function undo() {
+    if (!undoStack.length) return toast('Nothing to undo');
+    redoStack.push(JSON.stringify(state));
+    state = normalize(JSON.parse(undoStack.pop()));
+    persist();
+    applyTheme();
+    render();
+    toast('Undone');
+  }
+  function redo() {
+    if (!redoStack.length) return toast('Nothing to redo');
+    undoStack.push(JSON.stringify(state));
+    state = normalize(JSON.parse(redoStack.pop()));
+    persist();
+    applyTheme();
+    render();
+    toast('Redone');
+  }
+
+  // ---------- View ----------
+  let view = (() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
+      if (v && Number.isInteger(v.y) && Number.isInteger(v.m)) {
+        return { y: v.y, m: v.m, d: Number.isInteger(v.d) ? v.d : 1, mode: ['week', 'year'].includes(v.mode) ? v.mode : 'month' };
+      }
+    } catch (e) { /* ignore */ }
+    const t = new Date();
+    return { y: t.getFullYear(), m: t.getMonth(), d: t.getDate(), mode: 'month' };
+  })();
+  /** The day the view is centred on (picks the week shown in week view). */
+  const viewDate = () => new Date(view.y, view.m, view.d || 1);
+  const dateView = (d) => ({ y: d.getFullYear(), m: d.getMonth(), d: d.getDate() });
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const MODE_SIZE = { week: 0, month: 1, year: 2 };
+  /** Change the view with a short animation: slide for next/previous, zoom for week/month/year.
+      Returns a promise that resolves once the new view is drawn. */
+  function setView(v) {
+    const old = view;
+    view = { ...view, ...v };
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    if (continuousOn()) {
+      // In the continuous list another month is just further up or down: scroll to it.
+      if (old.mode === 'month') { scrollToMonth(view.y, view.m); return Promise.resolve(); }
+      cont = null; // coming from week/year: rebuild around the chosen month
+    }
+    let kind = null;
+    if (old.mode !== view.mode) kind = MODE_SIZE[view.mode] > MODE_SIZE[old.mode] ? 'zoom-out' : 'zoom-in';
+    else {
+      // Compare the first day each view shows: its year, month, or week's Sunday.
+      const startOf = (v) => {
+        if (v.mode === 'year') return `${v.y}`;
+        if (v.mode === 'month') return `${v.y}-${pad(v.m + 1)}`;
+        const d = new Date(v.y, v.m, v.d || 1);
+        return addDays(dateKey(d), -d.getDay());
+      };
+      const a = startOf(old), b = startOf(view);
+      if (a !== b) kind = b > a ? 'next' : 'prev';
+    }
+    // A new period starts at the top of the page.
+    const draw = () => { render(); if (kind && !continuousOn()) window.scrollTo(0, 0); };
+    if (!kind || !document.startViewTransition || reduceMotion.matches) {
+      draw();
+      return Promise.resolve();
+    }
+    document.documentElement.dataset.vt = kind;
+    const t = document.startViewTransition(draw);
+    t.finished.finally(() => { delete document.documentElement.dataset.vt; });
+    return t.updateCallbackDone.catch(() => {});
+  }
+  /** Arrows step a week, month or year at a time, depending on the view. */
+  function goMonth(delta) {
+    if (view.mode === 'week') {
+      const d = viewDate(); d.setDate(d.getDate() + 7 * delta);
+      return setView(dateView(d));
+    }
+    const d = new Date(view.y, view.m + delta * (view.mode === 'year' ? 12 : 1), 1);
+    const t = new Date();
+    // Landing on this month? Centre on today, so switching to week view shows this week.
+    if (d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth()) d.setDate(t.getDate());
+    setView(dateView(d));
+  }
+  function goToday() {
+    setView(dateView(new Date()));
+  }
+
+  // ---------- Recurring rules ----------
+  function occursOn(rule, k) {
+    if (k < rule.start) return false;
+    if (rule.end && k > rule.end) return false;
+    if (rule.skip && rule.skip[k]) return false;
+    switch (rule.freq) {
+      case 'daily': return true;
+      case 'weekly': return (rule.days || []).includes(parseKey(k).getDay());
+      case 'interval': return dayDiff(rule.start, k) % Math.max(1, rule.every || 1) === 0;
+      case 'monthly': return parseKey(k).getDate() === parseKey(rule.start).getDate();
+      default: return false;
+    }
+  }
+  function describeRule(rule) {
+    switch (rule.freq) {
+      case 'daily': return 'Repeats every day';
+      case 'weekly': return 'Repeats weekly on ' + (rule.days || []).slice().sort().map((d) => DAY_NAMES[d].slice(0, 3)).join(', ');
+      case 'interval': return `Repeats every ${rule.every} days`;
+      case 'monthly': return `Repeats monthly on day ${parseKey(rule.start).getDate()}`;
+      default: return '';
+    }
+  }
+  /** Items shown on a day: repeating tasks first, then one-off tasks. */
+  function itemsFor(k) {
+    const items = [];
+    for (const r of state.recurring) {
+      if (occursOn(r, k)) items.push({ kind: 'rec', id: r.id, text: r.text, tag: r.tag, time: r.time, notes: r.notes, done: !!(r.done && r.done[k]), rule: r });
+    }
+    for (const t of state.tasks[k] || []) items.push({ kind: 'task', id: t.id, text: t.text, tag: t.tag, time: t.time, notes: t.notes, done: !!t.done });
+    return items;
+  }
+  const findRule = (id) => state.recurring.find((r) => r.id === id);
+  const findTask = (k, id) => (state.tasks[k] || []).find((t) => t.id === id);
+
+  /** Split a rule so that edits from day k onward don't rewrite earlier history.
+      Returns the rule that covers k and later. */
+  function splitRule(rule, k) {
+    if (rule.start >= k) return rule;
+    const later = clone(rule);
+    later.id = uid();
+    later.start = k;
+    later.done = {}; later.skip = {};
+    for (const [d, v] of Object.entries(rule.done || {})) if (d >= k) { later.done[d] = v; delete rule.done[d]; }
+    for (const [d, v] of Object.entries(rule.skip || {})) if (d >= k) { later.skip[d] = v; delete rule.skip[d]; }
+    rule.end = addDays(k, -1);
+    state.recurring.splice(state.recurring.indexOf(rule) + 1, 0, later);
+    return later;
+  }
+  /** Stop a rule from day k on (keeps earlier history). */
+  function endRule(rule, k) {
+    if (rule.start >= k) {
+      state.recurring = state.recurring.filter((r) => r !== rule);
+      return;
+    }
+    rule.end = addDays(k, -1);
+    for (const d of Object.keys(rule.done || {})) if (d >= k) delete rule.done[d];
+    for (const d of Object.keys(rule.skip || {})) if (d >= k) delete rule.skip[d];
+  }
+
+  // ---------- Tags ----------
+  const tagById = (id) => state.settings.tags.find((t) => t.id === id);
+  const defaultTag = () => (tagById(DEFAULT_TAG_ID) ? DEFAULT_TAG_ID : null);
+
+  // ---------- Rendering ----------
+  const calendarEl = $('#calendar');
+
+  function render() {
+    const { y, m } = view;
+    const isYear = view.mode === 'year', isWeek = view.mode === 'week';
+    document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
+    document.title = 'Tally';
+    updateFavicon();
+    for (const mode of ['week', 'month', 'year']) $(`#view-${mode}`).setAttribute('aria-pressed', String(view.mode === mode));
+    const unit = view.mode;
+    $('#undo-btn').disabled = !undoStack.length;
+    $('#redo-btn').disabled = !redoStack.length;
+    renderTodayProgress();
+    updateBell();
+    if (dayDialog.open) renderDayView();
+    $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
+    $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
+    renderBackupStatus();
+    renderSeason();
+    if (isYear) {
+      $('#month-title').textContent = String(y);
+      return renderYear();
+    }
+    if (continuousOn()) return renderContinuous();
+    calendarEl.className = 'calendar' + (isWeek ? ' week' : '');
+
+    let startKey, weeks;
+    let minRows = Math.max(1, Number(state.settings.minRows) || 1);
+    if (isWeek) {
+      const vd = viewDate();
+      startKey = addDays(dateKey(vd), -vd.getDay());
+      weeks = 1;
+      // One week gets the whole screen: enough rows to reach the bottom bar.
+      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 25));
+      $('#month-title').textContent = weekTitle(startKey);
+    } else {
+      const first = new Date(y, m, 1);
+      startKey = addDays(dateKey(first), -first.getDay());
+      weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+      $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
+    }
+    const today = todayKey();
+
+    const frag = document.createDocumentFragment();
+    DAY_NAMES.forEach((n) => frag.append(el('div', { class: 'dow' }, n)));
+
+    // Every day in a week gets the same number of rows (busiest day + 1 free row),
+    // so a busy day never leaves a big empty gap under the other days.
+    const dayItems = Array.from({ length: weeks * 7 }, (_, i) => itemsFor(addDays(startKey, i)));
+    const weekRows = Array.from({ length: weeks }, (_, w) =>
+      Math.max(minRows, ...dayItems.slice(w * 7, w * 7 + 7).map((it) => it.length + 1)));
+
+    for (let i = 0; i < weeks * 7; i++) {
+      const k = addDays(startKey, i);
+      const d = parseKey(k);
+      const otherMonth = d.getMonth() !== m;
+      const outside = otherMonth && !isWeek; // week view doesn't shade other-month days
+      const items = dayItems[i];
+      const list = el('ul', { class: 'tasks' });
+      for (const it of items) list.append(renderItem(it, k));
+      const fillers = weekRows[Math.floor(i / 7)] - items.length;
+      for (let f = 0; f < fillers; f++) list.append(el('li', { class: 'slot' }));
+
+      frag.append(el('section', {
+        class: 'day' + (outside ? ' outside' : '') + (k === today ? ' today' : ''),
+        dataset: { date: k },
+        // Spill-over days use their own month's check-off color.
+        style: otherMonth ? `--month:${state.settings.monthColors[d.getMonth()]}` : null,
+      },
+      el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
+      list));
+    }
+    calendarEl.replaceChildren(frag);
+    paintCursor(false);
+    paintSelection();
+  }
+
+  // ---------- Continuous month view ----------
+  // Months stacked into one long list of weeks. `cont` is the span drawn, as
+  // month numbers (year * 12 + month); it grows as you scroll near either end.
+  // The title, colors and season follow whichever month is at the top.
+  let cont = null, contScrollTo = null;
+  const CONT_MAX = 24;
+  const monthNo = (y, m) => y * 12 + m;
+  const continuousOn = () => view.mode === 'month' && !!state.settings.continuous;
+
+  function renderContinuous() {
+    const here = monthNo(view.y, view.m);
+    if (!cont || here < cont.from || here > cont.to) {
+      cont = { from: here - 3, to: here + 3 };
+      contScrollTo = here;
+    }
+    calendarEl.className = 'calendar continuous';
+    $('#month-title').textContent = `${MONTH_NAMES[view.m]} ${view.y}`;
+    const first = new Date(Math.floor(cont.from / 12), cont.from % 12, 1);
+    const last = new Date(Math.floor(cont.to / 12), cont.to % 12 + 1, 0);
+    const startKey = addDays(dateKey(first), -first.getDay());
+    const weeks = Math.ceil((dayDiff(startKey, dateKey(last)) + 1) / 7);
+    const minRows = Math.max(1, Number(state.settings.minRows) || 1);
+    const today = todayKey();
+
+    const frag = document.createDocumentFragment();
+    DAY_NAMES.forEach((n) => frag.append(el('div', { class: 'dow' }, n)));
+    for (let w = 0; w < weeks; w++) {
+      const keys = Array.from({ length: 7 }, (_, i) => addDays(startKey, w * 7 + i));
+      const items = keys.map((k) => itemsFor(k));
+      const rows = Math.max(minRows, ...items.map((it) => it.length + 1));
+      keys.forEach((k, i) => {
+        const list = el('ul', { class: 'tasks' });
+        for (const it of items[i]) list.append(renderItem(it, k));
+        for (let f = items[i].length; f < rows; f++) list.append(el('li', { class: 'slot' }));
+        frag.append(el('section', {
+          class: 'day' + (k.slice(0, 7) !== `${view.y}-${pad(view.m + 1)}` ? ' outside' : '') + (k === today ? ' today' : ''),
+          dataset: { date: k },
+          style: `--month:${state.settings.monthColors[parseKey(k).getMonth()]}`, // each day in its own month's color
+        },
+        el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
+        list));
+      });
+    }
+    calendarEl.replaceChildren(frag);
+    paintCursor(false);
+    paintSelection();
+    if (contScrollTo != null) {
+      const target = contScrollTo; contScrollTo = null;
+      scrollToMonth(Math.floor(target / 12), target % 12, true);
+    }
+  }
+
+  const headerBottom = () => $('.topbar').offsetHeight + (calendarEl.querySelector('.dow')?.offsetHeight || 0);
+  // A month starts at the week holding its 1st.
+  const firstDayEl = (no) => dayEl(`${Math.floor(no / 12)}-${pad(no % 12 + 1)}-01`);
+
+  /** Bring a month's first week up under the headers (drawing more months if needed). */
+  function scrollToMonth(y, m, instant) {
+    const no = monthNo(y, m);
+    if (!cont || no < cont.from || no > cont.to) { cont = null; render(); return; } // render scrolls there
+    const first = firstDayEl(no);
+    if (!first) return;
+    const top = window.scrollY + first.getBoundingClientRect().top - headerBottom() - 6;
+    window.scrollTo({ top, behavior: instant || reduceMotion.matches ? 'auto' : 'smooth' });
+  }
+
+  /** Redraw with a different span while keeping what's on screen where it is. */
+  function redrawKeepingPlace() {
+    const anchor = [...calendarEl.querySelectorAll('.day')].find((n) => n.getBoundingClientRect().bottom > 0);
+    const k = anchor && anchor.dataset.date, before = anchor && anchor.getBoundingClientRect().top;
+    render();
+    const now = k && dayEl(k);
+    if (now) window.scrollBy(0, now.getBoundingClientRect().top - before);
+  }
+
+  let contTick = false;
+  window.addEventListener('scroll', () => {
+    if (!continuousOn() || contTick) return;
+    contTick = true;
+    requestAnimationFrame(() => {
+      contTick = false;
+      if (!continuousOn() || !cont) return;
+      // Near either end: draw three more months there (and drop far-away ones).
+      const room = 900;
+      if (window.scrollY < room) {
+        cont.from -= 3; if (cont.to - cont.from > CONT_MAX) cont.to = cont.from + CONT_MAX;
+        return redrawKeepingPlace();
+      }
+      if (document.documentElement.scrollHeight - window.scrollY - window.innerHeight < room) {
+        cont.to += 3; if (cont.to - cont.from > CONT_MAX) cont.from = cont.to - CONT_MAX;
+        return redrawKeepingPlace();
+      }
+      // The month whose 1st has passed a third of the way down the screen is "this month".
+      const line = headerBottom() + (window.innerHeight - headerBottom()) / 3;
+      let no = null;
+      for (const n of calendarEl.querySelectorAll('.day[data-date$="-01"]')) {
+        if (n.getBoundingClientRect().top > line) break;
+        const d = parseKey(n.dataset.date);
+        no = monthNo(d.getFullYear(), d.getMonth());
+      }
+      if (no == null) no = cont.from;
+      if (no === monthNo(view.y, view.m)) return;
+      const y = Math.floor(no / 12), m = no % 12;
+      const t = new Date();
+      view = { ...view, y, m, d: y === t.getFullYear() && m === t.getMonth() ? t.getDate() : 1 };
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+      $('#month-title').textContent = `${MONTH_NAMES[m]} ${y}`;
+      document.documentElement.style.setProperty('--month', state.settings.monthColors[m]);
+      // Grey out the days that aren't in the new month.
+      for (const n of calendarEl.querySelectorAll('.day')) n.classList.toggle('outside', n.dataset.date.slice(0, 7) !== `${y}-${pad(m + 1)}`);
+      updateFavicon();
+      renderSeason();
+    });
+  }, { passive: true });
+
+  // ---------- Day view ----------
+  // Double-click a day: everything on it in one list, with times, tags,
+  // descriptions and checkboxes. Click a task to edit it; type to add one.
+  const dayDialog = $('#day-dialog');
+  let dayViewKey = null;
+
+  function openDayView(k) {
+    dayViewKey = k;
+    if (!dayDialog.open) dayDialog.showModal(); // open first so the rows can be measured
+    renderDayView();
+    $('#day-add-text').value = '';
+    $('#day-add-text').focus();
+  }
+  const TRASH_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></svg>';
+  function delBtn(it) {
+    const b = el('button', {
+      type: 'button', class: 'day-del',
+      title: it.kind === 'rec' ? 'Skip on this day (Delete)' : 'Delete (Delete)',
+      'aria-label': it.kind === 'rec' ? `Skip "${it.text}" on this day` : `Delete "${it.text}"`,
+    });
+    b.innerHTML = TRASH_SVG;
+    return b;
+  }
+  function renderDayView() {
+    const k = dayViewKey;
+    const d = parseKey(k);
+    const items = itemsFor(k);
+    const n = items.length, done = items.filter((it) => it.done).length;
+    const today = todayKey();
+    const rel = k === today ? 'Today · ' : k === addDays(today, 1) ? 'Tomorrow · ' : k === addDays(today, -1) ? 'Yesterday · ' : '';
+    $('#day-title').textContent = `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+    dayDialog.style.setProperty('--month', state.settings.monthColors[d.getMonth()]);
+    $('#day-count').textContent = rel + (!n ? 'Nothing planned' : done === n ? `All ${n} done` : `${done} of ${n} done`);
+    dayDialog.classList.toggle('complete', n > 0 && done === n);
+    renderSegments($('#day-bar'), n, done);
+    $('#day-list').replaceChildren(...items.map((it) => {
+      const tag = tagById(it.tag);
+      return el('li', {
+        class: 'day-item' + (it.done ? ' done' : ''), dataset: { kind: it.kind, id: it.id },
+        style: tag ? `--tag:${tag.color}` : null,
+      },
+      el('input', { type: 'checkbox', checked: it.done, 'aria-label': `Mark "${it.text}" done` }),
+      el('span', { class: 'day-time' }, it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null),
+      el('button', { type: 'button', class: 'day-body', title: 'Edit this task' },
+        el('span', { class: 'day-text' }, it.text, it.kind === 'rec' ? el('span', { class: 'rep', title: describeRule(it.rule) }, ' ↻') : null),
+        it.notes ? el('span', { class: 'day-notes' }, it.notes) : null),
+      tag ? el('span', { class: 'day-tag' }, el('span', { class: 'tag-dot' }), tag.name) : null,
+      delBtn(it));
+    }));
+    // Always the same size: the usual number of rows (blank ones fill in), and it
+    // scrolls when a day has more than fits.
+    const rows = Math.max(1, Number(state.settings.minRows) || 1);
+    const list = $('#day-list');
+    list.style.setProperty('--day-rows', rows);
+    // Blank rows fill whatever room is left (a task with a long description takes more).
+    const rowH = 40;
+    let used = [...list.children].reduce((sum, li) => sum + li.offsetHeight, 0);
+    for (; used + rowH <= list.clientHeight; used += rowH) list.append(el('li', { class: 'day-item blank', 'aria-hidden': 'true' }));
+    list.scrollTop = 0;
+  }
+  $('#day-list').addEventListener('change', (e) => {
+    const row = e.target.closest('.day-item');
+    if (row) setDone(dayViewKey, row.dataset.kind, row.dataset.id, e.target.checked);
+  });
+  $('#day-list').addEventListener('click', (e) => {
+    const del = e.target.closest('.day-del');
+    if (del) {
+      const r = del.closest('.day-item');
+      removeTask(dayViewKey, r.dataset.kind, r.dataset.id);
+      return;
+    }
+    const row = e.target.closest('.day-body') && e.target.closest('.day-item');
+    if (row) openTaskDialog(dayViewKey, row.dataset.kind, row.dataset.id); // opens on top; closing it comes back here
+  });
+  $('#day-add').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#day-add-text').value.trim();
+    if (!text) return;
+    const k = dayViewKey;
+    mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+    $('#day-add-text').value = '';
+  });
+  const stepDay = (n) => openDayView(addDays(dayViewKey, n));
+  $('#day-prev').addEventListener('click', () => stepDay(-1));
+  $('#day-next').addEventListener('click', () => stepDay(1));
+  $('#day-close').addEventListener('click', () => dayDialog.close());
+  dayDialog.addEventListener('keydown', (e) => {
+    // Delete on a focused task (Tab to it) removes it; focus moves to the next one.
+    const row = e.target.closest && e.target.closest('.day-item');
+    if (e.key === 'Delete' && row && !row.classList.contains('blank')) {
+      e.preventDefault();
+      const idx = [...$('#day-list').children].indexOf(row);
+      removeTask(dayViewKey, row.dataset.kind, row.dataset.id);
+      const next = $('#day-list').children[idx]?.querySelector('.day-body') || $('#day-list').children[idx - 1]?.querySelector('.day-body');
+      (next || $('#day-add-text')).focus();
+      return;
+    }
+    if (e.target.matches('input[type="text"]') && e.target.value) return; // arrows move the text cursor
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); redo(); return; }
+    if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undo(); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepDay(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepDay(1); }
+  });
+
+  /** Bottom bar: how many of today's tasks are done, with a slim bar that turns
+      green with a check once everything is done. Redrawn on every change. */
+  function renderTodayProgress() {
+    const items = itemsFor(todayKey());
+    const n = items.length, d = items.filter((it) => it.done).length;
+    const all = n > 0 && d === n;
+    const btn = $('#today-progress');
+    btn.classList.toggle('complete', all);
+    btn.classList.toggle('empty', !n);
+    btn.querySelector('.sb-progress-label').textContent = !n ? 'Nothing planned today'
+      : `${all ? '✓ ' : ''}Today ${d}/${n} done`;
+    renderSegments(btn.querySelector('.sb-bar'), n, d);
+  }
+
+  /** One segment per task today; a segment fills in when its task is checked off. */
+  function renderSegments(bar, n, d) {
+    bar.replaceChildren(...Array.from({ length: n }, (_, i) => el('span', { class: 'sb-seg' + (i < d ? ' done' : '') })));
+  }
+
+  /** The tab icon is the logo in this month's colors. */
+  let faviconFor = null, colorProbe = null;
+  function updateFavicon() {
+    // Read the colors off hidden spans (the logo itself fades, so it would lag a month behind).
+    if (!colorProbe) {
+      colorProbe = [el('span', { hidden: true, style: 'color: var(--brand)' }), el('span', { hidden: true, style: 'color: var(--brand-2)' })];
+      document.body.append(...colorProbe);
+    }
+    const probe = $('.brand-logo');
+    const [t, c] = colorProbe.map((n) => getComputedStyle(n).color);
+    if (faviconFor === t + c) return;
+    faviconFor = t + c;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 26 344 264">${probe.innerHTML}</svg>`
+      .replace(/class="t"/g, `fill="${t}"`).replace(/class="tl"/g, `stroke="${t}"`).replace(/class="cl"/g, `stroke="${c}"`);
+    let link = document.querySelector('link#live-icon');
+    if (!link) {
+      document.querySelectorAll('link[rel~="icon"]').forEach((n) => n.remove());
+      link = el('link', { id: 'live-icon', rel: 'icon', type: 'image/svg+xml' });
+      document.head.append(link);
+    }
+    link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  /** "December 13 – 19, 2026", "Nov 29 – Dec 5, 2026", "Dec 27, 2026 – Jan 2, 2027" */
+  function weekTitle(startKey) {
+    const a = parseKey(startKey), b = parseKey(addDays(startKey, 6));
+    const mon = (d) => MONTH_NAMES[d.getMonth()].slice(0, 3);
+    if (a.getFullYear() !== b.getFullYear()) return `${mon(a)} ${a.getDate()}, ${a.getFullYear()} – ${mon(b)} ${b.getDate()}, ${b.getFullYear()}`;
+    if (a.getMonth() !== b.getMonth()) return `${mon(a)} ${a.getDate()} – ${mon(b)} ${b.getDate()}, ${b.getFullYear()}`;
+    return `${MONTH_NAMES[a.getMonth()]} ${a.getDate()} – ${b.getDate()}, ${a.getFullYear()}`;
+  }
+
+  /** Twelve small months. A day with tasks is tinted in its month's color;
+      fully tinted once everything that day is checked off. */
+  function renderYear() {
+    const { y } = view;
+    const today = todayKey();
+    const frag = document.createDocumentFragment();
+    for (let m = 0; m < 12; m++) {
+      const first = new Date(y, m, 1);
+      const days = new Date(y, m + 1, 0).getDate();
+      const grid = el('div', { class: 'mini-grid' }, ...DAY_SHORT.map((s) => el('span', { class: 'mini-dow' }, s)));
+      for (let i = 0; i < first.getDay(); i++) grid.append(el('span'));
+      let total = 0, done = 0;
+      for (let d = 1; d <= days; d++) {
+        const k = `${y}-${pad(m + 1)}-${pad(d)}`;
+        const items = itemsFor(k);
+        const n = items.length, nd = items.filter((it) => it.done).length;
+        total += n; done += nd;
+        grid.append(el('button', {
+          type: 'button',
+          class: 'mini-day' + (n ? (nd === n ? ' all-done' : ' has-tasks') : '') + (k === today ? ' today' : ''),
+          dataset: { date: k },
+          title: n ? `${shortDate(k)}: ${nd} of ${n} done` : shortDate(k),
+        }, String(d)));
+      }
+      frag.append(el('section', { class: 'mini-month' + (y === new Date().getFullYear() && m === new Date().getMonth() ? ' current' : ''), style: `--month:${state.settings.monthColors[m]}` },
+        el('button', { type: 'button', class: 'mini-head', dataset: { month: m }, title: `Open ${MONTH_NAMES[m]}` },
+          el('span', {}, MONTH_NAMES[m]),
+          total ? el('span', { class: 'mini-count' }, `${done}/${total}`) : null),
+        grid));
+    }
+    calendarEl.className = 'calendar year';
+    calendarEl.replaceChildren(frag);
+  }
+
+  function renderItem(it, k) {
+    const tag = tagById(it.tag);
+    const li = el('li', {
+      class: 'task' + (it.done ? ' done' : ''),
+      draggable: 'true',
+      style: tag ? `--tag:${tag.color}` : null, // the time pill uses the tag's color
+      dataset: { id: it.id, kind: it.kind },
+      title: [[tag ? tag.name : '', it.kind === 'rec' ? describeRule(it.rule) : ''].filter(Boolean).join(' · '), it.notes || '']
+        .filter(Boolean).join('\n') || null,
+    },
+    el('input', { type: 'checkbox', checked: it.done, 'aria-label': `Mark "${it.text}" done` }),
+    it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
+    el('span', { class: 'text' }, it.text));
+    if (it.kind === 'rec') li.append(el('span', { class: 'rep', 'aria-label': 'Repeating' }, '↻'));
+    // Has a description: a small notes mark just before the tag dot.
+    if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }));
+    // Tag: a small colored dot on the right side of the row.
+    if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
+    return li;
+  }
+
+  // ---------- Calendar interactions ----------
+  calendarEl.addEventListener('change', (e) => {
+    if (!e.target.matches('.task input[type="checkbox"]')) return;
+    const li = e.target.closest('.task');
+    const k = li.closest('.day').dataset.date;
+    setDone(k, li.dataset.kind, li.dataset.id, e.target.checked);
+  });
+  function setDone(k, kind, id, checked) {
+    mutate(() => {
+      if (kind === 'rec') {
+        const r = findRule(id);
+        r.done = r.done || {};
+        if (checked) r.done[k] = true; else delete r.done[k];
+      } else {
+        findTask(k, id).done = checked;
+      }
+    });
+  }
+
+  calendarEl.addEventListener('click', (e) => {
+    if (view.mode === 'year') {
+      const pick = e.target.closest('.mini-day, .mini-head');
+      if (!pick) return;
+      if (pick.dataset.date) return setView({ ...dateView(parseKey(pick.dataset.date)), mode: 'month' });
+      return setView({ m: Number(pick.dataset.month), d: 1, mode: 'month' });
+    }
+    if (suppressClick) { suppressClick = false; return; } // the end of a Ctrl+drag box
+    if (e.target.matches('input')) return;
+    const day = e.target.closest('.day');
+    if (!day) return;
+    const task = e.target.closest('.task');
+    const k = day.dataset.date;
+    if (task) {
+      cursor = { k, i: [...day.querySelectorAll('.task')].indexOf(task) };
+      paintCursor(false);
+      if (e.ctrlKey || e.metaKey) { // Ctrl+click adds or removes it from the selection
+        const key = keyOf(task);
+        if (!selected.delete(key)) selected.add(key);
+        selectedDays.clear(); // tasks or days are selected, not both
+        return paintSelection();
+      }
+      if (e.shiftKey) return cycleTag(k, task);
+      clearSelection();
+      return; // a single click just highlights; double-click opens the editor
+    }
+    if (e.ctrlKey || e.metaKey) { // Ctrl+click on a date bar or empty space selects the day (for pasting)
+      if (!selectedDays.delete(k)) selectedDays.add(k);
+      selected = new Set();
+      return paintSelection();
+    }
+    clearSelection();
+    cursor = { k, i: day.querySelectorAll('.task').length };
+    const slot = e.target.closest('.slot');
+    if (slot) return startInlineAdd(k, slot);
+    // Date bar or other empty space: put the highlight on the day's empty row,
+    // ready for Ctrl+V or Enter.
+    paintCursor(false);
+  });
+  calendarEl.addEventListener('dblclick', (e) => {
+    if (view.mode === 'year' || e.shiftKey || e.target.matches('input')) return;
+    const task = e.target.closest('.task');
+    const day = e.target.closest('.day');
+    if (!day) return;
+    getSelection().removeAllRanges(); // double-click selects a word; clear it
+    if (task) openTaskDialog(day.dataset.date, task.dataset.kind, task.dataset.id);
+    else openDayView(day.dataset.date); // the date bar or an empty row
+  });
+  // Shift+click shouldn't select text.
+  calendarEl.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('.task')) e.preventDefault(); });
+
+  /** Move a task to the next tag in TAG_CYCLE (skipping tags that were removed). */
+  function cycleTag(k, li) {
+    const { kind, id } = li.dataset;
+    const src = kind === 'rec' ? findRule(id) : findTask(k, id);
+    if (!src) return;
+    let next = TAG_CYCLE[src.tag] || 'normal';
+    for (let n = 0; n < 3 && !tagById(next); n++) next = TAG_CYCLE[next];
+    if (!tagById(next)) return;
+    // A repeating task changes from this day on, like editing it in the dialog.
+    mutate(() => { (kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id)).tag = next; });
+  }
+
+  // ---------- Keyboard cursor ----------
+  // Arrow keys move a highlight between tasks (and each day's first empty row).
+  // Up from a day's top row goes to the bottom of the day above; left/right go
+  // to the neighbouring day. Enter edits (or adds), Space checks off, Esc hides it.
+  let cursor = null;       // { k: date, i: row index; i === number of tasks means the empty row }
+  const dayEl = (k) => calendarEl.querySelector(`.day[data-date="${k}"]`);
+  function cursorEl() {
+    const day = cursor && dayEl(cursor.k);
+    if (!day) return null;
+    const tasks = day.querySelectorAll('.task');
+    return cursor.i < tasks.length ? tasks[cursor.i] : day.querySelector('.slot');
+  }
+  function paintCursor(scroll) {
+    calendarEl.querySelectorAll('.cursor').forEach((n) => n.classList.remove('cursor'));
+    const n = view.mode === 'year' ? null : cursorEl();
+    if (!n) return;
+    n.classList.add('cursor');
+    if (scroll) keepInView(n);
+  }
+  /** Scroll so the highlighted row is visible without hiding its date: when it
+      leaves the screen, the page lines up its whole week (date bar included)
+      just under the pinned headers. */
+  function keepInView(n) {
+    const dow = calendarEl.querySelector('.dow');
+    const top = $('.topbar').offsetHeight + (dow ? dow.offsetHeight : 0) + 6;
+    const bottom = window.innerHeight - $('.statusbar').offsetHeight - 6;
+    const day = n.closest('.day').getBoundingClientRect();
+    const row = n.getBoundingClientRect();
+    if (day.top >= top && row.bottom <= bottom) return;
+    // Week top under the headers if the row then fits; otherwise just bring the row up.
+    const delta = row.bottom - day.top <= bottom - top ? day.top - top : row.bottom - bottom;
+    window.scrollTo({ top: window.scrollY + delta, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  }
+  function moveCursor(dDays, dRows) {
+    if (view.mode === 'year') return;
+    if (!cursor || !dayEl(cursor.k)) {
+      const t = todayKey();
+      cursor = { k: dayEl(t) ? t : calendarEl.querySelector('.day:not(.outside)').dataset.date, i: 0 };
+    } else {
+      let { k, i } = cursor;
+      if (dRows) {
+        i += dRows;
+        if (i < 0) { k = addDays(k, -7); i = Math.max(0, itemsFor(k).length - 1); }
+        else if (i > itemsFor(k).length) { k = addDays(k, 7); i = 0; }
+      }
+      if (dDays) { k = addDays(k, dDays); i = Math.min(i, itemsFor(k).length); }
+      cursor = { k, i };
+      // Walked off the page: follow it, then show the highlight once it's drawn.
+      if (!dayEl(k)) return setView(dateView(parseKey(k))).then(() => paintCursor(true));
+    }
+    paintCursor(true);
+  }
+  function cursorEnter() {
+    const n = cursorEl();
+    if (!n) return;
+    if (n.classList.contains('task')) startInlineEdit(cursor.k, n);
+    else startInlineAdd(cursor.k, n);
+  }
+  /** Ctrl+arrow: first/last task of the day, or start/end of the week. */
+  function jumpCursor(dDays, dRows) {
+    if (view.mode === 'year') return;
+    if (!cursor || !dayEl(cursor.k)) return moveCursor(0, 0);
+    let { k, i } = cursor;
+    if (dRows < 0) i = 0;
+    if (dRows > 0) i = Math.max(0, itemsFor(k).length - 1);
+    if (dDays) {
+      const dow = parseKey(k).getDay();
+      k = addDays(k, dDays < 0 ? -dow : 6 - dow);
+      i = Math.min(i, itemsFor(k).length);
+    }
+    cursor = { k, i };
+    paintCursor(true);
+  }
+  /** Take tasks off their days (no undo step of its own): one-off tasks are
+      removed, repeating ones are skipped on that day. */
+  function dropFromDays(list) {
+    for (const { k, kind, id } of list) {
+      if (kind === 'rec') {
+        const r = findRule(id);
+        if (r) { (r.skip = r.skip || {})[k] = true; if (r.done) delete r.done[k]; }
+      } else if (state.tasks[k]) {
+        state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+        if (!state.tasks[k].length) delete state.tasks[k];
+      }
+    }
+  }
+  /** Delete (or cut) several tasks as one undo step. */
+  function removeMany(list, message) {
+    mutate(() => dropFromDays(list), message || `Deleted ${list.length} task${list.length === 1 ? '' : 's'}`);
+    selected = new Set();
+    paintSelection();
+  }
+  /** Remove a one-off task; a repeating task is skipped for that day. */
+  function removeTask(k, kind, id, message) {
+    if (kind === 'rec') {
+      const r = findRule(id);
+      mutate(() => { (r.skip = r.skip || {})[k] = true; if (r.done) delete r.done[k]; }, message || `Skipped "${r.text}" on ${shortDate(k)}`);
+    } else {
+      const t = findTask(k, id);
+      mutate(() => {
+        state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+        if (!state.tasks[k].length) delete state.tasks[k];
+      }, message || `Deleted "${t.text}"`);
+    }
+    // Keep the highlight on the same row, or the new last task if the bottom one went.
+    if (cursor && cursor.k === k) {
+      cursor.i = Math.min(cursor.i, Math.max(0, itemsFor(k).length - 1));
+      paintCursor(false);
+    }
+  }
+  /** Delete key on the highlighted task. */
+  function cursorDelete() {
+    const n = cursorEl();
+    if (n && n.classList.contains('task')) removeTask(cursor.k, n.dataset.kind, n.dataset.id);
+  }
+  function cursorToggle() {
+    const n = cursorEl();
+    const box = n && n.querySelector('input[type="checkbox"]');
+    if (box) { box.checked = !box.checked; box.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+
+  /** Edit a task's wording in place. Enter saves, Esc cancels. */
+  function startInlineEdit(k, li) {
+    const span = li.querySelector('.text');
+    const old = span.textContent;
+    const input = el('input', { type: 'text', class: 'edit-text', value: old, 'aria-label': 'Edit task' });
+    li.draggable = false;
+    span.replaceWith(input);
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = (save) => {
+      if (finished) return;
+      finished = true;
+      const text = input.value.trim();
+      if (!save || !text || text === old) return render();
+      const { kind, id } = li.dataset;
+      mutate(() => { (kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id)).text = text; });
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  /** Type straight into an empty row, like a spreadsheet. Enter adds and moves to the next row. */
+  function startInlineAdd(k, slot) {
+    const input = el('input', { type: 'text', 'aria-label': `New task for ${shortDate(k)}` });
+    slot.replaceChildren(input);
+    input.focus();
+    let finished = false;
+    const finish = (keepGoing) => {
+      if (finished) return;
+      finished = true;
+      const text = input.value.trim();
+      if (!text) { render(); return; }
+      mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+      if (cursor && cursor.k === k) { cursor.i = itemsFor(k).length; paintCursor(false); }
+      if (keepGoing) {
+        const next = calendarEl.querySelector(`.day[data-date="${k}"] .slot`);
+        if (next) startInlineAdd(k, next);
+      }
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { finished = true; render(); }
+    });
+    input.addEventListener('blur', () => finish(false));
+    // Pasting a copied task into an empty row keeps its tag and time.
+    input.addEventListener('paste', (e) => {
+      const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
+      const copiedText = copied && copied.map((i) => i.text).join('\n');
+      if (!copied || input.value || (text && text.replace(/\r\n/g, '\n').trim() !== copiedText.trim())) return;
+      e.preventDefault();
+      finished = true;
+      pasteTo(k);
+    });
+  }
+
+  // ---------- Copy / paste ----------
+  // Keyboard actions only ever use the highlight box (or the selection), never
+  // the mouse position: copy the highlighted task, click or arrow to a day,
+  // then Ctrl+V. Tag, time and description come along; copies start unchecked.
+  let copied = null;       // [{ text, tag, time, notes }]
+
+  function itemAt(k, kind, id) {
+    const src = kind === 'rec' ? findRule(id) : findTask(k, id);
+    return src ? { text: src.text, tag: src.tag || null, time: src.time || null, notes: src.notes || '' } : null;
+  }
+  const itemsLabel = (items) => (items.length === 1 ? `"${items[0].text}"` : `${items.length} tasks`);
+  function copyItems(items, quiet) {
+    items = items.filter(Boolean);
+    if (!items.length) return;
+    copied = items;
+    try { navigator.clipboard.writeText(items.map((i) => i.text).join('\n')).catch(() => {}); } catch (e) { /* not allowed here */ }
+    if (!quiet) toast(`Copied ${itemsLabel(items)}. Click a day and press Ctrl+V to paste`);
+  }
+  /** Paste the copied task(s) into one day or several, as one undo step. */
+  function pasteTo(days) {
+    if (!copied) return;
+    const items = copied;
+    days = [].concat(days).sort();
+    mutate(() => days.forEach((k) => items.forEach((item) => insertTask(k, { id: uid(), ...item, done: false }, null, false))),
+      `Pasted ${itemsLabel(items)} to ${days.length === 1 ? shortDate(days[0]) : `${days.length} days`}`);
+  }
+
+  // ---------- Multi-select ----------
+  // Ctrl+click adds or removes a task; Ctrl+drag draws a box that selects every
+  // task it touches. Copy, cut, Delete and drag-and-drop then act on all of them.
+  let selected = new Set(); // 'date|kind|id'
+  const selKey = (k, kind, id) => `${k}|${kind}|${id}`;
+  const keyOf = (li) => selKey(li.closest('.day').dataset.date, li.dataset.kind, li.dataset.id);
+  // Days can be selected the same way (Ctrl+click or Ctrl+drag starting on a date
+  // bar or empty space), so Ctrl+V can paste into all of them at once.
+  const selectedDays = new Set(); // date keys
+  function paintSelection() {
+    for (const li of calendarEl.querySelectorAll('.task')) li.classList.toggle('selected', selected.has(keyOf(li)));
+    for (const d of calendarEl.querySelectorAll('.day')) d.classList.toggle('day-selected', selectedDays.has(d.dataset.date));
+  }
+  function clearSelection() {
+    if (!selected.size && !selectedDays.size) return;
+    selected = new Set();
+    selectedDays.clear();
+    paintSelection();
+  }
+  /** Selected tasks that still exist, in date order, then their order within the day. */
+  function selectedList() {
+    const out = [];
+    for (const s of selected) {
+      const [k, kind, id] = s.split('|');
+      const idx = itemsFor(k).findIndex((it) => it.kind === kind && it.id === id);
+      if (idx >= 0) out.push({ k, kind, id, idx });
+    }
+    return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.idx - b.idx));
+  }
+
+  let marquee = null;        // Ctrl+drag box: { x, y (page coords), base selection, box element }
+  let suppressClick = false; // the click that ends a box shouldn't also toggle a task
+  calendarEl.addEventListener('mousedown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || view.mode === 'year' || e.target.matches('input')) return;
+    e.preventDefault(); // with Ctrl held, no native drag or text selection
+    // Starting on a task selects tasks; starting on a date bar or empty space selects days.
+    const days = !e.target.closest('.task');
+    marquee = { x: e.clientX, y: e.clientY + window.scrollY, days, base: new Set(days ? selectedDays : selected), box: null };
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!marquee) return;
+    const y0 = marquee.y - window.scrollY;
+    if (!marquee.box) {
+      if (Math.hypot(e.clientX - marquee.x, e.clientY - y0) < 5) return; // still a click
+      marquee.box = el('div', { class: 'marquee' });
+      document.body.append(marquee.box);
+    }
+    const r = {
+      left: Math.min(marquee.x, e.clientX), right: Math.max(marquee.x, e.clientX),
+      top: Math.min(y0, e.clientY), bottom: Math.max(y0, e.clientY),
+    };
+    Object.assign(marquee.box.style, {
+      left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px`,
+    });
+    const hits = (n) => {
+      const b = n.getBoundingClientRect();
+      return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
+    };
+    if (marquee.days) {
+      selected = new Set();
+      selectedDays.clear();
+      marquee.base.forEach((k) => selectedDays.add(k));
+      for (const d of calendarEl.querySelectorAll('.day')) if (hits(d)) selectedDays.add(d.dataset.date);
+    } else {
+      selectedDays.clear();
+      selected = new Set(marquee.base);
+      for (const li of calendarEl.querySelectorAll('.task')) if (hits(li)) selected.add(keyOf(li));
+    }
+    paintSelection();
+  });
+  document.addEventListener('mouseup', () => {
+    if (!marquee) return;
+    if (marquee.box) {
+      marquee.box.remove();
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }); // in case the click lands outside the calendar
+    }
+    marquee = null;
+  });
+
+  // ---------- Drag and drop ----------
+  let drag = null; // { kind, id, from }
+
+  calendarEl.addEventListener('dragstart', (e) => {
+    const li = e.target.closest && e.target.closest('.task');
+    if (!li) return;
+    // Dragging one of several selected tasks takes them all.
+    const multi = li.classList.contains('selected') && selected.size > 1 ? selectedList() : null;
+    drag = { kind: li.dataset.kind, id: li.dataset.id, from: li.closest('.day').dataset.date, multi };
+    e.dataTransfer.effectAllowed = 'copyMove'; // hold Alt (or Ctrl) while dropping to copy
+    e.dataTransfer.setData('text/plain', multi ? `${multi.length} tasks` : li.querySelector('.text').textContent);
+    requestAnimationFrame(() => (multi ? calendarEl.querySelectorAll('.task.selected') : [li]).forEach((n) => n.classList.add('dragging')));
+  });
+  calendarEl.addEventListener('dragend', () => { drag = null; clearDropMarks(); render(); });
+
+  function clearDropMarks() {
+    calendarEl.querySelectorAll('.drop-target, .drop-before').forEach((n) => n.classList.remove('drop-target', 'drop-before'));
+  }
+  /** Which row the pointer is above: the task to insert before, or null for "end of list". */
+  function dropBefore(day, y) {
+    for (const li of day.querySelectorAll('.task:not(.dragging), .slot')) {
+      const r = li.getBoundingClientRect();
+      if (y < r.top + r.height / 2) return li.classList.contains('task') ? li : null;
+    }
+    return null;
+  }
+  calendarEl.addEventListener('dragover', (e) => {
+    const day = e.target.closest('.day');
+    if (!drag || !day) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.ctrlKey || e.altKey ? 'copy' : 'move';
+    clearDropMarks();
+    day.classList.add('drop-target');
+    const before = dropBefore(day, e.clientY);
+    const marker = before || day.querySelector('.slot');
+    if (marker) marker.classList.add('drop-before');
+  });
+  calendarEl.addEventListener('dragleave', (e) => {
+    if (!calendarEl.contains(e.relatedTarget)) clearDropMarks();
+  });
+  calendarEl.addEventListener('drop', (e) => {
+    const day = e.target.closest('.day');
+    if (!drag || !day) return;
+    e.preventDefault();
+    const to = day.dataset.date;
+    const before = dropBefore(day, e.clientY);
+    const beforeId = before && before.dataset.kind === 'task' ? before.dataset.id : null;
+    const beforeIsRec = before && before.dataset.kind === 'rec';
+    const { kind, id, from, multi } = drag;
+    drag = null;
+
+    if (multi) {
+      // Copying never duplicates tasks onto the day they're already on: those are
+      // left alone (or, if every selected task is on that day, just reordered).
+      let copy = e.ctrlKey || e.altKey;
+      let list = multi;
+      if (copy) {
+        list = multi.filter((s) => s.k !== to);
+        if (!list.length) { copy = false; list = multi; }
+      }
+      let entries = [];
+      mutate(() => {
+        entries = list.map((s) => {
+          const src = s.kind === 'rec' ? findRule(s.id) : findTask(s.k, s.id);
+          if (!src) return null;
+          const done = s.kind === 'rec' ? !!(src.done && src.done[s.k]) : !!src.done;
+          // Moved one-off tasks keep their id; copies and moved repeats become new one-off tasks.
+          const newId = copy || s.kind === 'rec' ? uid() : s.id;
+          return { id: newId, text: src.text, tag: src.tag || null, time: src.time || null, notes: src.notes || '', done: copy ? false : done };
+        }).filter(Boolean);
+        if (!copy) dropFromDays(list);
+        const bId = beforeId && !entries.some((t) => t.id === beforeId) ? beforeId : null;
+        const atStart = beforeIsRec && !bId;
+        for (const t of atStart ? [...entries].reverse() : entries) insertTask(to, t, bId, atStart);
+      }, `${copy ? 'Copied' : 'Moved'} ${list.length} task${list.length === 1 ? '' : 's'} to ${shortDate(to)}`);
+      if (!copy) { selected = new Set(entries.map((t) => selKey(to, 'task', t.id))); paintSelection(); }
+      return;
+    }
+
+    // Alt/Ctrl copies to another day; dropped back on its own day it just moves (no duplicate).
+    if ((e.ctrlKey || e.altKey) && from !== to) {
+      const item = itemAt(from, kind, id);
+      if (!item) return render();
+      mutate(() => insertTask(to, { id: uid(), ...item, done: false }, beforeId, beforeIsRec), `Copied "${item.text}" to ${shortDate(to)}`);
+      return;
+    }
+
+    if (kind === 'rec') {
+      if (from === to) return render(); // repeating tasks stay at the top of their day
+      mutate(() => {
+        const r = findRule(id);
+        r.skip = r.skip || {};
+        r.skip[from] = true;
+        const done = !!(r.done && r.done[from]);
+        if (r.done) delete r.done[from];
+        insertTask(to, { id: uid(), text: r.text, tag: r.tag || null, time: r.time || null, notes: r.notes || '', done }, beforeId, beforeIsRec);
+      }, `Moved "${findRule(id).text}" to ${shortDate(to)} (just this once)`);
+      return;
+    }
+    if (from === to && beforeId === id) return render(); // dropped onto itself
+    mutate(() => {
+      const list = state.tasks[from] || [];
+      const idx = list.findIndex((t) => t.id === id);
+      if (idx < 0) return;
+      const [task] = list.splice(idx, 1);
+      if (!list.length) delete state.tasks[from];
+      insertTask(to, task, beforeId, beforeIsRec);
+    });
+  });
+  function insertTask(k, task, beforeId, atStart) {
+    const list = (state.tasks[k] = state.tasks[k] || []);
+    let at = atStart ? 0 : list.length;
+    if (beforeId) { const i = list.findIndex((t) => t.id === beforeId); if (i >= 0) at = i; }
+    list.splice(at, 0, task);
+  }
+
+  // ---------- Task dialog ----------
+  const taskDialog = $('#task-dialog');
+  const taskForm = $('#task-form');
+  let editing = null; // { k, kind, id }
+  let pickedTag = null;
+
+  // Weekday buttons for weekly repeats
+  $('#repeat-weekly').append(...DAY_SHORT.map((s, i) =>
+    el('label', { title: DAY_NAMES[i] }, el('input', { type: 'checkbox', value: String(i) }), s)));
+
+  function renderTagPicker() {
+    $('#task-tags').replaceChildren(...state.settings.tags.map((t) => el('button', {
+      type: 'button', class: 'tag-chip', 'aria-pressed': String((pickedTag || null) === t.id),
+      style: t.color ? `--tag:${t.color}` : null,
+      onclick: () => { pickedTag = t.id; renderTagPicker(); },
+    }, t.color ? el('span', { class: 'tag-dot', style: `--tag:${t.color}` }) : null, t.name)));
+  }
+
+  function syncRepeatFields() {
+    const v = $('#task-repeat').value;
+    $('#repeat-weekly').hidden = v !== 'weekly';
+    $('#repeat-interval').hidden = v !== 'interval';
+  }
+  $('#task-repeat').addEventListener('change', syncRepeatFields);
+
+  function openTaskDialog(k, kind, id) {
+    editing = { k, kind, id };
+    const isRec = kind === 'rec';
+    const src = isRec ? findRule(id) : findTask(k, id);
+    if (!src) return;
+    $('#task-dialog-title').textContent = `${isRec ? 'Repeating task' : 'Task'} · ${DAY_NAMES[parseKey(k).getDay()]} ${shortDate(k)}`;
+    $('#task-text').value = src.text;
+    $('#task-notes').value = src.notes || '';
+    pickedTag = src.tag || null;
+    $('#task-time').value = src.time || '';
+    renderTagPicker();
+    $('#task-repeat').value = isRec ? src.freq : 'none';
+    const days = isRec && src.freq === 'weekly' ? src.days : [parseKey(k).getDay()];
+    $('#repeat-weekly').querySelectorAll('input').forEach((c) => { c.checked = days.includes(Number(c.value)); });
+    $('#task-every').value = isRec && src.every ? src.every : 2;
+    syncRepeatFields();
+    $('#repeat-note').hidden = !isRec;
+    $('#task-delete').hidden = isRec;
+    $('#task-skip').hidden = !isRec;
+    $('#task-end').hidden = !isRec;
+    taskDialog.showModal();
+    $('#task-text').select();
+  }
+
+  function readRepeat() {
+    const freq = $('#task-repeat').value;
+    if (freq === 'none') return null;
+    const days = [...$('#repeat-weekly').querySelectorAll('input:checked')].map((c) => Number(c.value));
+    const every = Math.max(2, Math.min(365, Number($('#task-every').value) || 2));
+    return { freq, days, every };
+  }
+
+  taskForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#task-text').value.trim();
+    if (!text || !editing) return;
+    const rep = readRepeat();
+    const time = $('#task-time').value || null;
+    const notes = $('#task-notes').value.trim();
+    if (rep && rep.freq === 'weekly' && !rep.days.length) {
+      toast('Pick at least one day for a weekly repeat');
+      return;
+    }
+    const { k, kind, id } = editing;
+    mutate(() => {
+      if (kind === 'task') {
+        const t = findTask(k, id);
+        if (!rep) { t.text = text; t.tag = pickedTag; t.time = time; t.notes = notes; return; }
+        // One-off → repeating: the series starts on this day.
+        state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+        if (!state.tasks[k].length) delete state.tasks[k];
+        const rule = { id: uid(), text, tag: pickedTag, time, notes, ...rep, start: k, end: null, done: {}, skip: {} };
+        if (rep.freq === 'weekly' && !rep.days.includes(parseKey(k).getDay())) {
+          // This day isn't one of the chosen weekdays: keep it as a one-off too.
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, notes, done: t.done }, null, false);
+        } else if (t.done) rule.done[k] = true;
+        state.recurring.push(rule);
+      } else {
+        const rule = findRule(id);
+        if (!rep) {
+          // Repeating → one-off: stop the series here, keep this day as a single task.
+          const done = !!(rule.done && rule.done[k]);
+          endRule(rule, k);
+          insertTask(k, { id: uid(), text, tag: pickedTag, time, notes, done }, null, true);
+          return;
+        }
+        const r = splitRule(rule, k);
+        Object.assign(r, { text, tag: pickedTag, time, notes, freq: rep.freq, days: rep.days, every: rep.every });
+      }
+    });
+    taskDialog.close();
+  });
+
+  $('#task-cancel').addEventListener('click', () => taskDialog.close());
+  $('#task-time-clear').addEventListener('click', () => { $('#task-time').value = ''; });
+  $('#task-delete').addEventListener('click', () => {
+    const { k, id } = editing;
+    const t = findTask(k, id);
+    mutate(() => {
+      state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
+      if (!state.tasks[k].length) delete state.tasks[k];
+    }, `Deleted "${t.text}"`);
+    taskDialog.close();
+  });
+  $('#task-copy').addEventListener('click', () => {
+    const { k, kind, id } = editing;
+    copyItems([itemAt(k, kind, id)]);
+    taskDialog.close();
+  });
+  $('#task-skip').addEventListener('click', () => {
+    const { k, id } = editing;
+    mutate(() => {
+      const r = findRule(id);
+      (r.skip = r.skip || {})[k] = true;
+      if (r.done) delete r.done[k];
+    }, `Skipped ${shortDate(k)}`);
+    taskDialog.close();
+  });
+  $('#task-end').addEventListener('click', () => {
+    const { k, id } = editing;
+    const name = findRule(id).text;
+    mutate(() => endRule(findRule(id), k), `"${name}" no longer repeats from ${shortDate(k)} on`);
+    taskDialog.close();
+  });
+
+  // ---------- Theme ----------
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  // Four themes. The seasonal ones tint the page with the viewed month's color
+  // and add a few drifting snowflakes, petals, sparkles or leaves.
+  // The page gets data-theme="light|dark" (the base) plus data-seasonal.
+  const THEMES = ['light', 'dark', 'seasonal', 'seasonal-dark'];
+  const THEME_ICON = { light: '☀', dark: '☾', seasonal: '❀', 'seasonal-dark': '✾' };
+  const THEME_NAME = { light: 'Light', dark: 'Dark', seasonal: 'Seasonal', 'seasonal-dark': 'Seasonal dark' };
+  const currentTheme = () => {
+    const t = state.settings.theme;
+    return THEMES.includes(t) ? t : (systemDark.matches ? 'dark' : 'light');
+  };
+  function applyTheme() {
+    const t = currentTheme();
+    const root = document.documentElement;
+    root.dataset.theme = t.endsWith('dark') ? 'dark' : 'light';
+    if (t.startsWith('seasonal')) root.dataset.seasonal = ''; else delete root.dataset.seasonal;
+    updateThemeButton();
+    renderSeason();
+  }
+  function setTheme(t) {
+    state.settings.theme = t;
+    persist();
+    applyTheme();
+  }
+  function stepTheme(delta) {
+    const i = THEMES.indexOf(currentTheme());
+    setTheme(THEMES[(i + delta + THEMES.length) % THEMES.length]);
+  }
+  function updateThemeButton() {
+    const cur = currentTheme();
+    const btn = $('#theme-btn');
+    btn.textContent = THEME_ICON[cur]; // icon only; the name shows on hover
+    btn.title = THEME_NAME[cur];
+    btn.setAttribute('aria-label', `Theme: ${THEME_NAME[cur]}`);
+    if (!$('#theme-menu').hidden) renderThemeMenu();
+  }
+  function renderThemeMenu() {
+    const cur = state.settings.theme || 'system';
+    const item = (value, icon, name) => el('button', {
+      type: 'button', role: 'menuitemradio', class: 'theme-item', 'aria-checked': String(cur === value),
+      onclick: () => { closeThemeMenu(); setTheme(value); },
+    }, el('span', { class: 'theme-icon' }, icon), name);
+    $('#theme-menu').replaceChildren(
+      ...THEMES.map((t) => item(t, THEME_ICON[t], THEME_NAME[t])),
+      el('div', { class: 'theme-sep' }),
+      item('system', '◐', 'Match system'));
+  }
+  function closeThemeMenu() {
+    $('#theme-menu').hidden = true;
+    $('#theme-btn').setAttribute('aria-expanded', 'false');
+  }
+  systemDark.addEventListener('change', applyTheme);
+  $('#theme-prev').addEventListener('click', () => stepTheme(-1));
+  $('#theme-next').addEventListener('click', () => stepTheme(1));
+  $('#theme-btn').addEventListener('click', () => {
+    const menu = $('#theme-menu');
+    if (!menu.hidden) return closeThemeMenu();
+    renderThemeMenu();
+    menu.hidden = false;
+    $('#theme-btn').setAttribute('aria-expanded', 'true');
+  });
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.theme-switch')) closeThemeMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#theme-menu').hidden) { e.stopImmediatePropagation(); closeThemeMenu(); }
+  }, true);
+
+  // ---------- Seasonal theme decorations ----------
+  const SEASON_OF = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0]; // winter, spring, summer, autumn
+  const PARTICLES = [['❄', '❅', '❆'], ['🌸', '✿'], ['✦', '✧'], ['🍂', '🍁']];
+  let shownSeason = null;
+  reduceMotion.addEventListener('change', () => { shownSeason = null; renderSeason(); });
+  function renderSeason() {
+    const on = 'seasonal' in document.documentElement.dataset;
+    const fx = $('#season-fx');
+    const season = on ? SEASON_OF[view.m] : null;
+    if (season === shownSeason) return;
+    shownSeason = season;
+    fx.replaceChildren();
+    fx.dataset.season = season === null ? '' : ['winter', 'spring', 'summer', 'autumn'][season];
+    if (season === null || reduceMotion.matches) return;
+    const chars = PARTICLES[season];
+    // A few small, slow, faint particles: a hint of the season, not a snowstorm.
+    for (let i = 0; i < 7; i++) {
+      fx.append(el('span', {
+        class: 'flake',
+        style: `left:${(i * 11 + Math.random() * 8) % 100}%;`
+          + `font-size:${7 + Math.random() * 4}px;`
+          + `animation-duration:${26 + Math.random() * 16}s;`
+          + `animation-delay:${-Math.random() * 34}s;`
+          + `--sway:${(Math.random() * 60 - 30).toFixed(0)}px;`,
+      }, chars[i % chars.length]));
+    }
+  }
+
+  // ---------- Settings dialog ----------
+  const settingsDialog = $('#settings-dialog');
+
+  function openSettings() {
+    $('#set-theme').value = state.settings.theme || 'system';
+    $('#set-min-rows').value = state.settings.minRows;
+    $('#set-continuous').checked = !!state.settings.continuous;
+    renderMonthColorInputs();
+    renderTagEditor();
+    renderImportInfo();
+    settingsDialog.showModal();
+  }
+  $('#settings-btn').addEventListener('click', openSettings);
+
+  $('#set-theme').addEventListener('change', (e) => { state.settings.theme = e.target.value; persist(); applyTheme(); });
+  $('#set-min-rows').addEventListener('change', (e) => {
+    state.settings.minRows = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+    persist(); render();
+  });
+
+  $('#set-continuous').addEventListener('change', (e) => {
+    state.settings.continuous = e.target.checked;
+    cont = null;
+    persist(); render();
+    if (!e.target.checked) window.scrollTo(0, 0);
+  });
+
+  function renderMonthColorInputs() {
+    $('#set-month-colors').replaceChildren(...MONTH_NAMES.map((name, i) => el('label', {},
+      el('input', {
+        type: 'color', value: state.settings.monthColors[i],
+        oninput: (e) => { state.settings.monthColors[i] = e.target.value; persist(); render(); },
+      }), name.slice(0, 3))));
+  }
+  $('#reset-colors').addEventListener('click', () => {
+    state.settings.monthColors = DEFAULT_MONTH_COLORS.slice();
+    persist(); render(); renderMonthColorInputs();
+  });
+
+  function renderTagEditor() {
+    $('#set-tags').replaceChildren(...state.settings.tags.map((t) => el('div', { class: 'tag-row' },
+      el('input', { type: 'color', value: t.color, 'aria-label': `${t.name} color`,
+        oninput: (e) => { t.color = e.target.value; persist(); render(); } }),
+      el('input', { type: 'text', value: t.name, 'aria-label': 'Tag name',
+        onchange: (e) => { t.name = e.target.value.trim() || t.name; persist(); render(); } }),
+      el('button', { type: 'button', class: 'btn btn-quiet', title: 'Remove tag', onclick: () => {
+        mutate(() => {
+          state.settings.tags = state.settings.tags.filter((x) => x !== t);
+          for (const list of Object.values(state.tasks)) for (const x of list) if (x.tag === t.id) x.tag = defaultTag();
+          for (const r of state.recurring) if (r.tag === t.id) r.tag = defaultTag();
+        }, `Removed tag "${t.name}"`);
+        renderTagEditor();
+      } }, '✕'))));
+  }
+  $('#add-tag').addEventListener('click', () => {
+    state.settings.tags.push({ id: uid(), name: 'New tag', color: '#8e63ce' });
+    persist(); render(); renderTagEditor();
+    const inputs = $('#set-tags').querySelectorAll('input[type="text"]');
+    inputs[inputs.length - 1].select();
+  });
+
+  // ---------- Spreadsheet import ----------
+  function importSheet() {
+    const data = window.TODO_IMPORT;
+    if (!data || !data.tasks) return 0;
+    let added = 0;
+    for (const [k, list] of Object.entries(data.tasks)) {
+      const existing = state.tasks[k] = state.tasks[k] || [];
+      for (const t of list) {
+        if (existing.some((x) => x.text.toLowerCase() === t.text.toLowerCase())) continue;
+        existing.push({ id: uid(), text: t.text, done: !!t.done, tag: defaultTag() });
+        added++;
+      }
+    }
+    state.meta.importedSheet = { source: data.source, generated: data.generated, at: new Date().toISOString() };
+    return added;
+  }
+  function renderImportInfo() {
+    const data = window.TODO_IMPORT;
+    const info = state.meta.importedSheet;
+    $('#set-import-info').textContent = !data
+      ? 'No spreadsheet data found. Run: python tools/import_xlsx.py "To Do.xlsx"'
+      : (info ? `Imported from ${info.source} on ${new Date(info.at).toLocaleDateString()}. Importing again only adds tasks that aren't already there.`
+        : `Ready to import from ${data.source}.`);
+    $('#import-sheet').disabled = !data;
+  }
+  $('#import-sheet').addEventListener('click', () => {
+    let n = 0;
+    mutate(() => { n = importSheet(); });
+    toast(`Imported ${n} task${n === 1 ? '' : 's'}`, true);
+    renderImportInfo();
+  });
+
+  // ---------- Backups ----------
+  // Backups go through the local helper (tools/serve.py, started by
+  // "Open Tally.cmd"), which writes backups/tally-backup-YYYY-MM-DD.json.
+  // Chrome won't let a page opened straight from a file write to folders,
+  // so a file:// copy can only download a copy or move its tasks over.
+  const HELPER = 'http://127.0.0.1:8765';
+  // Any 127.0.0.1 http page is served by the helper (tests use another port).
+  const viaHelper = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+  let backupState = viaHelper ? 'pending' : 'file'; // pending | ok | error | file
+  let bannerDismissed = false;
+
+  async function writeBackup() {
+    if (!viaHelper) { renderBackupStatus(); return false; }
+    const today = todayKey();
+    const snapshot = { ...state, meta: { ...state.meta, lastBackupDate: today, lastBackupAt: new Date().toISOString() } };
+    try {
+      const res = await fetch(`/api/backup?date=${today}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
+      });
+      if (!res.ok) throw new Error(`helper said ${res.status}`);
+      // Only mark as backed up once the file is really written.
+      state.meta.lastBackupDate = snapshot.meta.lastBackupDate;
+      state.meta.lastBackupAt = snapshot.meta.lastBackupAt;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      backupState = 'ok';
+    } catch (e) {
+      console.warn('Backup failed', e);
+      backupState = 'error';
+    }
+    renderBackupStatus();
+    return backupState === 'ok';
+  }
+
+  // Refresh today's backup a few seconds after each change.
+  let quietTimer = null;
+  function scheduleQuietBackup() {
+    if (!viaHelper) return;
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(writeBackup, 3000);
+  }
+
+  function downloadBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `tally-backup-${todayKey()}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /** From a file:// copy: send this browser's tasks to the helper and open the helper's page. */
+  function moveToHelper() {
+    const form = el('form', { method: 'POST', action: `${HELPER}/api/handoff` },
+      el('input', { type: 'hidden', name: 'data', value: JSON.stringify(state) }));
+    document.body.append(form);
+    form.submit();
+  }
+
+  /** On the helper's page: pick up tasks sent over from a file:// copy. */
+  async function takeHandoff() {
+    history.replaceState(null, '', location.pathname);
+    try {
+      const res = await fetch('/api/handoff');
+      if (!res.ok) return false;
+      const data = await res.json();
+      const hasTasks = Object.keys(state.tasks).length || state.recurring.length;
+      if (hasTasks && !isFirstRun &&
+        !confirm('Replace the tasks on this page with the ones you just moved over? (Ctrl+Z undoes it.)')) return false;
+      mutate(() => { state = normalize(data); }, 'Your tasks were moved over. Backups are on.');
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /** On the helper's page with empty storage: bring back the newest backup. */
+  async function restoreLatestBackup() {
+    try {
+      const res = await fetch('/api/backup/latest');
+      if (!res.ok) return false;
+      state = normalize(await res.json());
+      persist();
+      setTimeout(() => toast('Restored your latest backup'), 300);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function renderBackupStatus() {
+    const btn = $('#backup-status');
+    const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
+    btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
+    btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
+    if (backedUpToday && backupState !== 'file') {
+      // The time is in the normal text color; the rest stays green.
+      btn.replaceChildren('✓ Backed up ', el('span', { class: 'backup-time' }, fmtClock(new Date(state.meta.lastBackupAt))));
+    } else {
+      btn.textContent = backupState === 'file' ? '⚠ Backups off'
+        : backupState === 'error' ? '⚠ Backup helper not running' : 'Backing up…';
+    }
+    btn.title = 'Backups';
+
+    let text = '', action = '';
+    if (!bannerDismissed && backupState === 'file') {
+      text = 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time).';
+      action = 'Move my tasks';
+    } else if (!bannerDismissed && backupState === 'error') {
+      text = 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.';
+      action = 'Try again';
+    }
+    $('#backup-banner').hidden = !text;
+    $('#backup-banner-text').textContent = text;
+    $('#backup-banner-btn').textContent = action;
+  }
+
+  /** Date -> '4:49pm' */
+  const fmtClock = (d) => `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? 'am' : 'pm'}`;
+
+  const backupDialog = $('#backup-dialog');
+  function openBackups() {
+    renderBackupInfo();
+    backupDialog.showModal();
+  }
+
+  function renderBackupInfo() {
+    const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString() : 'never';
+    $('#set-backup-info').textContent = backupState === 'file'
+      ? 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time). You can still download a copy.'
+      : backupState === 'error'
+        ? 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.'
+        : `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`;
+    const fix = backupState === 'file' ? 'Move my tasks' : backupState === 'error' ? 'Try again' : '';
+    $('#backup-fix-row').hidden = !fix;
+    $('#backup-fix').textContent = fix;
+    $('#backup-now').hidden = !viaHelper;
+    $('#load-backup-section').hidden = !viaHelper;
+    if (viaHelper) renderBackupList();
+  }
+
+  /** Fill the "Load a backup" list from the backups folder (newest first). */
+  async function renderBackupList() {
+    const sel = $('#backup-list');
+    try {
+      const res = await fetch('/api/backups');
+      if (!res.ok) throw new Error(res.status === 404 ? 'restart the helper to see backups' : `helper said ${res.status}`);
+      const files = await res.json();
+      sel.replaceChildren(...files.map((f) => el('option', { value: f.name },
+        `${parseKey(f.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${f.date === todayKey() ? ' (today)' : ''}${f.name.startsWith('todo-') ? ' · from before the rename' : ''}`)));
+      if (!files.length) sel.append(el('option', { value: '' }, 'No backups yet'));
+    } catch (e) {
+      sel.replaceChildren(el('option', { value: '' }, `Couldn't list backups: ${e.message}`));
+    }
+    $('#load-backup').disabled = !sel.value;
+  }
+
+  $('#load-backup').addEventListener('click', async () => {
+    const name = $('#backup-list').value;
+    if (!name) return;
+    const label = $('#backup-list').selectedOptions[0].textContent;
+    if (!confirm(`Replace everything with the backup from ${label}? (You can undo with Ctrl+Z.)`)) return;
+    try {
+      const res = await fetch(`/api/backups/${encodeURIComponent(name)}`);
+      if (!res.ok) throw new Error(`helper said ${res.status}`);
+      const data = await res.json();
+      mutate(() => { state = normalize(data); }, `Loaded the backup from ${label}`);
+      applyTheme();
+      backupDialog.close();
+    } catch (err) {
+      toast('Could not load backup: ' + err.message);
+    }
+  });
+
+  function onBackupAction() {
+    if (backupState === 'file') return moveToHelper();
+    return writeBackup().then((ok) => ok && toast('Backed up'));
+  }
+
+  $('#backup-banner-btn').addEventListener('click', onBackupAction);
+  $('#backup-banner-close').addEventListener('click', () => { bannerDismissed = true; renderBackupStatus(); });
+  $('#backup-status').addEventListener('click', openBackups);
+  $('#backup-fix').addEventListener('click', async () => {
+    await onBackupAction();
+    renderBackupInfo();
+  });
+  $('#backup-now').addEventListener('click', async () => {
+    if (await writeBackup()) toast('Backed up');
+    renderBackupInfo();
+  });
+  $('#download-backup').addEventListener('click', downloadBackup);
+  $('#restore-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || typeof data.tasks !== 'object') throw new Error('not a Tally backup file');
+      if (!confirm(`Replace everything with the backup "${file.name}"? (You can undo with Ctrl+Z.)`)) return;
+      mutate(() => { state = normalize(data); }, `Restored ${file.name}`);
+      applyTheme();
+      backupDialog.close();
+    } catch (err) {
+      toast('Could not restore: ' + err.message);
+    }
+  });
+
+  // Catch the day rolling over while the page stays open.
+  setInterval(() => { if (state.meta.lastBackupDate !== todayKey()) writeBackup(); }, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    // Redraw only if the date changed (moves the "today" highlight).
+    if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
+    if (state.meta.lastBackupDate !== todayKey()) writeBackup();
+  });
+
+  // ---------- Appointments (bell) ----------
+  // An appointment is any task with a time. The bell gets a blue dot when one
+  // today or tomorrow hasn't been looked at yet; hovering it in the list marks
+  // it seen. The list runs from the past month (greyed out, scroll up) to the
+  // next three months, grouped Today / Tomorrow / This week / Next week / Later.
+  const notifPanel = $('#notif-panel');
+  const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const apptKey = (a) => `${a.k}|${a.kind}|${a.id}`;
+  const seenAlerts = () => (state.meta.seenAlerts = state.meta.seenAlerts || {});
+
+  function appointments() {
+    const today = todayKey();
+    const out = [];
+    for (let k = addDays(today, -30); k <= addDays(today, 90); k = addDays(k, 1)) {
+      for (const it of itemsFor(k)) if (it.time) out.push({ ...it, k });
+    }
+    return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  }
+  function apptInfo(a) {
+    const today = todayKey(), tomorrow = addDays(today, 1);
+    const past = a.k < today || (a.k === today && a.time < nowHM());
+    const soon = !past && (a.k === today || a.k === tomorrow);
+    return { past, soon, unseen: soon && !seenAlerts()[apptKey(a)] };
+  }
+  function apptGroup(a, past) {
+    const today = todayKey();
+    const weekEnd = addDays(today, 6 - parseKey(today).getDay()); // this Saturday
+    if (a.k < today) return 'Earlier';
+    if (a.k === today) return 'Today';
+    if (a.k === addDays(today, 1)) return 'Tomorrow';
+    if (a.k <= weekEnd) return 'This week';
+    if (a.k <= addDays(weekEnd, 7)) return 'Next week';
+    return 'Later';
+  }
+
+  function updateBell() {
+    const unseen = appointments().some((a) => apptInfo(a).unseen);
+    $('#notif-dot').hidden = !unseen;
+    $('#notif-btn').title = unseen ? 'Scheduled (something new today or tomorrow)' : 'Scheduled';
+    if (!notifPanel.hidden) renderNotifications(false);
+  }
+
+  function renderNotifications(scrollToNow) {
+    const list = $('#notif-list');
+    const keep = list.scrollTop;
+    const appts = appointments();
+    const frag = document.createDocumentFragment();
+    let group = null, firstUpcoming = null;
+    for (const a of appts) {
+      const info = apptInfo(a);
+      const g = apptGroup(a);
+      if (g !== group) { group = g; frag.append(el('div', { class: 'notif-group' + (g === 'Earlier' ? ' past' : '') }, g)); }
+      const tag = tagById(a.tag);
+      const d = parseKey(a.k);
+      const row = el('button', {
+        type: 'button',
+        class: 'notif-item' + (info.past ? ' past' : '') + (info.unseen ? ' unseen' : '') + (a.done ? ' done' : ''),
+        style: tag ? `--tag:${tag.color}` : null,
+        dataset: { k: a.k, kind: a.kind, id: a.id },
+        title: 'Go to this task',
+      },
+      el('span', { class: 'notif-dot-sm', 'aria-label': info.unseen ? 'New' : null }),
+      el('span', { class: 'notif-when' },
+        el('span', { class: 'notif-date' }, ['Today', 'Tomorrow'].includes(g) ? g : `${DAY_NAMES[d.getDay()].slice(0, 3)} ${shortDate(a.k)}`),
+        el('span', { class: 'time' }, fmtTime(a.time))),
+      el('span', { class: 'notif-body' },
+        el('span', { class: 'notif-text' }, a.text),
+        a.notes ? el('span', { class: 'notif-notes' }, a.notes.split('\n')[0]) : null),
+      tag ? el('span', { class: 'tag-dot', title: tag.name }) : null);
+      if (!info.past && !firstUpcoming) firstUpcoming = row;
+      frag.append(row);
+    }
+    let empty = null;
+    if (!firstUpcoming) {
+      empty = el('div', { class: 'notif-group' }, 'Upcoming');
+      frag.append(empty, el('p', { class: 'notif-empty' }, 'Nothing scheduled. Give a task a time and it shows up here.'));
+    }
+    list.replaceChildren(frag);
+    if (!scrollToNow) { list.scrollTop = keep; return; }
+    // Open at the next upcoming one; anything already past sits above it,
+    // out of sight until you scroll up.
+    let anchor = empty || firstUpcoming, top = anchor.offsetTop;
+    const prev = anchor.previousElementSibling;
+    if (prev?.classList.contains('notif-group')) top = prev.offsetTop;      // its group heading starts the list
+    else if (anchor === firstUpcoming) {                                      // mid-group: leave room for the pinned heading
+      let h = prev; while (h && !h.classList.contains('notif-group')) h = h.previousElementSibling;
+      if (h) top -= h.offsetHeight;
+    }
+    // Only as tall as what's coming up, so nothing past peeks in at the bottom.
+    list.style.height = '';
+    const fit = list.scrollHeight - top;
+    if (fit < list.clientHeight) list.style.height = `${fit}px`;
+    list.scrollTop = top;
+  }
+
+  function openNotifications() {
+    notifPanel.hidden = false;
+    $('#notif-btn').setAttribute('aria-expanded', 'true');
+    renderNotifications(true);
+  }
+  function closeNotifications() {
+    if (notifPanel.hidden) return;
+    notifPanel.hidden = true;
+    $('#notif-btn').setAttribute('aria-expanded', 'false');
+  }
+  $('#notif-btn').addEventListener('click', () => (notifPanel.hidden ? openNotifications() : closeNotifications()));
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.notif')) closeNotifications(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !notifPanel.hidden) { e.stopImmediatePropagation(); closeNotifications(); }
+  }, true);
+
+  // Hovering a new appointment marks it seen (no undo step; it's not a task change).
+  $('#notif-list').addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.notif-item.unseen');
+    if (!row) return;
+    row.classList.remove('unseen');
+    const seen = seenAlerts();
+    seen[`${row.dataset.k}|${row.dataset.kind}|${row.dataset.id}`] = true;
+    // Forget acknowledgements for days that are long gone.
+    const cutoff = addDays(todayKey(), -2);
+    for (const key of Object.keys(seen)) if (key.slice(0, 10) < cutoff) delete seen[key];
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* ignore */ }
+    $('#notif-dot').hidden = !appointments().some((a) => apptInfo(a).unseen);
+  });
+
+  // Clicking an appointment goes to it and highlights it.
+  $('#notif-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.notif-item');
+    if (!row) return;
+    closeNotifications();
+    const { k, kind, id } = row.dataset;
+    const idx = itemsFor(k).findIndex((it) => it.kind === kind && it.id === id);
+    cursor = { k, i: Math.max(0, idx) };
+    clearSelection();
+    const shown = view.mode !== 'year' && dayEl(k);
+    const go = shown ? Promise.resolve() : setView({ ...dateView(parseKey(k)), mode: view.mode === 'year' ? 'month' : view.mode });
+    go.then(() => {
+      paintCursor(true);
+      const n = cursorEl();
+      if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); }
+    });
+  });
+  // Keep the dot honest as time passes (an appointment can become "today").
+  setInterval(updateBell, 60 * 1000);
+
+  // ---------- Click outside a dialog closes it ----------
+  for (const d of document.querySelectorAll('dialog')) {
+    let downOutside = false;
+    const outside = (e) => {
+      const r = d.getBoundingClientRect();
+      return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    d.addEventListener('mousedown', (e) => { downOutside = outside(e); });
+    d.addEventListener('click', (e) => { if (downOutside && outside(e)) d.close(); downOutside = false; });
+  }
+
+  // ---------- Toast ----------
+  let toastTimer = null;
+  function toast(msg, withUndo) {
+    const t = $('#toast');
+    // Inside an open window, so its Undo button can be clicked (a window blocks the page behind it).
+    const open = [...document.querySelectorAll('dialog[open]')].pop();
+    if (t.parentElement !== (open || document.body)) (open || document.body).append(t);
+    t.replaceChildren(el('span', {}, msg));
+    if (withUndo) t.append(el('button', { type: 'button', onclick: () => { t.hidden = true; undo(); } }, 'Undo'));
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, withUndo ? 6000 : 3500);
+  }
+
+  // ---------- Keyboard ----------
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    const typing = (t instanceof Element && t.matches('input, select, textarea, [contenteditable]')) || document.querySelector('dialog[open]');
+    if (typing) return;
+    const mod = e.ctrlKey || e.metaKey || e.altKey;
+    const key = e.key.toLowerCase();
+    const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    const hasCursor = view.mode !== 'year' && cursor && cursorEl();
+    // Keys pressed on the page itself (not on a focused button or link).
+    const onPage = !(t instanceof Element) || t === document.body || t === document.documentElement;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && arrow && view.mode !== 'year') {
+      e.preventDefault();
+      jumpCursor(...arrow);
+    }
+    else if (!mod && arrow && (hasCursor || (view.mode !== 'year' && arrow[1]))) {
+      // Up/Down start the cursor; once it's showing, Left/Right move it too.
+      e.preventDefault();
+      moveCursor(...arrow);
+    }
+    else if (!mod && e.key === 'ArrowLeft') goMonth(-1);
+    else if (!mod && e.key === 'ArrowRight') goMonth(1);
+    else if (!mod && e.key === 'Enter' && e.shiftKey && hasCursor) {
+      e.preventDefault();
+      if (cursorEl().classList.contains('task')) cycleTag(cursor.k, cursorEl());
+    }
+    else if (!mod && e.key === 'Enter' && hasCursor) { e.preventDefault(); cursorEnter(); }
+    else if (!mod && e.key === 'Enter' && onPage && view.mode !== 'year') toast('Click a day or task first');
+    else if (!mod && e.key === 'Delete' && selectedList().length) { e.preventDefault(); removeMany(selectedList()); }
+    else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }
+    else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
+    else if (!mod && e.key === ' ' && hasCursor) { e.preventDefault(); cursorToggle(); }
+    else if (e.key === 'Escape' && (cursor || selected.size || selectedDays.size)) { cursor = null; paintCursor(false); clearSelection(); }
+    else if (!mod && key === 't') goToday();
+    else if (!mod && key === 'y') setView({ mode: 'year' });
+    else if (!mod && key === 'm') setView({ mode: 'month' });
+    else if (!mod && key === 'w') setView({ mode: 'week' });
+    else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString() && selectedList().length) {
+      e.preventDefault();
+      const list = selectedList();
+      const items = list.map((s) => itemAt(s.k, s.kind, s.id));
+      if (key === 'c') return copyItems(items);
+      copyItems(items, true);
+      removeMany(list, `Cut ${itemsLabel(items)}. Press Ctrl+V on a day to paste`);
+    }
+    else if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'x') && !getSelection().toString() && onPage) {
+      // The highlighted task, never the one under the mouse.
+      const src = hasCursor && cursorEl();
+      e.preventDefault();
+      if (!src || !src.classList.contains('task')) return toast('Click a task first');
+      const k = src.closest('.day').dataset.date;
+      const item = itemAt(k, src.dataset.kind, src.dataset.id);
+      if (!item) return;
+      if (key === 'c') return copyItems([item]);
+      copyItems([item], true); // cut: copy, then remove it from this day
+      removeTask(k, src.dataset.kind, src.dataset.id, `Cut "${item.text}". Press Ctrl+V on a day to paste it`);
+    } else if ((e.ctrlKey || e.metaKey) && key === 'v' && onPage && (copied || selectedDays.size)) {
+      e.preventDefault();
+      if (!copied) return toast('Copy a task first');
+      if (selectedDays.size) { // paste into every selected day, then clear them
+        pasteTo([...selectedDays]);
+        selectedDays.clear();
+        return paintSelection();
+      }
+      if (!hasCursor) return toast('Click a day first');
+      pasteTo(cursor.k);
+    }
+  });
+
+  // ---------- Month / year picker (click the title) ----------
+  const picker = $('#picker');
+  let pickerYear = view.y;
+  function renderPicker() {
+    const t = new Date();
+    $('#picker-year').textContent = String(pickerYear);
+    $('#picker-months').replaceChildren(...MONTH_NAMES.map((name, m) => el('button', {
+      type: 'button',
+      class: 'picker-month'
+        + (view.mode !== 'year' && pickerYear === view.y && m === view.m ? ' current' : '')
+        + (pickerYear === t.getFullYear() && m === t.getMonth() ? ' this-month' : ''),
+      style: `--month:${state.settings.monthColors[m]}`,
+      onclick: () => {
+        closePicker();
+        // This month opens on today (so week view shows this week); others on the 1st.
+        const d = pickerYear === t.getFullYear() && m === t.getMonth() ? t.getDate() : 1;
+        setView({ y: pickerYear, m, d, mode: view.mode === 'year' ? 'month' : view.mode });
+      },
+    }, name.slice(0, 3))));
+  }
+  function openPicker() {
+    pickerYear = view.y;
+    renderPicker();
+    picker.hidden = false;
+    $('#month-title').setAttribute('aria-expanded', 'true');
+  }
+  function closePicker() {
+    if (picker.hidden) return;
+    picker.hidden = true;
+    $('#month-title').setAttribute('aria-expanded', 'false');
+  }
+  $('#month-title').addEventListener('click', () => (picker.hidden ? openPicker() : closePicker()));
+  $('#picker-prev').addEventListener('click', () => { pickerYear--; renderPicker(); });
+  $('#picker-next').addEventListener('click', () => { pickerYear++; renderPicker(); });
+  $('#picker-year').addEventListener('click', () => { closePicker(); setView({ y: pickerYear, mode: 'year' }); });
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.title-picker')) closePicker(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !picker.hidden) { e.stopImmediatePropagation(); closePicker(); } }, true);
+
+  $('#prev-month').addEventListener('click', () => goMonth(-1));
+  $('#next-month').addEventListener('click', () => goMonth(1));
+  $('#today-btn').addEventListener('click', goToday);
+  $('#view-month').addEventListener('click', () => setView({ mode: 'month' }));
+  $('#view-week').addEventListener('click', () => setView({ mode: 'week' }));
+  $('#undo-btn').addEventListener('click', undo);
+  $('#redo-btn').addEventListener('click', redo);
+  $('#today-progress').addEventListener('click', goToday);
+  $('#shortcuts-btn').addEventListener('click', () => $('#shortcuts-dialog').showModal());
+  $('#app-version').textContent = `Tally v${APP_VERSION}`;
+  // The weekday row sticks just under the top bar, so it needs the bar's height.
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--topbar-h', `${entry.target.offsetHeight}px`);
+  }).observe($('.topbar'));
+  // Week view sizes its rows to the window, so redraw when the window changes size.
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (view.mode !== 'week') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (!calendarEl.querySelector('.slot input')) render(); }, 150);
+  });
+  $('#view-year').addEventListener('click', () => setView({ mode: 'year' }));
+
+  // ---------- Start ----------
+  (async () => {
+    // Save right away so any data-format upgrade (migrate) sticks.
+    if (!isFirstRun) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    let loaded = false;
+    if (viaHelper && new URLSearchParams(location.search).has('handoff')) loaded = await takeHandoff();
+    if (!loaded && isFirstRun && viaHelper) loaded = await restoreLatestBackup();
+    if (!loaded && isFirstRun && window.TODO_IMPORT) {
+      const n = importSheet();
+      persist();
+      setTimeout(() => toast(`Imported ${n} tasks from ${window.TODO_IMPORT.source}`), 300);
+    }
+    applyTheme();
+    render();
+    writeBackup();
+  })();
+})();
