@@ -3,6 +3,16 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.19.0
+- Find (Ctrl+F): search task wording and descriptions in this month, this year or everything; match count, next / previous (Enter, Shift+Enter, F3), match case and whole word
+- Find and replace (Ctrl+H): Replace (and go to the next) or Replace all, with one-step undo
+- Moving around while searching (Today, arrows, picker) searches where you land
+- Time auto-detect: "Dentist 1pm" becomes "Dentist" at 1:00pm; handles 1:00 pm, p.m., P.M, 1;00, ranges like 2-4pm, noon, 14:00 (setting, on by default)
+- "Detect times in existing tasks" converts tasks you already have, after showing what it found
+- Auto-capitalize the first letter of a task (setting, on by default)
+- Settings: a Typing section, and explanations moved into ⓘ bubbles
+- Bell: scroll up for past appointments, 5 at a time with "Show 5 earlier", as far back as your tasks go
+
 ## 1.18.0
 - Year view: each day's color gets brighter with the share of its tasks done (4/6 is brighter than 1/5), not just all-or-nothing
 - Year view: the scroll wheel steps to the previous / next year

@@ -75,6 +75,32 @@
     <button id="backup-banner-close" class="btn btn-quiet" aria-label="Dismiss">&times;</button>
   </div>
 
+  <!-- Find (Ctrl+F) -->
+  <div id="findbar" class="findbar" role="search" hidden>
+    <button type="button" id="find-expand" class="find-btn find-expand" aria-expanded="false" title="Toggle replace (Ctrl+H)" aria-label="Toggle replace">&#8250;</button>
+    <div class="find-rows">
+    <div class="find-row">
+    <input id="find-input" type="text" placeholder="Find" aria-label="Find" autocomplete="off" spellcheck="false">
+    <button type="button" id="find-case" class="find-toggle" aria-pressed="false" title="Match case (Alt+C)">Aa</button>
+    <button type="button" id="find-word" class="find-toggle" aria-pressed="false" title="Match whole word (Alt+W)"><span class="find-word-icon">ab</span></button>
+    <span id="find-count" class="find-count"></span>
+    <div class="seg find-scope" role="group" aria-label="Search in">
+      <button type="button" class="seg-btn" data-scope="month" title="Search this month">Month</button>
+      <button type="button" class="seg-btn" data-scope="year" title="Search this year">Year</button>
+      <button type="button" class="seg-btn" data-scope="all" title="Search everything">All</button>
+    </div>
+    <button type="button" id="find-prev" class="find-btn" title="Previous match (Shift+Enter)" aria-label="Previous match">&#8593;&#xFE0E;</button>
+    <button type="button" id="find-next" class="find-btn" title="Next match (Enter)" aria-label="Next match">&#8595;&#xFE0E;</button>
+    <button type="button" id="find-close" class="find-btn" title="Close (Esc)" aria-label="Close find">&times;</button>
+    </div>
+    <div class="find-row" id="replace-row" hidden>
+      <input id="replace-input" type="text" placeholder="Replace" aria-label="Replace with" autocomplete="off" spellcheck="false">
+      <button type="button" id="replace-one" class="btn btn-quiet find-action" title="Replace this match and go to the next (Enter)">Replace</button>
+      <button type="button" id="replace-all" class="btn btn-quiet find-action" title="Replace every match in the search (Ctrl+Alt+Enter)">Replace all</button>
+    </div>
+    </div>
+  </div>
+
   <main class="layout">
     <div id="calendar" class="calendar"></div>
   </main>
@@ -204,17 +230,33 @@
           </select>
         </label>
         <label class="field inline">
-          <span>Minimum rows per day</span>
+          <span>Minimum rows per day <span class="info" tabindex="0" role="note" aria-label="Empty rows every day shows, so there's always room to type. Busier days grow to fit." data-tip="Empty rows every day shows, so there's always room to type. Busier days grow to fit.">i</span></span>
           <input id="set-min-rows" type="number" min="1" max="20">
         </label>
         <label class="field inline check-field">
-          <span>Continuous scroll in month view<small>Months stack into one long list you can keep scrolling</small></span>
+          <span>Continuous scroll in month view <span class="info" tabindex="0" role="note" aria-label="Months stack into one long list you can keep scrolling up and down." data-tip="Months stack into one long list you can keep scrolling up and down.">i</span></span>
           <input id="set-continuous" type="checkbox">
         </label>
       </section>
 
       <section class="settings-section">
-        <h3>Check-off color for each month</h3>
+        <h3>Typing</h3>
+        <label class="field inline check-field">
+          <span>Auto-detect time <span class="info" tabindex="0" role="note" aria-label="Typing “Dentist 1pm” sets the time to 1:00pm and keeps “Dentist”. Only when the task has no time yet." data-tip="Typing “Dentist 1pm” sets the time to 1:00pm and keeps “Dentist”. Only when the task has no time yet.">i</span></span>
+          <input id="set-auto-time" type="checkbox">
+        </label>
+        <div class="field inline">
+          <button type="button" id="detect-old-times" class="btn">Detect times in existing tasks</button>
+          <span class="info" tabindex="0" role="note" aria-label="Looks through tasks you already have (including imported ones) for times like “Dentist 1pm” and moves them into the time slot. Shows what it found first; Ctrl+Z undoes it." data-tip="Looks through tasks you already have (including imported ones) for times like “Dentist 1pm” and moves them into the time slot. Shows what it found first; Ctrl+Z undoes it.">i</span>
+        </div>
+        <label class="field inline check-field">
+          <span>Auto-capitalize <span class="info" tabindex="0" role="note" aria-label="Starts each task with a capital letter: “call mom” becomes “Call mom”." data-tip="Starts each task with a capital letter: “call mom” becomes “Call mom”.">i</span></span>
+          <input id="set-auto-cap" type="checkbox">
+        </label>
+      </section>
+
+      <section class="settings-section">
+        <h3>Check-off color for each month <span class="info" tabindex="0" role="note" aria-label="Each month's color is also the theme color while you're on that month." data-tip="Each month's color is also the theme color while you're on that month.">i</span></h3>
         <div id="set-month-colors" class="month-colors"></div>
         <button type="button" id="reset-colors" class="btn btn-quiet">Reset to defaults</button>
       </section>
@@ -248,6 +290,8 @@
           <tr><td><kbd>T</kbd></td><td>Go to today</td></tr>
           <tr><td><kbd>W</kbd> <span class="or">or</span> <kbd>M</kbd> <span class="or">or</span> <kbd>Y</kbd></td><td>Week, month or year view</td></tr>
           <tr><td>Scroll wheel</td><td>In year view: previous / next year</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>Find: Enter / Shift+Enter (or F3) for next / previous, Alt+C match case, Alt+W whole word</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>H</kbd></td><td>Find and replace: Enter in the replace box replaces and moves on, Ctrl+Alt+Enter replaces all</td></tr>
         </table>
       </section>
       <section class="settings-section">

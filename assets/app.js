@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.18.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.19.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -77,7 +77,7 @@
       version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
-      settings: { theme: 'system', minRows: 8, continuous: false, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
     };
   }
@@ -242,6 +242,13 @@
     const old = view;
     view = { ...view, ...v };
     sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    // Moving around while searching (Today, arrows, picker) searches where you land;
+    // stepping to a match doesn't move the search.
+    if (findOpen() && !steppingToMatch && (old.y !== view.y || old.m !== view.m)) {
+      find.anchor = { y: view.y, m: view.m };
+      find.idx = -1;
+      queueMicrotask(() => { computeMatches(); paintFind(); }); // continuous scroll doesn't redraw
+    }
     if (continuousOn()) {
       // In the continuous list another month is just further up or down: scroll to it.
       if (old.mode === 'month') { scrollToMonth(view.y, view.m); return Promise.resolve(); }
@@ -382,6 +389,7 @@
     renderTodayProgress();
     updateBell();
     if (dayDialog.open) renderDayView();
+    if (findOpen()) { computeMatches(); queueMicrotask(paintFind); } // tasks may have changed
     $('#prev-month').title = `Previous ${unit} (←)`; $('#prev-month').setAttribute('aria-label', `Previous ${unit}`);
     $('#next-month').title = `Next ${unit} (→)`; $('#next-month').setAttribute('aria-label', `Next ${unit}`);
     renderBackupStatus();
@@ -559,6 +567,269 @@
     });
   }, { passive: true });
 
+  // ---------- Find (Ctrl+F) ----------
+  // Searches task wording and descriptions in this month, this year or
+  // everything. Every match on screen is highlighted; Enter / Shift+Enter
+  // (or the arrows, or F3) step through them like a browser's Ctrl+F.
+  const findbar = $('#findbar');
+  const find = {
+    q: '', matchCase: false, word: false,
+    scope: sessionStorage.getItem('tally.findScope') || 'month',
+    anchor: null,      // { y, m } the month/year being searched (fixed while you step)
+    matches: [], idx: -1, hits: new Set(),
+  };
+  const findOpen = () => !findbar.hidden;
+  let steppingToMatch = false;
+  const fkey = (k, kind, id) => `${k}|${kind}|${id}`;
+
+  function findRegex() {
+    if (!find.q) return null;
+    let src = find.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (find.word) src = `(?<![\\p{L}\\p{N}_])${src}(?![\\p{L}\\p{N}_])`;
+    return new RegExp(src, 'gu' + (find.matchCase ? '' : 'i'));
+  }
+  function scopeRange() {
+    const { y, m } = find.anchor;
+    if (find.scope === 'month') return [`${y}-${pad(m + 1)}-01`, dateKey(new Date(y, m + 1, 0))];
+    if (find.scope === 'year') return [`${y}-01-01`, `${y}-12-31`];
+    // Everything: from the first task to the last (repeating tasks up to a year ahead).
+    const keys = Object.keys(state.tasks).sort();
+    let lo = keys[0] || todayKey(), hi = keys[keys.length - 1] || todayKey();
+    for (const r of state.recurring) if (r.start < lo) lo = r.start;
+    const ahead = addDays(todayKey(), 365);
+    if (state.recurring.some((r) => !r.end || r.end > hi)) hi = hi > ahead ? hi : ahead;
+    return [lo, hi];
+  }
+  function computeMatches() {
+    const keep = find.matches[find.idx];
+    const keepKey = keep && fkey(keep.k, keep.kind, keep.id);
+    find.matches = [];
+    find.hits = new Set();
+    const re = findRegex();
+    if (re) {
+      const [lo, hi] = scopeRange();
+      for (let k = lo; k <= hi; k = addDays(k, 1)) {
+        for (const it of itemsFor(k)) {
+          re.lastIndex = 0;
+          const inText = re.test(it.text);
+          re.lastIndex = 0;
+          if (inText || (it.notes && re.test(it.notes))) {
+            find.matches.push({ k, kind: it.kind, id: it.id });
+            find.hits.add(fkey(k, it.kind, it.id));
+          }
+        }
+      }
+    }
+    find.idx = keepKey ? find.matches.findIndex((x) => fkey(x.k, x.kind, x.id) === keepKey) : -1;
+    renderFindCount();
+  }
+  function renderFindCount() {
+    const n = find.matches.length;
+    $('#find-count').textContent = !find.q ? '' : !n ? 'No results' : find.idx >= 0 ? `${find.idx + 1} of ${n}` : `${n} match${n === 1 ? '' : 'es'}`;
+    $('#find-count').classList.toggle('none', !!find.q && !n);
+    $('#find-prev').disabled = $('#find-next').disabled = !n;
+  }
+  /** Mark matches in whatever is drawn: rows (with the words highlighted), or days in year view. */
+  function paintFind() {
+    for (const n of calendarEl.querySelectorAll('.find-hit, .find-current')) n.classList.remove('find-hit', 'find-current', 'find-notes');
+    for (const m of calendarEl.querySelectorAll('mark.find-mark')) m.replaceWith(m.textContent);
+    if (!findOpen() || !find.hits.size) return;
+    const re = findRegex();
+    const cur = find.matches[find.idx];
+    const curKey = cur && fkey(cur.k, cur.kind, cur.id);
+    if (view.mode === 'year') {
+      for (const x of find.matches) calendarEl.querySelector(`.mini-day[data-date="${x.k}"]`)?.classList.add('find-hit');
+      if (cur) calendarEl.querySelector(`.mini-day[data-date="${cur.k}"]`)?.classList.add('find-current');
+      return;
+    }
+    for (const li of calendarEl.querySelectorAll('.task')) {
+      const k = li.closest('.day').dataset.date;
+      const key = fkey(k, li.dataset.kind, li.dataset.id);
+      if (!find.hits.has(key)) continue;
+      li.classList.add('find-hit');
+      if (key === curKey) li.classList.add('find-current');
+      // A match in the description (not shown here) lights up its ≡ mark instead.
+      const src = li.dataset.kind === 'rec' ? findRule(li.dataset.id) : findTask(k, li.dataset.id);
+      re.lastIndex = 0;
+      if (src && src.notes && re.test(src.notes)) li.classList.add('find-notes');
+      const span = li.querySelector('.text');
+      if (!span || span.children.length) continue; // being edited
+      const text = span.textContent;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      re.lastIndex = 0;
+      for (const m of text.matchAll(re)) {
+        frag.append(text.slice(last, m.index), el('mark', { class: 'find-mark' }, m[0]));
+        last = m.index + m[0].length;
+      }
+      if (last) { frag.append(text.slice(last)); span.replaceChildren(frag); }
+    }
+  }
+  /** Go to match number i (wraps around) and highlight it. */
+  function goToMatch(i) {
+    const n = find.matches.length;
+    if (!n) return;
+    find.idx = ((i % n) + n) % n;
+    const { k, kind, id } = find.matches[find.idx];
+    renderFindCount();
+    cursor = { k, i: Math.max(0, itemsFor(k).findIndex((it) => it.kind === kind && it.id === id)) };
+    clearSelection();
+    const shown = view.mode !== 'year' && dayEl(k);
+    steppingToMatch = true;
+    const go = shown ? Promise.resolve() : setView({ ...dateView(parseKey(k)), mode: view.mode === 'year' ? 'month' : view.mode });
+    steppingToMatch = false;
+    go.then(() => { paintCursor(true); paintFind(); });
+  }
+  /** First match on or after where you are (the highlight, else the month in view). */
+  function nearestMatch(dir) {
+    if (find.idx >= 0) return goToMatch(find.idx + dir);
+    const from = cursor ? cursor.k : `${view.y}-${pad(view.m + 1)}-01`;
+    const i = find.matches.findIndex((x) => x.k >= from);
+    goToMatch(dir > 0 ? (i < 0 ? 0 : i) : (i <= 0 ? find.matches.length - 1 : i - 1));
+  }
+  function refreshFind(jump) {
+    find.idx = -1;
+    computeMatches();
+    paintFind();
+    if (jump && find.matches.length) nearestMatch(1);
+  }
+  function openFind() {
+    findbar.hidden = false;
+    if (!find.anchor) find.anchor = { y: view.y, m: view.m };
+    const sel = getSelection().toString().trim();
+    if (sel && !sel.includes('\n') && sel.length < 60) $('#find-input').value = find.q = sel;
+    renderFindScope();
+    computeMatches();
+    paintFind();
+    $('#find-input').focus();
+    $('#find-input').select();
+  }
+  function closeFind() {
+    if (!findOpen()) return;
+    findbar.hidden = true;
+    find.anchor = null;
+    paintFind();
+  }
+  function renderFindScope() {
+    for (const b of findbar.querySelectorAll('[data-scope]')) b.setAttribute('aria-pressed', String(b.dataset.scope === find.scope));
+    $('#find-case').setAttribute('aria-pressed', String(find.matchCase));
+    $('#find-word').setAttribute('aria-pressed', String(find.word));
+  }
+  let findTyping = null;
+  $('#find-input').addEventListener('input', (e) => {
+    find.q = e.target.value;
+    find.anchor = { y: view.y, m: view.m };
+    clearTimeout(findTyping);
+    findTyping = setTimeout(() => refreshFind(true), 150);
+  });
+  $('#find-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTyping); if (find.q !== e.target.value) { find.q = e.target.value; refreshFind(false); } nearestMatch(e.shiftKey ? -1 : 1); }
+  });
+  const toggleFind = (prop) => { find[prop] = !find[prop]; renderFindScope(); refreshFind(true); };
+  $('#find-case').addEventListener('click', () => toggleFind('matchCase'));
+  $('#find-word').addEventListener('click', () => toggleFind('word'));
+  for (const b of findbar.querySelectorAll('[data-scope]')) {
+    b.addEventListener('click', () => {
+      find.scope = b.dataset.scope;
+      sessionStorage.setItem('tally.findScope', find.scope);
+      find.anchor = { y: view.y, m: view.m };
+      renderFindScope();
+      refreshFind(true);
+    });
+  }
+  $('#find-prev').addEventListener('click', () => nearestMatch(-1));
+  $('#find-next').addEventListener('click', () => nearestMatch(1));
+  $('#find-close').addEventListener('click', closeFind);
+  findbar.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+    else if (e.altKey && e.key.toLowerCase() === 'c') { e.preventDefault(); toggleFind('matchCase'); }
+    else if (e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); toggleFind('word'); }
+  });
+  // ----- Replace -----
+  // Replaces in the wording and description of matched tasks. A repeating task
+  // changes from that day on (like editing it); earlier days keep the old words.
+  function setReplaceOpen(open) {
+    $('#replace-row').hidden = !open;
+    $('#find-expand').setAttribute('aria-expanded', String(open));
+    findbar.classList.toggle('with-replace', open);
+  }
+  $('#find-expand').addEventListener('click', () => {
+    const open = $('#replace-row').hidden;
+    setReplaceOpen(open);
+    (open ? $('#replace-input') : $('#find-input')).focus();
+  });
+  function replaceIn(src, re, withText) {
+    let n = 0;
+    const swap = (s) => s.replace(re, () => { n++; return withText; });
+    src.text = swap(src.text);
+    if (src.notes) src.notes = swap(src.notes);
+    return n;
+  }
+  function replaceOne() {
+    const re = findRegex();
+    if (!re || !find.matches.length) return;
+    if (find.idx < 0) return nearestMatch(1); // first show which one will change
+    const { k, kind, id } = find.matches[find.idx];
+    const withText = $('#replace-input').value;
+    const at = find.idx;
+    let n = 0;
+    mutate(() => { n = replaceIn(kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id), re, withText); });
+    // mutate redrew and recounted. The same number is now the next match, unless
+    // this task still matches (the new words contain the search), then step past it.
+    const cur = find.matches[at];
+    const still = cur && cur.k === k && (cur.id === id || kind === 'rec');
+    if (find.matches.length) goToMatch(still ? at + 1 : at);
+    else { find.idx = -1; renderFindCount(); }
+    if (n) toast(`Replaced ${n} match${n === 1 ? '' : 'es'}`, true);
+  }
+  function replaceAll() {
+    const re = findRegex();
+    if (!re || !find.matches.length) return;
+    const withText = $('#replace-input').value;
+    const tasksHit = find.matches.length;
+    let n = 0;
+    mutate(() => {
+      const rulesDone = new Set();
+      for (const { k, kind, id } of find.matches) {
+        if (kind === 'rec') {
+          // Once per repeating task, from its first match in the search on.
+          if (rulesDone.has(id)) continue;
+          rulesDone.add(id);
+          const r = findRule(id);
+          if (!r) continue;
+          const part = splitRule(r, k);
+          rulesDone.add(part.id);
+          n += replaceIn(part, re, withText);
+        } else {
+          const t = findTask(k, id);
+          if (t) n += replaceIn(t, re, withText);
+        }
+      }
+    });
+    find.idx = -1;
+    renderFindCount();
+    toast(`Replaced ${n} match${n === 1 ? '' : 'es'} in ${tasksHit} task${tasksHit === 1 ? '' : 's'}`, true);
+  }
+  $('#replace-one').addEventListener('click', replaceOne);
+  $('#replace-all').addEventListener('click', replaceAll);
+  $('#replace-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.altKey) { e.preventDefault(); replaceAll(); }
+    else if (e.key === 'Enter') { e.preventDefault(); replaceOne(); }
+  });
+
+  // Ctrl+F opens this instead of the browser's find (Ctrl+H with replace); F3 steps through matches.
+  document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'h') {
+      e.preventDefault();
+      setReplaceOpen(true);
+      openFind();
+      if (find.q) $('#replace-input').focus();
+    }
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(); }
+    else if (e.key === 'F3' && findOpen()) { e.preventDefault(); nearestMatch(e.shiftKey ? -1 : 1); }
+  }, true);
+
   // ---------- Day view ----------
   // Double-click a day: everything on it in one list, with times, tags,
   // descriptions and checkboxes. Click a task to edit it; type to add one.
@@ -638,7 +909,8 @@
     const text = $('#day-add-text').value.trim();
     if (!text) return;
     const k = dayViewKey;
-    mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+    const t = withAutoTime(text, null);
+    mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text: t.text, done: false, tag: defaultTag(), time: t.time }); });
     $('#day-add-text').value = '';
   });
   const stepDay = (n) => openDayView(addDays(dayViewKey, n));
@@ -991,7 +1263,11 @@
       const text = input.value.trim();
       if (!save || !text || text === old) return render();
       const { kind, id } = li.dataset;
-      mutate(() => { (kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id)).text = text; });
+      mutate(() => {
+        const src = kind === 'rec' ? splitRule(findRule(id), k) : findTask(k, id);
+        const t = withAutoTime(text, src.time);
+        src.text = t.text; src.time = t.time;
+      });
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
@@ -1000,6 +1276,64 @@
     });
     input.addEventListener('blur', () => finish(true));
   }
+
+  // ---------- Time auto-detect ----------
+  // "Dentist 1pm" → text "Dentist", time 13:00. Forgiving about how the time is
+  // written: "1pm", "1 PM", "1:30 p.m.", "1;30pm", "1.30 .p.m.", "at 3pm", "@3pm",
+  // "noon", "midnight", "14:00". A plain "3:30" without am/pm is read as the usual
+  // daytime hour (7–11 morning, 12–6 afternoon). Only the first time is taken, and
+  // only when the task doesn't have one yet.
+  const END = String.raw`(?=$|[\s),.!?;:\-–—])`;
+  const START = String.raw`(^|[\s(,\-–—])(?:(?:at|@)\s*)?`;
+  const MER = String.raw`\s*\.?\s*([ap])\s*\.?\s*m\b\.?`;
+  // "2-4pm", "2pm-4pm", "10:30 to 11:30am": the start time counts, the whole range goes.
+  const TIME_RANGE = new RegExp(`${START}(\\d{1,2})(?:\\s*[:;.]\\s*(\\d{2}))?(?:${MER})?\\s*(?:-|–|—|to)\\s*(\\d{1,2})(?:\\s*[:;.]\\s*\\d{2})?${MER}${END}`, 'i');
+  const TIME_MERIDIEM = new RegExp(`${START}(\\d{1,2})(?:\\s*[:;.]\\s*(\\d{2}))?\\s*\\.?\\s*([ap])\\s*\\.?\\s*m\\b\\.?${END}`, 'i');
+  // "7:30" or "7:30-9" (a range without am/pm: the start counts, the whole range goes).
+  const TIME_COLON = new RegExp(`${START}(\\d{1,2})\\s*[:;]\\s*(\\d{2})(?:\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:\\s*[:;]\\s*\\d{2})?)?${END}`);
+  const TIME_WORD = new RegExp(`${START}(noon|midnight)${END}`, 'i');
+  function parseTime(text) {
+    let m, h, min = 0;
+    if ((m = TIME_RANGE.exec(text))) {
+      h = Number(m[2]); min = m[3] ? Number(m[3]) : 0;
+      const end = Number(m[5]);
+      if (h < 1 || h > 12 || end < 1 || end > 12 || min > 59) return null;
+      // Without its own am/pm the start shares the end's, unless that would put it
+      // after the end ("11-1pm" starts at 11am).
+      // "10-12pm" runs morning to noon: a range ending at 12 starts in the morning.
+      const pm = m[4] ? m[4].toLowerCase() === 'p'
+        : end === 12 ? h === 12
+          : (m[6].toLowerCase() === 'p') !== (h > end && h !== 12);
+      h = (h % 12) + (pm ? 12 : 0);
+    } else if ((m = TIME_MERIDIEM.exec(text))) {
+      h = Number(m[2]); min = m[3] ? Number(m[3]) : 0;
+      if (h < 1 || h > 12 || min > 59) return null;
+      const pm = m[4].toLowerCase() === 'p';
+      h = (h % 12) + (pm ? 12 : 0);
+    } else if ((m = TIME_COLON.exec(text))) {
+      h = Number(m[2]); min = Number(m[3]);
+      if (h > 23 || min > 59) return null;
+      // 24-hour times (14:00, 08:30) are taken as written; 1:00–6:59 means afternoon.
+      if (!m[2].startsWith('0') && h >= 1 && h <= 6) h += 12;
+    } else if ((m = TIME_WORD.exec(text))) {
+      h = m[2].toLowerCase() === 'noon' ? 12 : 0;
+    } else return null;
+    const rest = (text.slice(0, m.index) + m[1] + ' ' + text.slice(m.index + m[0].length))
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[\s,\-–—:@]+|[\s,\-–—:@]+$/g, '')
+      .replace(/\s+(?:at|@)$/i, '');
+    if (!rest) return null; // just "1pm" on its own: leave it alone
+    return { text: rest, time: `${pad(h)}:${pad(min)}` };
+  }
+  /** Tidy what was typed: pull out a time (if on and none set yet), then capitalize (if on). */
+  function withAutoTime(text, time) {
+    let out = { text, time: time || null };
+    if (!time && state.settings.autoTime !== false) out = parseTime(text) || out;
+    if (state.settings.autoCap !== false) out.text = capitalize(out.text);
+    return out;
+  }
+  /** "call mom" → "Call mom", "(call mom)" → "(Call mom)"; leaves "iPhone" alone. */
+  const capitalize = (text) => text.replace(/^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u, (m, lead, c) => lead + c.toUpperCase());
 
   /** Tab: start typing a new task on another day (the next one; Shift+Tab the one before). */
   function addOnDay(k) {
@@ -1023,7 +1357,8 @@
       finished = true;
       const text = input.value.trim();
       if (!text) { render(); return; }
-      mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text, done: false, tag: defaultTag(), time: null }); });
+      const t = withAutoTime(text, null);
+      mutate(() => { (state.tasks[k] = state.tasks[k] || []).push({ id: uid(), text: t.text, done: false, tag: defaultTag(), time: t.time }); });
       if (cursor && cursor.k === k) { cursor.i = itemsFor(k).length; paintCursor(false); }
       if (keepGoing) {
         const next = calendarEl.querySelector(`.day[data-date="${k}"] .slot`);
@@ -1329,10 +1664,10 @@
 
   taskForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = $('#task-text').value.trim();
-    if (!text || !editing) return;
+    if (!$('#task-text').value.trim() || !editing) return;
     const rep = readRepeat();
-    const time = $('#task-time').value || null;
+    // A time typed into the wording fills the time box when that's empty.
+    const { text, time } = withAutoTime($('#task-text').value.trim(), $('#task-time').value || null);
     const notes = $('#task-notes').value.trim();
     if (rep && rep.freq === 'weekly' && !rep.days.length) {
       toast('Pick at least one day for a weekly repeat');
@@ -1502,6 +1837,8 @@
     $('#set-theme').value = state.settings.theme || 'system';
     $('#set-min-rows').value = state.settings.minRows;
     $('#set-continuous').checked = !!state.settings.continuous;
+    $('#set-auto-time').checked = state.settings.autoTime !== false;
+    $('#set-auto-cap').checked = state.settings.autoCap !== false;
     renderMonthColorInputs();
     renderTagEditor();
     renderImportInfo();
@@ -1515,6 +1852,26 @@
     persist(); render();
   });
 
+  $('#set-auto-time').addEventListener('change', (e) => { state.settings.autoTime = e.target.checked; persist(); });
+  // Run time detection over tasks that already exist (one-offs and repeating ones without a time).
+  $('#detect-old-times').addEventListener('click', () => {
+    const found = [];
+    for (const [k, list] of Object.entries(state.tasks)) {
+      for (const t of list) if (!t.time) { const r = parseTime(t.text); if (r) found.push({ t, r, k }); }
+    }
+    for (const t of state.recurring) if (!t.time) { const r = parseTime(t.text); if (r) found.push({ t, r, k: t.start }); }
+    if (!found.length) return toast('No times found in tasks without one');
+    found.sort((a, b) => (a.k < b.k ? 1 : -1)); // newest first in the examples
+    const examples = found.slice(0, 5).map(({ t, r }) => `  “${t.text}” → “${r.text}” at ${fmtClock(new Date(2000, 0, 1, ...r.time.split(':').map(Number)))}`).join('\n');
+    const more = found.length > 5 ? `\n  …and ${found.length - 5} more` : '';
+    if (!confirm(`Found a time in ${found.length} task${found.length === 1 ? '' : 's'}:\n\n${examples}${more}\n\nMove these times into the time slot? (Ctrl+Z undoes it.)`)) return;
+    mutate(() => {
+      for (const { t, r } of found) { t.text = r.text; t.time = r.time; }
+    }, `Set the time on ${found.length} task${found.length === 1 ? '' : 's'}`);
+  });
+  $('#set-auto-cap').addEventListener('change', (e) => { state.settings.autoCap = e.target.checked; persist(); });
+  // The ⓘ bubbles sit inside the setting's label: clicking one shouldn't flip the setting.
+  $('#settings-dialog').addEventListener('click', (e) => { if (e.target.closest('.info')) e.preventDefault(); });
   $('#set-continuous').addEventListener('change', (e) => {
     state.settings.continuous = e.target.checked;
     cont = null;
@@ -1816,14 +2173,30 @@
   const apptKey = (a) => `${a.k}|${a.kind}|${a.id}`;
   const seenAlerts = () => (state.meta.seenAlerts = state.meta.seenAlerts || {});
 
+  const byWhen = (a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+  /** Today and the next three months. */
   function appointments() {
     const today = todayKey();
     const out = [];
-    for (let k = addDays(today, -30); k <= addDays(today, 90); k = addDays(k, 1)) {
+    for (let k = today; k <= addDays(today, 90); k = addDays(k, 1)) {
       for (const it of itemsFor(k)) if (it.time) out.push({ ...it, k });
     }
-    return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    return out.sort(byWhen);
   }
+  /** The most recent past appointments before today, as far back as there are tasks.
+      Returns up to `limit` (oldest first) and whether there are more before them. */
+  function pastAppointments(limit) {
+    const keys = Object.keys(state.tasks).sort();
+    let first = keys[0] || todayKey();
+    for (const r of state.recurring) if (r.start < first) first = r.start;
+    const found = [];
+    for (let k = addDays(todayKey(), -1); k >= first && found.length <= limit; k = addDays(k, -1)) {
+      const day = itemsFor(k).filter((it) => it.time).map((it) => ({ ...it, k })).sort(byWhen).reverse();
+      found.push(...day);
+    }
+    return { items: found.slice(0, limit).reverse(), more: found.length > limit };
+  }
+  let pastLimit = 5;
   function apptInfo(a) {
     const today = todayKey(), tomorrow = addDays(today, 1);
     const past = a.k < today || (a.k === today && a.time < nowHM());
@@ -1851,8 +2224,11 @@
   function renderNotifications(scrollToNow) {
     const list = $('#notif-list');
     const keep = list.scrollTop;
-    const appts = appointments();
+    const past = pastAppointments(pastLimit);
+    const appts = [...past.items, ...appointments()];
     const frag = document.createDocumentFragment();
+    // Older ones load five at a time, above everything (you only see them by scrolling up).
+    if (past.more) frag.append(el('button', { type: 'button', class: 'notif-more' }, 'Show 5 earlier'));
     let group = null, firstUpcoming = null;
     for (const a of appts) {
       const info = apptInfo(a);
@@ -1901,7 +2277,18 @@
     list.scrollTop = top;
   }
 
+  // "Show 5 earlier": add them above without moving what you're looking at.
+  $('#notif-list').addEventListener('click', (e) => {
+    if (!e.target.closest('.notif-more')) return;
+    const list = $('#notif-list');
+    const below = list.scrollHeight - list.scrollTop;
+    pastLimit += 5;
+    renderNotifications(false);
+    list.scrollTop = list.scrollHeight - below;
+  });
+
   function openNotifications() {
+    pastLimit = 5;
     notifPanel.hidden = false;
     $('#notif-btn').setAttribute('aria-expanded', 'true');
     renderNotifications(true);
