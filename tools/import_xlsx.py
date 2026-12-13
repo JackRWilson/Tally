@@ -1,11 +1,15 @@
-"""Convert the old Google Sheets export (To Do.xlsx) into assets/import-data.js.
+"""Convert an old Google Sheets to-do export into assets/import-data.js.
 
 Usage:  python tools/import_xlsx.py "To Do.xlsx"
+        python tools/import_xlsx.py "To Do - School.xlsx"
 
-Sheet layout this expects (one tab per month):
+Sheet layout this expects:
   - Row 1: weekday names; B2 holds the date of the first Sunday shown.
-  - Six week blocks of 16 rows each: a date row, then 15 task rows.
+  - Week blocks of 16 rows each: a date row, then 15 task rows. A month tab
+    has six blocks; a semester tab ("Fall 2024") runs as many weeks as it has.
   - Each day is two columns: a checkbox (TRUE/FALSE) then the task text.
+Tabs without a start date in B2 (blank templates) are skipped, as are the
+"(Online)" course checklists and the "Blank Calendar" template.
 
 The page loads the generated file once, the first time it runs with no
 saved data (or when you press "Import spreadsheet" in Settings).
@@ -17,9 +21,10 @@ from pathlib import Path
 
 import openpyxl
 
-WEEKS = 6
+MONTH_WEEKS = 6
 ROWS_PER_WEEK = 16
 TASK_ROWS = 15
+SKIP_TABS = ("(online)", "blank calendar")
 
 
 def read_sheet(ws):
@@ -28,10 +33,15 @@ def read_sheet(ws):
     if not isinstance(first, dt.datetime):
         return  # blank template tabs have no start date
     first = first.date()
-    # The month this tab is for is the month of the second week's Sunday
-    # (week 1 may start in the previous month).
+    # How many week blocks: until a block's date cell is empty.
+    weeks = 0
+    while ws.cell(2 + weeks * ROWS_PER_WEEK, 2).value is not None:
+        weeks += 1
+    semester = weeks > MONTH_WEEKS
+    # A month tab is for the month of its second week's Sunday (week 1 may
+    # start in the previous month). Every day on a semester tab is its own.
     month = (first + dt.timedelta(days=7)).month
-    for week in range(WEEKS):
+    for week in range(weeks):
         date_row = 2 + week * ROWS_PER_WEEK
         for day in range(7):
             check_col = 2 + day * 2
@@ -42,7 +52,7 @@ def read_sheet(ws):
                 if text is None or not str(text).strip():
                     continue
                 done = ws.cell(r, check_col).value is True
-                yield date, str(text).strip(), done, date.month == month
+                yield date, str(text).strip(), done, semester or date.month == month
 
 
 def main():
@@ -50,7 +60,8 @@ def main():
     out = Path(__file__).resolve().parent.parent / "assets" / "import-data.js"
     wb = openpyxl.load_workbook(src)
 
-    rows = [row for ws in wb for row in read_sheet(ws)]
+    tabs = [ws for ws in wb if not any(s in ws.title.lower() for s in SKIP_TABS)]
+    rows = [row for ws in tabs for row in read_sheet(ws)]
     # Days that appear on two tabs (e.g. 11/29 on both November and December)
     # are taken from the tab whose month they belong to first; the other
     # tab only adds tasks not already listed for that day.
@@ -79,7 +90,9 @@ def main():
     )
     total = sum(len(v) for v in tasks.values())
     done = sum(t["done"] for v in tasks.values() for t in v)
-    print(f"Wrote {out} with {total} tasks ({done} done) across {len(tasks)} days.")
+    print(f"Read tabs: {', '.join(ws.title for ws in tabs)}")
+    print(f"Wrote {out} with {total} tasks ({done} done) across {len(tasks)} days "
+          f"({min(tasks)} to {max(tasks)}).")
 
 
 if __name__ == "__main__":

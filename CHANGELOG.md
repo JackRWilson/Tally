@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.17.4
+- Spreadsheet importer reads semester tabs (e.g. "Fall 2024") as well as month tabs, skipping "(Online)" checklists and the "Blank Calendar" template
+- The school spreadsheet is kept out of git
+
 ## 1.17.3
 - Backup helper: a second copy now exits instead of quietly sharing the port on Windows (copies were piling up)
 - The helper can start with Windows (Startup folder shortcut, no browser tab)
