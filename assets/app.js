@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.19.2'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.20.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -79,6 +79,8 @@
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
       settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
+      // Notes page: folders nest (parent is another folder's id, or null at the top).
+      notes: { folders: [], items: [] }, // folders [{ id, name, color, parent, open }], items [{ id, folder, text, created, updated }]
     };
   }
 
@@ -96,6 +98,10 @@
         tags: Array.isArray(s.settings?.tags) ? s.settings.tags : d.settings.tags,
       },
       meta: { ...d.meta, ...(s.meta || {}) },
+      notes: {
+        folders: Array.isArray(s.notes?.folders) ? s.notes.folders : [],
+        items: Array.isArray(s.notes?.items) ? s.notes.items : [],
+      },
     });
   }
 
@@ -221,6 +227,8 @@
   }
 
   // ---------- View ----------
+  // Which page is showing: the calendar or the notes.
+  let page = sessionStorage.getItem('tally.page') === 'notes' ? 'notes' : 'calendar';
   let view = (() => {
     try {
       const v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
@@ -294,7 +302,7 @@
   // A short pause after each step so one trackpad flick doesn't skip several.
   let wheelSum = 0, wheelIdle = null, wheelLockUntil = 0;
   window.addEventListener('wheel', (e) => {
-    if (view.mode !== 'year' || e.ctrlKey || document.querySelector('dialog[open]') || (e.target.closest && e.target.closest('.picker, .notif-panel, .theme-menu'))) return;
+    if (view.mode !== 'year' || page === 'notes' || e.ctrlKey || document.querySelector('dialog[open]') || (e.target.closest && e.target.closest('.picker, .notif-panel, .theme-menu'))) return;
     e.preventDefault();
     clearTimeout(wheelIdle);
     wheelIdle = setTimeout(() => { wheelSum = 0; }, 250);
@@ -386,6 +394,7 @@
     const unit = view.mode;
     $('#undo-btn').disabled = !undoStack.length;
     $('#redo-btn').disabled = !redoStack.length;
+    if (page === 'notes') { renderBackupStatus(); renderNotes(); return; }
     renderTodayProgress();
     updateBell();
     if (dayDialog.open) renderDayView();
@@ -529,7 +538,7 @@
 
   let contTick = false;
   window.addEventListener('scroll', () => {
-    if (!continuousOn() || contTick) return;
+    if (!continuousOn() || contTick || page === 'notes') return;
     contTick = true;
     requestAnimationFrame(() => {
       contTick = false;
@@ -820,6 +829,10 @@
   // Ctrl+F opens this instead of the browser's find (Ctrl+H with replace); F3 steps through matches.
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
+    if (page === 'notes') { // Ctrl+F on the notes page searches the notes only
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openNotesSearch(); }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'h') {
       e.preventDefault();
       setReplaceOpen(true);
@@ -2373,6 +2386,7 @@
     const t = e.target;
     const typing = (t instanceof Element && t.matches('input, select, textarea, [contenteditable]')) || document.querySelector('dialog[open]');
     if (typing) return;
+    if (page === 'notes') return notesKeydown(e);
     const mod = e.ctrlKey || e.metaKey || e.altKey;
     const key = e.key.toLowerCase();
     const arrow = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
@@ -2503,6 +2517,481 @@
     resizeTimer = setTimeout(() => { if (!calendarEl.querySelector('.slot input')) render(); }, 150);
   });
   $('#view-year').addEventListener('click', () => setView({ mode: 'year' }));
+
+  // ---------- Notes ----------
+  // A page of its own: folders (which nest, rename and take a color) on the
+  // left, quick sticky notes of plain text on the right. Notes live in the same
+  // saved data as the tasks, so they're backed up and undone the same way.
+  const FOLDER_COLORS = ['#e57373', '#f0a35e', '#e9cf5c', '#7cc08a', '#6fb3d9', '#9b8be0', '#e48fbf', '#9e9e9e'];
+  let notesFolder = sessionStorage.getItem('tally.notesFolder') || ''; // '' = All notes
+  const ns = { q: '', matchCase: false, word: false, ranges: [], idx: -1 }; // the notes search
+  let freshNote = null; // a note just made: left empty, it disappears without an undo step
+  let dragNote = null, dragFolder = null;
+
+  const folderById = (id) => state.notes.folders.find((f) => f.id === id);
+  const noteById = (id) => state.notes.items.find((n) => n.id === id);
+  const childFolders = (parent) => state.notes.folders.filter((f) => (f.parent || null) === parent);
+  /** A folder without its own color takes its parent's. */
+  function folderColor(id) {
+    for (let f = folderById(id); f; f = folderById(f.parent)) if (f.color) return f.color;
+    return null;
+  }
+  function descendants(id) {
+    const out = [];
+    const walk = (p) => childFolders(p).forEach((f) => { out.push(f.id); walk(f.id); });
+    walk(id);
+    return out;
+  }
+  function folderPath(id) {
+    const names = [];
+    for (let f = folderById(id); f; f = folderById(f.parent)) names.unshift(f.name);
+    return names.join(' › ');
+  }
+  function syncUndoButtons() {
+    $('#undo-btn').disabled = !undoStack.length;
+    $('#redo-btn').disabled = !redoStack.length;
+  }
+  const FOLDER_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const STACK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
+  const icon = (svg, cls) => { const s = el('span', { class: cls }); s.innerHTML = svg; return s; };
+
+  // ----- Switching pages -----
+  function applyPage() {
+    document.body.dataset.page = page;
+    $('#calendar-page').hidden = page === 'notes';
+    $('#notes-page').hidden = page !== 'notes';
+    $('#page-calendar').setAttribute('aria-pressed', String(page === 'calendar'));
+    $('#page-notes').setAttribute('aria-pressed', String(page === 'notes'));
+  }
+  function setPage(p) {
+    if (p === page) return;
+    page = p;
+    sessionStorage.setItem('tally.page', p);
+    hideFolderMenu();
+    if (p === 'notes') {
+      if (findOpen()) closeFind();
+      closePicker();
+      cursor = null;
+    } else cont = null; // continuous month view rebuilds around the month it was on
+    applyPage();
+    window.scrollTo(0, 0);
+    render();
+  }
+  $('#page-calendar').addEventListener('click', () => setPage('calendar'));
+  $('#page-notes').addEventListener('click', () => setPage('notes'));
+  applyPage();
+
+  // ----- Drawing -----
+  function renderNotes() {
+    if (notesFolder && !folderById(notesFolder)) notesFolder = '';
+    renderFolderTree();
+    renderNoteGrid();
+  }
+
+  function renderFolderTree() {
+    const counts = {};
+    for (const n of state.notes.items) if (n.folder) counts[n.folder] = (counts[n.folder] || 0) + 1;
+    const rows = [folderRow(null, 0, state.notes.items.length)];
+    const walk = (parent, depth) => {
+      for (const f of childFolders(parent)) {
+        rows.push(folderRow(f, depth, counts[f.id] || 0));
+        if (f.open !== false) walk(f.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    $('#folder-tree').replaceChildren(...rows);
+  }
+
+  function folderRow(f, depth, count) {
+    const id = f ? f.id : '';
+    const kids = f ? childFolders(f.id).length : 0;
+    const open = f && f.open !== false;
+    const color = f ? folderColor(f.id) : null;
+    const row = el('div', {
+      class: 'folder-row' + (f ? '' : ' all') + (notesFolder === id && !ns.q ? ' current' : '') + (color ? ' colored' : ''),
+      role: 'treeitem', tabindex: '0', dataset: { id },
+      style: `--depth:${depth}` + (color ? `;--fc:${color}` : ''),
+      'aria-expanded': kids ? String(open) : null,
+      draggable: f ? 'true' : null,
+    },
+    kids ? el('button', {
+      type: 'button', class: 'folder-caret', tabindex: '-1',
+      'aria-label': open ? 'Collapse' : 'Expand',
+      onclick: (e) => { e.stopPropagation(); f.open = !open; persist(); renderFolderTree(); },
+    }, '›') : el('span', { class: 'folder-caret' }),
+    icon(f ? FOLDER_SVG : STACK_SVG, 'folder-icon'),
+    el('span', { class: 'folder-name' }, f ? f.name : 'All notes'),
+    el('span', { class: 'folder-count' }, count ? String(count) : ''),
+    f ? el('button', {
+      type: 'button', class: 'folder-more', tabindex: '-1', title: 'Folder options', 'aria-label': `Options for ${f.name}`,
+      onclick: (e) => { e.stopPropagation(); showFolderMenu(f, e.currentTarget); },
+    }, '⋯') : null);
+
+    row.addEventListener('click', () => selectFolder(id));
+    row.addEventListener('keydown', (e) => {
+      if (e.target !== row) return;
+      if (e.key === 'Enter') { e.preventDefault(); selectFolder(id); }
+      else if (e.key === 'F2' && f) { e.preventDefault(); renameFolder(f.id); }
+    });
+    if (f) row.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) renameFolder(f.id); });
+
+    // Drop notes and folders here ("All notes" takes them out of their folder).
+    if (f) row.addEventListener('dragstart', (e) => {
+      if (e.target !== row) return;
+      dragFolder = f.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', f.name);
+    });
+    row.addEventListener('dragover', (e) => {
+      if (!canDrop(id || null)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      row.classList.add('drop');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drop'));
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('drop');
+      if (!canDrop(id || null)) return;
+      const [note, folder] = [dragNote, dragFolder];
+      dragNote = dragFolder = null; // the dragged card may be redrawn away before its dragend
+      if (note) moveNote(note, id || null);
+      else if (folder) moveFolder(folder, id || null);
+    });
+    return row;
+  }
+  function canDrop(target) {
+    if (dragNote) { const n = noteById(dragNote); return !!n && (n.folder || null) !== target; }
+    if (dragFolder) {
+      const f = folderById(dragFolder);
+      return !!f && target !== f.id && (f.parent || null) !== target && !descendants(f.id).includes(target);
+    }
+    return false;
+  }
+  document.addEventListener('dragend', () => {
+    dragNote = dragFolder = null;
+    document.querySelectorAll('.folder-row.drop').forEach((n) => n.classList.remove('drop'));
+  });
+
+  function visibleNotes() {
+    let list = state.notes.items;
+    if (ns.q) { const re = notesRegex(false); list = list.filter((n) => re.test(n.text)); }
+    else if (notesFolder) list = list.filter((n) => n.folder === notesFolder);
+    return list.slice().sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  }
+
+  function renderNoteGrid() {
+    const grid = $('#notes-grid');
+    const f = folderById(notesFolder);
+    const title = $('#notes-title');
+    title.replaceChildren(ns.q ? 'Search results' : f ? folderPath(f.id) : 'All notes');
+    title.style.cssText = !ns.q && f && folderColor(f.id) ? `--fc:${folderColor(f.id)}` : '';
+    title.classList.toggle('colored', !ns.q && !!f && !!folderColor(f.id));
+    // Don't redraw under a note that's being typed in.
+    const active = document.activeElement;
+    if (active && active.classList && active.classList.contains('note-text') && grid.contains(active)) return;
+    const list = visibleNotes();
+    const showFolder = !!ns.q || !notesFolder;
+    grid.replaceChildren(...list.map((n) => noteCard(n, showFolder)));
+    if (!list.length) {
+      grid.append(el('p', { class: 'notes-empty' },
+        ns.q ? 'No notes match.' : 'No notes here yet. Click + Note (or press N) to add one.'));
+    }
+    paintNotesSearch();
+  }
+
+  function noteDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso), t = new Date();
+    if (d.toDateString() === t.toDateString()) return fmtClock(d);
+    const md = `${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+    return d.getFullYear() === t.getFullYear() ? md : `${md}, ${d.getFullYear()}`;
+  }
+
+  function noteCard(n, showFolder) {
+    const color = folderColor(n.folder);
+    const text = el('div', {
+      class: 'note-text', contenteditable: 'plaintext-only', spellcheck: 'true',
+      role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note',
+    });
+    text.textContent = n.text;
+    const date = el('span', { class: 'note-date', title: n.updated ? `Edited ${new Date(n.updated).toLocaleString()}` : '' }, noteDate(n.updated));
+    const foot = el('div', { class: 'note-foot', title: 'Drag onto a folder to move this note' },
+      showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null,
+      date,
+      el('button', {
+        type: 'button', class: 'note-del', title: 'Delete note', 'aria-label': 'Delete note',
+        onclick: () => deleteNote(n.id),
+      }, '×'));
+    const card = el('article', { class: 'sticky' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' }, text, foot);
+
+    // Drag by the bottom edge (the text itself is for selecting words).
+    foot.addEventListener('mousedown', (e) => { if (!e.target.closest('button')) card.draggable = true; });
+    card.addEventListener('dragstart', (e) => {
+      dragNote = n.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', n.text.slice(0, 80));
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => { dragNote = null; card.draggable = false; card.classList.remove('dragging'); });
+
+    // Typing saves as you go; leaving the note makes it one undo step.
+    let before = null, startText = '';
+    text.addEventListener('focus', () => {
+      before = JSON.stringify(state);
+      startText = (noteById(n.id) || n).text;
+      card.classList.add('editing');
+    });
+    text.addEventListener('input', () => {
+      const item = noteById(n.id);
+      if (!item) return;
+      item.text = text.innerText.replace(/\n$/, '');
+      item.updated = new Date().toISOString();
+      date.textContent = noteDate(item.updated);
+      clearTimeout(noteSaveTimer);
+      showSaving();
+      noteSaveTimer = setTimeout(persist, 400);
+      if (ns.q) { clearTimeout(nsPaintTimer); nsPaintTimer = setTimeout(paintNotesSearch, 150); }
+    });
+    text.addEventListener('blur', () => {
+      card.classList.remove('editing');
+      clearTimeout(noteSaveTimer);
+      const item = noteById(n.id);
+      if (!item) return;
+      const fresh = freshNote === n.id;
+      if (fresh) freshNote = null;
+      item.text = item.text.replace(/\s+$/, '');
+      if (!item.text.trim()) {
+        // An empty note doesn't stay. A new one goes as if it was never made.
+        state.notes.items = state.notes.items.filter((x) => x.id !== n.id);
+        if (fresh) undoStack.pop();
+        else { undoStack.push(before); redoStack.length = 0; }
+        card.remove();
+        if (!$('#notes-grid .sticky')) renderNoteGrid();
+      } else if (item.text !== startText && !fresh) {
+        undoStack.push(before);
+        if (undoStack.length > 100) undoStack.shift();
+        redoStack.length = 0;
+      }
+      persist();
+      syncUndoButtons();
+      renderFolderTree();
+    });
+    text.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); text.blur(); } });
+    return card;
+  }
+  let noteSaveTimer = null, nsPaintTimer = null;
+  document.addEventListener('mouseup', () => {
+    document.querySelectorAll('.sticky[draggable="true"]:not(.dragging)').forEach((c) => { c.draggable = false; });
+  });
+
+  // ----- Notes and folders -----
+  function selectFolder(id) {
+    notesFolder = id;
+    sessionStorage.setItem('tally.notesFolder', id);
+    if (ns.q) { ns.q = ''; $('#notes-search').value = ''; }
+    renderNotes();
+  }
+
+  function newNote() {
+    if (ns.q) { ns.q = ''; $('#notes-search').value = ''; }
+    const now = new Date().toISOString();
+    const n = { id: uid(), folder: notesFolder || null, text: '', created: now, updated: now };
+    mutate(() => { state.notes.items.push(n); });
+    freshNote = n.id;
+    const t = $(`.sticky[data-id="${n.id}"] .note-text`);
+    if (t) { t.focus(); t.scrollIntoView({ block: 'nearest' }); }
+  }
+  function deleteNote(id) {
+    if (!noteById(id)) return;
+    mutate(() => { state.notes.items = state.notes.items.filter((x) => x.id !== id); }, 'Deleted note');
+  }
+  function moveNote(id, folder) {
+    const n = noteById(id);
+    if (!n) return;
+    mutate(() => { n.folder = folder; }, folder ? `Moved to ${folderById(folder).name}` : 'Taken out of its folder');
+  }
+  function moveFolder(id, parent) {
+    const f = folderById(id);
+    if (!f) return;
+    mutate(() => {
+      f.parent = parent;
+      if (parent) folderById(parent).open = true;
+    }, parent ? `Moved into ${folderById(parent).name}` : 'Moved to the top');
+  }
+
+  function newFolder(parent) {
+    const f = { id: uid(), name: 'New folder', color: null, parent: parent || null, open: true };
+    mutate(() => {
+      state.notes.folders.push(f);
+      if (parent) folderById(parent).open = true;
+    });
+    selectFolder(f.id);
+    renameFolder(f.id);
+  }
+  function renameFolder(id) {
+    const f = folderById(id);
+    const name = $(`.folder-row[data-id="${id}"] .folder-name`);
+    if (!f || !name) return;
+    const row = name.closest('.folder-row');
+    row.draggable = false;
+    const input = el('input', { type: 'text', class: 'folder-rename', value: f.name, 'aria-label': 'Folder name', spellcheck: 'false' });
+    name.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const v = input.value.trim();
+      if (save && v && v !== f.name) mutate(() => { folderById(id).name = v; });
+      else renderNotes();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    for (const t of ['click', 'dblclick', 'mousedown']) input.addEventListener(t, (e) => e.stopPropagation());
+  }
+  function setFolderColor(id, color) {
+    hideFolderMenu();
+    mutate(() => { folderById(id).color = color; });
+  }
+  function deleteFolder(id) {
+    const f = folderById(id);
+    if (!f) return;
+    const ids = [id, ...descendants(id)];
+    const notes = state.notes.items.filter((n) => ids.includes(n.folder)).length;
+    const parts = [notes && `${notes} note${notes === 1 ? '' : 's'}`, ids.length > 1 && `${ids.length - 1} folder${ids.length === 2 ? '' : 's'}`].filter(Boolean);
+    if (parts.length && !confirm(`Delete "${f.name}" and the ${parts.join(' and ')} in it?`)) return;
+    mutate(() => {
+      state.notes.folders = state.notes.folders.filter((x) => !ids.includes(x.id));
+      state.notes.items = state.notes.items.filter((n) => !ids.includes(n.folder));
+    }, `Deleted folder "${f.name}"`);
+  }
+
+  // ----- Folder menu (⋯) -----
+  const folderMenu = $('#folder-menu');
+  function showFolderMenu(f, anchor) {
+    const item = (label, fn, cls) => el('button', { type: 'button', role: 'menuitem', class: cls || '', onclick: () => { hideFolderMenu(); fn(); } }, label);
+    const picker = el('input', { type: 'color', value: f.color || '#6fb3d9', 'aria-label': 'Any color' });
+    picker.addEventListener('change', () => setFolderColor(f.id, picker.value));
+    const isCustom = f.color && !FOLDER_COLORS.includes(f.color);
+    const custom = el('label', { class: 'swatch swatch-custom' + (isCustom ? ' on' : ''), title: 'Any color', style: isCustom ? `--sw:${f.color}` : '' }, picker);
+    folderMenu.replaceChildren(
+      item('New folder inside', () => newFolder(f.id)),
+      item('Rename', () => renameFolder(f.id)),
+      el('div', { class: 'folder-menu-label' }, 'Color'),
+      el('div', { class: 'folder-swatches' },
+        el('button', { type: 'button', class: 'swatch none' + (f.color ? '' : ' on'), title: 'No color (uses the folder above)', 'aria-label': 'No color', onclick: () => setFolderColor(f.id, null) }),
+        ...FOLDER_COLORS.map((c) => el('button', {
+          type: 'button', class: 'swatch' + (f.color === c ? ' on' : ''), style: `--sw:${c}`, 'aria-label': `Color ${c}`,
+          onclick: () => setFolderColor(f.id, c),
+        })),
+        custom),
+      item('Delete folder', () => deleteFolder(f.id), 'danger'));
+    const r = anchor.getBoundingClientRect();
+    folderMenu.style.left = `${Math.min(r.left, innerWidth - 230)}px`;
+    folderMenu.style.top = `${r.bottom + 4}px`;
+    folderMenu.hidden = false;
+  }
+  function hideFolderMenu() { folderMenu.hidden = true; }
+  document.addEventListener('mousedown', (e) => {
+    if (!folderMenu.hidden && !e.target.closest('.folder-menu, .folder-more')) hideFolderMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !folderMenu.hidden) { e.stopImmediatePropagation(); hideFolderMenu(); }
+  }, true);
+
+  $('#new-folder').addEventListener('click', () => newFolder(null));
+  $('#new-note').addEventListener('click', newNote);
+
+  // ----- Search (Ctrl+F on this page): every note, not the calendar -----
+  function notesRegex(global) {
+    let src = ns.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (ns.word) src = `(?<![\\p{L}\\p{N}_])${src}(?![\\p{L}\\p{N}_])`;
+    return new RegExp(src, (global ? 'g' : '') + (ns.matchCase ? '' : 'i') + 'u');
+  }
+  function paintNotesSearch() {
+    ns.ranges = [];
+    const hl = window.CSS && CSS.highlights;
+    if (hl) { hl.delete('note-find'); hl.delete('note-find-current'); }
+    const count = $('#ns-count');
+    if (!ns.q) { count.textContent = ''; ns.idx = -1; return; }
+    const re = notesRegex(true);
+    for (const t of $('#notes-grid').querySelectorAll('.note-text')) {
+      const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const m of node.data.matchAll(re)) {
+          if (!m[0]) continue;
+          const r = new Range();
+          r.setStart(node, m.index);
+          r.setEnd(node, m.index + m[0].length);
+          ns.ranges.push(r);
+        }
+      }
+    }
+    if (ns.idx >= ns.ranges.length) ns.idx = ns.ranges.length - 1;
+    if (hl && ns.ranges.length) hl.set('note-find', new Highlight(...ns.ranges));
+    paintCurrentNoteMatch();
+  }
+  function paintCurrentNoteMatch() {
+    const hl = window.CSS && CSS.highlights;
+    const n = ns.ranges.length;
+    if (hl) hl.delete('note-find-current');
+    if (hl && ns.idx >= 0) hl.set('note-find-current', new Highlight(ns.ranges[ns.idx]));
+    $('#ns-count').textContent = !n ? 'No matches' : ns.idx >= 0 ? `${ns.idx + 1} of ${n}` : `${n} match${n === 1 ? '' : 'es'}`;
+  }
+  function stepNotesMatch(dir) {
+    const n = ns.ranges.length;
+    if (!n) return;
+    ns.idx = ns.idx < 0 ? (dir > 0 ? 0 : n - 1) : (ns.idx + dir + n) % n;
+    paintCurrentNoteMatch();
+    const card = ns.ranges[ns.idx].startContainer.parentElement.closest('.sticky');
+    if (card) card.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  }
+  function clearNotesSearch() {
+    ns.q = '';
+    ns.idx = -1;
+    $('#notes-search').value = '';
+    renderNotes();
+  }
+  function openNotesSearch() {
+    const input = $('#notes-search');
+    input.focus();
+    input.select();
+  }
+  function setNsToggle(key, btn) {
+    ns[key] = !ns[key];
+    btn.setAttribute('aria-pressed', String(ns[key]));
+    ns.idx = -1;
+    if (ns.q) renderNotes();
+  }
+  const nsInput = $('#notes-search');
+  nsInput.addEventListener('input', () => { ns.q = nsInput.value; ns.idx = -1; renderNotes(); });
+  nsInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); stepNotesMatch(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); clearNotesSearch(); nsInput.blur(); }
+    else if (e.altKey && e.key.toLowerCase() === 'c') { e.preventDefault(); setNsToggle('matchCase', $('#ns-case')); }
+    else if (e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); setNsToggle('word', $('#ns-word')); }
+  });
+  $('#ns-case').addEventListener('click', () => setNsToggle('matchCase', $('#ns-case')));
+  $('#ns-word').addEventListener('click', () => setNsToggle('word', $('#ns-word')));
+  $('#ns-next').addEventListener('click', () => stepNotesMatch(1));
+  $('#ns-prev').addEventListener('click', () => stepNotesMatch(-1));
+
+  /** Keys on the notes page (not while typing in a box). */
+  function notesKeydown(e) {
+    const mod = e.ctrlKey || e.metaKey || e.altKey;
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); redo(); }
+    else if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undo(); }
+    else if (!mod && key === 'n') { e.preventDefault(); newNote(); }
+    else if (!mod && e.key === '?') $('#shortcuts-dialog').showModal();
+    else if (e.key === 'Escape' && ns.q) clearNotesSearch();
+    else if (e.key === 'F3' && ns.q) { e.preventDefault(); stepNotesMatch(e.shiftKey ? -1 : 1); }
+  }
 
   // ---------- Start ----------
   (async () => {

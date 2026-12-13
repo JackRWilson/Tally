@@ -26,14 +26,18 @@
   <header class="topbar">
     <div class="topbar-left">
       <span class="brand"><svg class="brand-logo" viewBox="160 26 344 264" aria-hidden="true"><path class="t" d="M177 62h119a12 12 0 0 1 12 12v199a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V117h-71a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12z"/><clipPath id="tally-leg"><rect x="322" y="0" width="200" height="300"/></clipPath><path class="tl" clip-path="url(#tally-leg)" d="M300 89.5h36l46 41" fill="none" stroke-width="55" stroke-linejoin="round"/><path class="cl" d="M384 131l88-72" fill="none" stroke-width="55" stroke-linecap="round"/></svg>Tally</span>
-      <button id="today-btn" class="btn btn-today" title="Go to today (T)">Today</button>
-      <div class="seg" role="group" aria-label="View">
+      <div class="seg page-switch" role="group" aria-label="Page">
+        <button id="page-calendar" class="seg-btn" title="Calendar">Calendar</button>
+        <button id="page-notes" class="seg-btn" title="Notes">Notes</button>
+      </div>
+      <button id="today-btn" class="btn btn-today cal-only" title="Go to today (T)">Today</button>
+      <div class="seg cal-only" role="group" aria-label="View">
         <button id="view-week" class="seg-btn" title="Week view (W)">Week</button>
         <button id="view-month" class="seg-btn" title="Month view (M)">Month</button>
         <button id="view-year" class="seg-btn" title="Year view (Y)">Year</button>
       </div>
     </div>
-    <div class="title-wrap">
+    <div class="title-wrap cal-only">
       <button id="prev-month" class="nav-arrow" title="Previous month (&larr;)" aria-label="Previous month">&#8249;</button>
       <div class="title-picker">
         <h1 class="month-title"><button id="month-title" class="title-btn" aria-haspopup="true" aria-expanded="false"
@@ -50,7 +54,7 @@
       <button id="next-month" class="nav-arrow" title="Next month (&rarr;)" aria-label="Next month">&#8250;</button>
     </div>
     <div class="topbar-right">
-      <div class="notif">
+      <div class="notif cal-only">
         <button id="notif-btn" class="btn btn-icon" title="Scheduled" aria-label="Scheduled"
           aria-haspopup="true" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -101,8 +105,35 @@
     </div>
   </div>
 
-  <main class="layout">
+  <main class="layout" id="calendar-page">
     <div id="calendar" class="calendar"></div>
+  </main>
+
+  <!-- Notes: quick sticky notes in folders, a page of its own -->
+  <main id="notes-page" class="notes-page" hidden>
+    <aside class="notes-side">
+      <div class="notes-side-head">
+        <span>Folders</span>
+        <button type="button" id="new-folder" class="btn btn-quiet" title="New folder">+ Folder</button>
+      </div>
+      <div id="folder-tree" class="folder-tree" role="tree" aria-label="Folders"></div>
+    </aside>
+    <section class="notes-main">
+      <div class="notes-head">
+        <h2 id="notes-title" class="notes-title"></h2>
+        <div class="notes-search" role="search">
+          <input id="notes-search" type="text" placeholder="Search notes (Ctrl+F)" aria-label="Search notes" autocomplete="off" spellcheck="false">
+          <button type="button" id="ns-case" class="find-toggle" aria-pressed="false" title="Match case (Alt+C)">Aa</button>
+          <button type="button" id="ns-word" class="find-toggle" aria-pressed="false" title="Match whole word (Alt+W)"><span class="find-word-icon">ab</span></button>
+          <span id="ns-count" class="find-count"></span>
+          <button type="button" id="ns-prev" class="find-btn" title="Previous match (Shift+Enter)" aria-label="Previous match">&#8593;&#xFE0E;</button>
+          <button type="button" id="ns-next" class="find-btn" title="Next match (Enter)" aria-label="Next match">&#8595;&#xFE0E;</button>
+        </div>
+        <button type="button" id="new-note" class="btn btn-primary" title="New note (N)">+ Note</button>
+      </div>
+      <div id="notes-grid" class="notes-grid"></div>
+    </section>
+    <div id="folder-menu" class="folder-menu" role="menu" hidden></div>
   </main>
 
   <!-- Seasonal theme: snow, petals, sparkles or leaves drifting over the page -->
@@ -120,7 +151,7 @@
         <div id="theme-menu" class="theme-menu" role="menu" hidden></div>
       </div>
     </div>
-    <button id="today-progress" class="sb-progress" title="Today's tasks (click to go to today)">
+    <button id="today-progress" class="sb-progress cal-only" title="Today's tasks (click to go to today)">
       <span class="sb-progress-label"></span>
       <span class="sb-bar" aria-hidden="true"></span>
     </button>
@@ -316,6 +347,16 @@
           <tr><td><kbd>Enter</kbd></td><td>Save and highlight the row below (type to fill it in, or move with the arrows)</td></tr>
           <tr><td><kbd>Tab</kbd> <span class="or">or</span> <kbd>Shift</kbd> + <kbd>Tab</kbd></td><td>Save and start a new task on the next (or previous) day</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
+        <h3>Notes</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>N</kbd></td><td>New note in the open folder</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>Search every note (Enter / Shift+Enter step through matches, Esc clears)</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Stop editing a note</td></tr>
+          <tr><td>Double-click a folder</td><td>Rename it (or use its &#8943; menu for colors, subfolders and delete)</td></tr>
+          <tr><td>Drag</td><td>Drag a note by its bottom edge onto a folder to move it; drag a folder onto another to nest it</td></tr>
         </table>
       </section>
       <section class="settings-section">

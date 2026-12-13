@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.20.0
+- Notes: a page of its own (Calendar | Notes switch at the top) for quick plain-text sticky notes
+- Folders on the left: nest folders inside folders, rename (double-click or ⋯ menu), pick a color (subfolders without one take their parent's), delete with undo
+- Drag a note by its bottom edge onto a folder to move it; drag a folder onto another to nest it (or onto All notes to bring it to the top)
+- Notes save as you type; leaving a note makes it one undo step, and an empty note disappears
+- Ctrl+F on the notes page searches every note (match case, whole word, Enter / Shift+Enter through matches); the calendar's Ctrl+F still searches only tasks
+- Notes are part of the saved data, so they're in the daily backups
+
 ## 1.19.2
 - Typing while a box is highlighted with the arrow keys writes straight into it: an empty row starts a new task, a task's wording is replaced (Esc cancels)
 - Enter after writing or editing a task saves it and highlights the row below instead of opening it: keep typing to fill it in, or move away with the arrow keys
