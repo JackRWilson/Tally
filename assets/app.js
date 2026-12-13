@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.17.4'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.18.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -283,6 +283,22 @@
     if (d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth()) d.setDate(t.getDate());
     setView(dateView(d));
   }
+  // Year view: the mouse wheel steps through years (down = next year).
+  // A short pause after each step so one trackpad flick doesn't skip several.
+  let wheelSum = 0, wheelIdle = null, wheelLockUntil = 0;
+  window.addEventListener('wheel', (e) => {
+    if (view.mode !== 'year' || e.ctrlKey || document.querySelector('dialog[open]') || (e.target.closest && e.target.closest('.picker, .notif-panel, .theme-menu'))) return;
+    e.preventDefault();
+    clearTimeout(wheelIdle);
+    wheelIdle = setTimeout(() => { wheelSum = 0; }, 250);
+    if (Date.now() < wheelLockUntil) return;
+    wheelSum += e.deltaY;
+    if (Math.abs(wheelSum) >= 60) {
+      goMonth(Math.sign(wheelSum));
+      wheelSum = 0;
+      wheelLockUntil = Date.now() + 450;
+    }
+  }, { passive: false });
   function goToday() {
     setView(dateView(new Date()));
   }
@@ -720,6 +736,8 @@
           type: 'button',
           class: 'mini-day' + (n ? (nd === n ? ' all-done' : ' has-tasks') : '') + (k === today ? ' today' : ''),
           dataset: { date: k },
+          // Brighter the more of the day got done: a faint tint with nothing done, full color when all are.
+          style: n ? `--fill:${Math.round(15 + 85 * (nd / n))}%` : null,
           title: n ? `${shortDate(k)}: ${nd} of ${n} done` : shortDate(k),
         }, String(d)));
       }
@@ -978,8 +996,20 @@
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      else if (e.key === 'Tab') { e.preventDefault(); finish(true); addOnDay(addDays(k, e.shiftKey ? -1 : 1)); }
     });
     input.addEventListener('blur', () => finish(true));
+  }
+
+  /** Tab: start typing a new task on another day (the next one; Shift+Tab the one before). */
+  function addOnDay(k) {
+    cursor = { k, i: itemsFor(k).length };
+    const go = dayEl(k) ? Promise.resolve() : setView(dateView(parseKey(k)));
+    go.then(() => {
+      paintCursor(true);
+      const slot = cursorEl();
+      if (slot && slot.classList.contains('slot')) startInlineAdd(k, slot);
+    });
   }
 
   /** Type straight into an empty row, like a spreadsheet. Enter adds and moves to the next row. */
@@ -1003,6 +1033,7 @@
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { finished = true; render(); }
+      else if (e.key === 'Tab') { e.preventDefault(); finish(false); addOnDay(addDays(k, e.shiftKey ? -1 : 1)); }
     });
     input.addEventListener('blur', () => finish(false));
     // Pasting a copied task into an empty row keeps its tag and time.
@@ -1972,6 +2003,7 @@
       if (cursorEl().classList.contains('task')) cycleTag(cursor.k, cursorEl());
     }
     else if (!mod && e.key === 'Enter' && hasCursor) { e.preventDefault(); cursorEnter(); }
+    else if (!mod && e.key === 'Tab' && hasCursor && onPage) { e.preventDefault(); addOnDay(addDays(cursor.k, e.shiftKey ? -1 : 1)); }
     else if (!mod && e.key === 'Enter' && onPage && view.mode !== 'year') toast('Click a day or task first');
     else if (!mod && e.key === 'Delete' && selectedList().length) { e.preventDefault(); removeMany(selectedList()); }
     else if (!mod && e.key === 'Delete' && hasCursor) { e.preventDefault(); cursorDelete(); }

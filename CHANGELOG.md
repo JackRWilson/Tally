@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.18.0
+- Year view: each day's color gets brighter with the share of its tasks done (4/6 is brighter than 1/5), not just all-or-nothing
+- Year view: the scroll wheel steps to the previous / next year
+- Tab on a highlighted task, or while typing one, starts a new task on the next day (Shift+Tab: the day before)
+- .gitignore tidied (the school spreadsheet is listed once, with the other personal data)
+
 ## 1.17.4
 - Spreadsheet importer reads semester tabs (e.g. "Fall 2024") as well as month tabs, skipping "(Online)" checklists and the "Blank Calendar" template
 - The school spreadsheet is kept out of git

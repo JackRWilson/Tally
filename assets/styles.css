@@ -453,8 +453,7 @@ button, input, select { font: inherit; color: inherit; }
   min-height: 22px; font-size: 12px; cursor: pointer; padding: 0; font-variant-numeric: tabular-nums;
 }
 .mini-day:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.mini-day.has-tasks { background: color-mix(in srgb, var(--done-bg) 35%, transparent); }
-.mini-day.all-done { background: var(--done-bg); }
+.mini-day.has-tasks, .mini-day.all-done { background: color-mix(in srgb, var(--done-bg) var(--fill, 35%), transparent); }
 :root:not([data-theme="dark"]) .mini-day.all-done { color: #202124; }
 .mini-day.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 
