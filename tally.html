@@ -131,6 +131,14 @@
     <section class="notes-main">
       <div class="notes-head">
         <h2 id="notes-title" class="notes-title"></h2>
+        <div class="seg notes-view" role="group" aria-label="Layout">
+          <button type="button" class="seg-btn" data-notes-view="sections" aria-label="Sections: full notes, then stickies" data-tip="Sections">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="7.5" height="6" rx="1.5"/><rect x="13" y="14" width="7.5" height="6" rx="1.5"/></svg>
+          </button>
+          <button type="button" class="seg-btn" data-notes-view="dynamic" aria-label="Dynamic: everything packed together" data-tip="Dynamic">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="7.5" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7.5" height="4.5" rx="1.5"/><rect x="13" y="4" width="7.5" height="5" rx="1.5"/><rect x="13" y="11.5" width="7.5" height="8.5" rx="1.5"/></svg>
+          </button>
+        </div>
         <div class="notes-search" role="search">
           <input id="notes-search" type="text" placeholder="Search notes (Ctrl+F)" aria-label="Search notes" autocomplete="off" spellcheck="false">
           <button type="button" id="ns-case" class="find-toggle" aria-pressed="false" title="Match case (Alt+C)">Aa</button>
@@ -434,6 +442,7 @@
           <tr><td>Click a full note</td><td>Open it (&#8249; Back returns to the folder)</td></tr>
           <tr><td>Drag a note</td><td>Onto a folder to move it (drag a sticky by its bottom edge); onto All notes to take it out of its folder</td></tr>
           <tr><td>Drag a folder</td><td>Onto another folder to put it inside; onto All notes to bring it back to the top</td></tr>
+          <tr><td>Layout buttons</td><td>Next to the search: Sections (full notes, then stickies) or Dynamic (everything packed together, full notes shown big)</td></tr>
           <tr><td>Hover the icons at the top</td><td>Shows which is Calendar and which is Notes</td></tr>
         </table>
       </section>

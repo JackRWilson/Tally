@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.21.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.22.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -77,7 +77,7 @@
       version: 7,
       tasks: {},          // { 'YYYY-MM-DD': [{ id, text, done, tag, time }] }
       recurring: [],      // [{ id, text, tag, time, freq, days, every, start, end, done:{}, skip:{} }]
-      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
+      settings: { theme: 'system', minRows: 8, continuous: false, autoTime: true, autoCap: true, notesView: 'sections', monthColors: DEFAULT_MONTH_COLORS.slice(), tags: clone(DEFAULT_TAGS) },
       meta: { lastBackupDate: null, lastBackupAt: null, importedSheet: null, seenAlerts: {} },
       // Notes page: folders nest (parent is another folder's id, or null at the top).
       notes: { folders: [], items: [] }, // folders [{ id, name, color, parent, open }], items [{ id, folder, text, created, updated }]
@@ -2719,6 +2719,16 @@
     }
     const list = visibleNotes();
     const showFolder = !!ns.q || !notesFolder;
+    masonryRO.disconnect();
+    syncNotesView();
+    if (state.settings.notesView === 'dynamic') {
+      // One packed board: stickies and full notes side by side, newest first,
+      // each as tall as its writing (full notes take two columns).
+      grid.replaceChildren(el('div', { class: 'notes-board' },
+        list.map((n) => (n.kind === 'page' ? pageTile(n, showFolder, true) : stickyCard(n, showFolder)))));
+      grid.querySelectorAll('.notes-board > *').forEach((c) => masonryRO.observe(c));
+    }
+    else {
     const pages = list.filter((n) => n.kind === 'page'), stickies = list.filter((n) => n.kind !== 'page');
     const section = (name, cls, items, make) => items.length
       ? [el('h3', { class: 'notes-section' }, name), el('div', { class: cls }, items.map((n) => make(n, showFolder)))]
@@ -2726,6 +2736,7 @@
     grid.replaceChildren(
       ...section('Notes', 'pages-grid', pages, pageTile),
       ...section('Stickies', 'stickies-grid', stickies, stickyCard));
+    }
     if (!list.length) {
       grid.append(el('p', { class: 'notes-empty' },
         ns.q ? 'No notes match.' : 'Nothing here yet. Click + Note (N) for a full note or + Sticky (S) for a quick one.'));
@@ -2779,11 +2790,11 @@
   }
 
   /** A full note shows as a page in the list; click it to open it. */
-  function pageTile(n, showFolder) {
+  function pageTile(n, showFolder, big) {
     const color = folderColor(n.folder);
     const [first, ...rest] = n.text.split('\n');
     const tile = el('article', {
-      class: 'page-tile' + (color ? ' colored' : ''), dataset: { id: n.id }, tabindex: '0', role: 'button',
+      class: 'page-tile' + (big ? ' big' : '') + (color ? ' colored' : ''), dataset: { id: n.id }, tabindex: '0', role: 'button',
       title: 'Open', style: color ? `--nc:${color}` : '',
     },
     el('div', { class: 'page-tile-title' }, first.trim() || 'Untitled'),
@@ -2795,6 +2806,32 @@
     tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tile) openPageNote(n.id); });
     makeDraggable(tile, n, null);
     return tile;
+  }
+
+  // Dynamic view: the board is a grid of 1px rows; each card spans as many rows
+  // as it is tall, so cards of any height pack together with no gaps.
+  const BOARD_GAP = 14;
+  const masonryRO = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const card = e.target;
+      card.style.gridRowEnd = `span ${Math.ceil(card.getBoundingClientRect().height) + BOARD_GAP}`;
+      // Fade the bottom only when a long full note is cut off.
+      const body = card.querySelector('.page-tile-body');
+      if (body) card.classList.toggle('clipped', body.scrollHeight > body.clientHeight + 1);
+    }
+  });
+  function syncNotesView() {
+    for (const b of document.querySelectorAll('[data-notes-view]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.notesView === (state.settings.notesView || 'sections')));
+    }
+  }
+  for (const b of document.querySelectorAll('[data-notes-view]')) {
+    b.addEventListener('click', () => {
+      if (state.settings.notesView === b.dataset.notesView) return;
+      state.settings.notesView = b.dataset.notesView;
+      persist();
+      renderNoteGrid();
+    });
   }
 
   /** An open full note: a whole page of plain text. */

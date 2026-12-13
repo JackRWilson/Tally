@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.22.0
+- Notes layout choice next to the search: Sections (as before) or Dynamic
+- Dynamic packs stickies and full notes together on one board, newest first: every card is as tall as its writing, full notes take two columns and show their text at close to full size, and everything re-packs as notes grow
+- Click a full note to open it big and edit; the layout you pick is remembered
+
 ## 1.21.0
 - Two kinds of notes: + Note (N) makes a full note that opens as a whole page (first line is its title), + Sticky (S) makes a quick sticky card
 - + Note and + Sticky sit above the folders; the folder panel runs to the bottom of the screen and scrolls when it's long

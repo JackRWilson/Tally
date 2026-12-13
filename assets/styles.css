@@ -808,13 +808,14 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-switch .seg-btn:first-child { border-radius: var(--radius-btn) 0 0 var(--radius-btn); }
 .page-switch .seg-btn:last-child { border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
 /* Name of the page on hover, quicker than a browser tooltip */
-.page-switch .seg-btn::after {
+.page-switch .seg-btn::after, .notes-view .seg-btn::after {
   content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30;
   transform: translate(-50%, -2px); padding: 4px 8px; border-radius: 6px; white-space: nowrap;
   background: var(--text); color: var(--page); font-size: 12px; font-weight: 400;
   opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s;
 }
-.page-switch .seg-btn:hover::after, .page-switch .seg-btn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
+.page-switch .seg-btn:hover::after, .page-switch .seg-btn:focus-visible::after,
+.notes-view .seg-btn:hover::after, .notes-view .seg-btn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .25s; }
 .notes-page { view-transition-name: cal; } /* only one page shows at a time: they slide like months do */
 .notes-page {
   flex: 1; display: grid; grid-template-columns: 240px 1fr; gap: 16px;
@@ -1009,3 +1010,24 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .sc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sc-tabs .seg-btn { padding: 4px 12px; font-size: 12px; }
 .sc-page[hidden] { display: none; }
+
+/* Notes layout switch (Sections / Dynamic) */
+.notes-view { overflow: visible; flex: none; }
+.notes-view .seg-btn { position: relative; display: flex; align-items: center; padding: 5px 9px; }
+.notes-view .seg-btn:first-child { border-radius: var(--radius-btn) 0 0 var(--radius-btn); }
+.notes-view .seg-btn:last-child { border-radius: 0 var(--radius-btn) var(--radius-btn) 0; }
+
+/* Dynamic: one packed board (1px rows; app.js sets each card's row span from its height) */
+.notes-board {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-auto-rows: 1px; column-gap: 14px; grid-auto-flow: row dense; align-items: start;
+}
+.notes-board > .page-tile.big { grid-column: span 2; }
+@media (max-width: 760px) { .notes-board > .page-tile.big { grid-column: auto; } }
+.page-tile.big { height: auto; min-height: 200px; max-height: 560px; border-top-width: 5px; }
+.page-tile.big .page-tile-title { padding: 18px 22px 6px; font-size: 20px; white-space: normal; }
+.page-tile.big .page-tile-body {
+  padding: 0 22px 8px; font-size: 14.5px; line-height: 1.6; color: var(--text); mask-image: none;
+}
+.page-tile.big.clipped .page-tile-body { mask-image: linear-gradient(to bottom, #000 82%, transparent); }
+.page-tile.big .note-foot { padding-left: 22px; }
