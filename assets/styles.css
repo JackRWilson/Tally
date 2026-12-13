@@ -2,18 +2,21 @@
 :root {
   --font: Arial, Helvetica, sans-serif;
   --month: #b6d7a8;           /* set per month by app.js */
-  --row-h: 22px;
+  --row-h: 25px;
   --radius: 10px;             /* day cards */
   --radius-sm: 6px;           /* rows, inputs */
   --radius-btn: 8px;
 
-  --page: #f3f3f3;
+  --page: #ebebeb;
   --cell: #ffffff;
   --cell-outside: #e9e9e9;    /* days outside the month: shaded */
-  --date-bar: #d9d9d9;
-  --date-bar-outside: #d0d0d0;
-  --grid: #ececec;
+  --date-bar: #d5d5d5;
+  --date-bar-outside: #cccccc;
+  --date-line: #bdbdbd;        /* edge under the date bar */
+  --grid: #dedede;             /* lines between task rows */
   --day-border: #c9c9c9;
+  --row-bg: #f7f7f7;           /* rows with a task, set apart from the card */
+  --hover: rgba(0, 0, 0, .07);
   --text: #202124;
   --text-dim: #6e6e6e;
   --accent: #1a73e8;
@@ -22,21 +25,24 @@
   --done-text: #3c4043;
   --surface: #ffffff;
   --shadow: 0 6px 24px rgba(0, 0, 0, .18);
-  --slot-bg: rgba(0, 0, 0, .035);
-  --check: #5f6368;                 /* checked box: neutral gray, not blue */   /* empty rows you type tasks into */
+  --slot-bg: rgba(0, 0, 0, .035);  /* empty rows you type tasks into */
+  --check: #5f6368;                 /* checked box: neutral gray, not blue */
   color-scheme: light;
 }
 
 /* In dark mode the month's own days are the plain dark cards and the
    spill-over days from other months are the shaded (greyer) ones. */
 :root[data-theme="dark"] {
-  --page: #161616;
-  --cell: #202020;
-  --cell-outside: #2d2d2d;
-  --date-bar: #2c2c2c;
-  --date-bar-outside: #393939;
-  --grid: #2b2b2b;
-  --day-border: #363636;
+  --page: #141414;
+  --cell: #1e1e1e;
+  --cell-outside: #2b2b2b;
+  --date-bar: #363636;
+  --date-bar-outside: #3e3e3e;
+  --date-line: #4a4a4a;
+  --grid: #333333;
+  --day-border: #383838;
+  --row-bg: #252526;
+  --hover: rgba(255, 255, 255, .07);
   --text: #e6e6e6;
   --text-dim: #959595;
   --accent: #8ab4f8;
@@ -45,7 +51,7 @@
   --done-text: #c8c8c8;
   --surface: #262626;
   --shadow: 0 6px 24px rgba(0, 0, 0, .5);
-  --slot-bg: rgba(0, 0, 0, .2);
+  --slot-bg: rgba(0, 0, 0, .22);
   --check: #bdbdbd;
   color-scheme: dark;
 }
@@ -253,10 +259,12 @@ button, input, select { font: inherit; color: inherit; }
 .day.outside .task .text { color: var(--text-dim); }
 
 .day-head {
+  /* Set apart from the first task: lighter bar, bold date, an edge and a small gap below. */
   background: var(--date-bar);
-  height: var(--row-h); line-height: var(--row-h);
+  border-bottom: 1px solid var(--date-line);
+  height: var(--row-h); line-height: calc(var(--row-h) - 1px);
   padding: 0 9px;
-  font-size: 12px;
+  font-size: 12px; font-weight: 700;
   display: flex; justify-content: space-between;
   user-select: none;
 }
@@ -266,7 +274,7 @@ button, input, select { font: inherit; color: inherit; }
 .day.today { border-color: var(--today-ring); box-shadow: 0 0 0 2px var(--today-ring); }
 .day.today .day-head { background: var(--month); color: #202124; font-weight: 700; }
 
-.tasks { list-style: none; margin: 0; padding: 2px 0 4px; flex: 1; position: relative; display: flex; flex-direction: column; }
+.tasks { list-style: none; margin: 0; padding: 4px 0 4px; flex: 1; position: relative; display: flex; flex-direction: column; }
 /* If a day is taller than its rows (e.g. a neighbour has a wrapped task),
    the empty rows share the extra height instead of leaving one big gap. */
 .slot { flex: 1 1 auto; }
@@ -283,12 +291,13 @@ button, input, select { font: inherit; color: inherit; }
 .task::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: 3px; z-index: -1;
 }
-.task:hover::after { background: color-mix(in srgb, var(--text) 4%, transparent); } /* faint grey: just shows what a click hits */
+.task { background: var(--row-bg); }
+.task:hover::after { background: var(--hover); } /* grey, never blue: just shows what a click hits */
 .task.done::after { background: var(--done-bg); }
 
 .task input[type="checkbox"] {
   appearance: none; -webkit-appearance: none;
-  margin: 4px 6px 0 9px; flex: none; cursor: pointer;
+  margin: 6px 6px 0 9px; flex: none; cursor: pointer;
   width: 13px; height: 13px; border-radius: 3px;
   border: 1.5px solid var(--text-dim); background: var(--cell);
   display: grid; place-content: center;
@@ -302,20 +311,20 @@ button, input, select { font: inherit; color: inherit; }
 .task input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .task .time {
   /* Small tinted pill so the time stands apart from the task text. */
-  flex: none; margin: 3px 5px 0 0; padding: 0 5px; border-radius: 999px;
+  flex: none; margin: 5px 5px 0 0; padding: 0 5px; border-radius: 999px;
   font-size: 10px; line-height: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--tag, var(--accent)); background: color-mix(in srgb, var(--tag, var(--accent)) 16%, transparent);
 }
 .task .text {
-  flex: 1; min-width: 0; padding: 3px 8px 3px 0; line-height: 15px; font-size: 12px;
+  flex: 1; min-width: 0; padding: 5px 8px 5px 0; line-height: 15px; font-size: 12px;
   overflow-wrap: anywhere; cursor: pointer;
 }
-.task .rep { color: var(--text-dim); font-size: 11px; padding: 3px 8px 0 0; flex: none; }
+.task .rep { color: var(--text-dim); font-size: 11px; padding: 5px 8px 0 0; flex: none; }
 
 .task.done .text { text-decoration: line-through; color: var(--text-dim); }
 .task.done .time { color: var(--done-text); background: color-mix(in srgb, var(--done-text) 12%, transparent); }
-.task .notes-mark { flex: none; color: var(--text-dim); font-size: 12px; line-height: 15px; padding-top: 3px; margin-right: 5px; }
-.task .task-tag { width: 4px; height: 13px; margin: 4px 9px 0 0; }
+.task .notes-mark { flex: none; color: var(--text-dim); font-size: 12px; line-height: 15px; padding-top: 5px; margin-right: 5px; }
+.task .task-tag { width: 4px; height: 13px; margin: 6px 9px 0 0; }
 /* Once a task is checked off its urgency doesn't matter: the pill goes soft gray
    so it never clashes with the month's check-off color. */
 .task.done .task-tag { background: color-mix(in srgb, var(--text) 30%, transparent); }
@@ -323,7 +332,7 @@ button, input, select { font: inherit; color: inherit; }
 .slot { cursor: text; background: var(--slot-bg); }
 .slot:hover::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: var(--hover);
 }
 .slot input {
   width: calc(100% - 8px); margin: 1px 4px; border: 0; border-radius: var(--radius-sm);

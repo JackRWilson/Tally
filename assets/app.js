@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.11.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.11.4'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -351,7 +351,7 @@
       startKey = addDays(dateKey(vd), -vd.getDay());
       weeks = 1;
       // One week gets the whole screen: enough rows to reach the bottom bar.
-      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 22));
+      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 25));
       $('#month-title').textContent = weekTitle(startKey);
     } else {
       const first = new Date(y, m, 1);
@@ -457,6 +457,7 @@
     const li = el('li', {
       class: 'task' + (it.done ? ' done' : ''),
       draggable: 'true',
+      style: tag ? `--tag:${tag.color}` : null, // the time pill uses the tag's color
       dataset: { id: it.id, kind: it.kind },
       title: [[tag ? tag.name : '', it.kind === 'rec' ? describeRule(it.rule) : ''].filter(Boolean).join(' · '), it.notes || '']
         .filter(Boolean).join('\n') || null,
@@ -698,7 +699,7 @@
 
   /** Type straight into an empty row, like a spreadsheet. Enter adds and moves to the next row. */
   function startInlineAdd(k, slot) {
-    const input = el('input', { type: 'text', placeholder: 'New task', 'aria-label': `New task for ${shortDate(k)}` });
+    const input = el('input', { type: 'text', 'aria-label': `New task for ${shortDate(k)}` });
     slot.replaceChildren(input);
     input.focus();
     let finished = false;

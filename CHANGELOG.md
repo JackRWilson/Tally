@@ -3,6 +3,17 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.11.4
+- Date bars stand out more from the first task: lighter, bold, with an edge and a small gap
+
+## 1.11.3
+- A task's time pill uses its tag's color
+
+## 1.11.2
+- Clearer lines between tasks, stronger hover, a little more space per row
+- Task rows set apart from the day card; darker, VS Code-like neutrals
+- No "New task" placeholder while typing
+
 ## 1.11.1
 - Checked-off tasks show their tag pill in soft gray, so it doesn't clash with the month color
 - Softer, less neon tag colors
