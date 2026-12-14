@@ -3,6 +3,15 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.26.0
+- Recently deleted (bottom of the folder list): deleted notes and folders are kept for 30 days and can be restored or deleted forever; dropping a note on it deletes it
+- Checklists: "[] " starts a ☐ item, click the box to tick it (done items are struck through); Enter, Tab and Backspace work like bullets
+- Quick sticky: press Q on the calendar to jot something down; it's saved to Unfiled when the box closes (Discard throws it away)
+- Links in notes are underlined and open with Ctrl+click; "# " lines show as headings
+- Each note's ⋯ menu: star, its own color (over the folder's), download as Markdown, delete
+- Custom order: drag a note onto another to put it there (the sort switches to Custom order)
+- Download a folder from its ⋯ menu, or all notes from Notes settings, as Markdown
+
 ## 1.25.0
 - Star a note or sticky with the ☆ in its top-right corner: starred notes stay at the top of every list (whatever the sort), and all of them are listed under Starred, below All notes
 - Drop a note on Starred to star it; new notes made there start starred

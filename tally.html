@@ -343,7 +343,7 @@
           <input id="nset-autocap" type="checkbox">
         </label>
         <label class="field inline check-field">
-          <span>Automatic bullets <span class="info" tabindex="0" role="note" aria-label="Type - and a space to start a bullet. Enter makes the next bullet, Enter on an empty bullet goes back to plain text, Tab and Shift+Tab indent." data-tip="Type - and a space to start a bullet. Enter makes the next bullet, Enter on an empty bullet goes back to plain text, Tab and Shift+Tab indent.">i</span></span>
+          <span>Automatic lists <span class="info" tabindex="0" role="note" aria-label="Type - and a space for a bullet, or [] and a space for a checkbox (click it to tick). Enter makes the next one, Enter on an empty one goes back to plain text, Tab and Shift+Tab indent." data-tip="Type - and a space for a bullet, or [] and a space for a checkbox (click it to tick). Enter makes the next one, Enter on an empty one goes back to plain text, Tab and Shift+Tab indent.">i</span></span>
           <input id="nset-bullets" type="checkbox">
         </label>
       </section>
@@ -357,8 +357,27 @@
           </select>
         </label>
       </section>
+      <section class="settings-section">
+        <h3>Export <span class="info" tabindex="0" role="note" aria-label="One Markdown file with a heading per folder. Single notes and folders can be downloaded from their ⋯ menus." data-tip="One Markdown file with a heading per folder. Single notes and folders can be downloaded from their ⋯ menus.">i</span></h3>
+        <button type="button" id="nset-export" class="btn">Download all notes (.md)</button>
+      </section>
       <div class="dialog-actions">
         <div class="right"><button class="btn btn-primary">Done</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Quick sticky (Q on the calendar) -->
+  <dialog id="quick-dialog" class="dialog quick-dialog">
+    <form method="dialog">
+      <h2>Quick sticky</h2>
+      <div id="quick-text" class="note-text quick-text" contenteditable="plaintext-only" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Quick sticky"></div>
+      <div class="dialog-actions">
+        <span class="quick-hint">Saved to Unfiled when you close it · Ctrl+Enter</span>
+        <div class="right">
+          <button type="button" id="quick-discard" class="btn btn-quiet">Discard</button>
+          <button class="btn btn-primary">Save</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -379,6 +398,7 @@
         <table class="shortcuts">
           <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Previous / next month, week or year (when no task is highlighted)</td></tr>
           <tr><td><kbd>T</kbd></td><td>Go to today</td></tr>
+          <tr><td><kbd>Q</kbd></td><td>Quick sticky: jot something down without leaving the calendar (saved to Unfiled in Notes)</td></tr>
           <tr><td><kbd>W</kbd> <span class="or">or</span> <kbd>M</kbd> <span class="or">or</span> <kbd>Y</kbd></td><td>Week, month or year view</td></tr>
           <tr><td>Scroll wheel</td><td>In year view: previous / next year</td></tr>
           <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>Find: Enter / Shift+Enter (or F3) for next / previous, Alt+C match case, Alt+W whole word</td></tr>
@@ -455,6 +475,7 @@
           <tr><td><kbd>Enter</kbd></td><td>On a bullet: start the next one. On an empty bullet: back to plain text</td></tr>
           <tr><td><kbd>Tab</kbd> <span class="or">or</span> <kbd>Shift</kbd> + <kbd>Tab</kbd></td><td>Indent a bullet into a sub-bullet, or bring it back out</td></tr>
           <tr><td><kbd>Backspace</kbd></td><td>Right after a bullet: remove it (or step out one level)</td></tr>
+          <tr><td><kbd>[</kbd><kbd>]</kbd> then <kbd>Space</kbd></td><td>Start a checklist item (&#9744;). Click the box to tick it</td></tr>
           <tr><td><kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>New line without a bullet</td></tr>
         </table>
       </section>
@@ -492,6 +513,11 @@
           <tr><td>Sort button (&#8645;)</td><td>Sort by newest, oldest, recently edited, title, length or tag, and show only one tag</td></tr>
           <tr><td>Dot in a note's corner</td><td>Click it to change the note's tag (the same tags as the calendar; new notes start as Normal)</td></tr>
           <tr><td>&#9734; in a note's corner</td><td>Star it: starred notes stay at the top of every list, and all of them are under Starred (dropping a note on Starred stars it too)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + click a link</td><td>Open it in a new tab (links are underlined)</td></tr>
+          <tr><td><kbd>#</kbd> then <kbd>Space</kbd></td><td>A heading line (## and ### for smaller ones)</td></tr>
+          <tr><td>Drag a note onto another</td><td>Put it there (switches the sort to Custom order)</td></tr>
+          <tr><td>&#8943; on a note</td><td>Star, its own color, download as Markdown, delete</td></tr>
+          <tr><td>Recently deleted</td><td>Deleted notes and folders stay 30 days: restore them from there. Drop a note on it to delete it</td></tr>
           <tr><td>Unfiled</td><td>Notes that aren't in a folder. Drop a note here to take it out of its folder</td></tr>
           <tr><td>Layout buttons</td><td>Next to the search: Sections (full notes, then stickies) or Dynamic (everything packed together, full notes shown big)</td></tr>
           <tr><td>Hover the icons at the top</td><td>Shows which is Calendar and which is Notes</td></tr>
