@@ -16,6 +16,7 @@ computer.
 import json
 import os
 import re
+import secrets
 import sys
 import threading
 import webbrowser
@@ -51,6 +52,16 @@ def read_sync():
         return json.loads(SYNC_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"version": 0, "state": None}
+
+
+def new_id():
+    """An id like the page makes: time in base 36 plus a few random characters."""
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    n, out = int(dt.datetime.now().timestamp() * 1000), ""
+    while n:
+        n, r = divmod(n, 36)
+        out = digits[r] + out
+    return out + "".join(secrets.choice(digits) for _ in range(6))
 
 
 def write_sync(doc):
@@ -169,6 +180,35 @@ class Handler(SimpleHTTPRequestHandler):
                            "at": dt.datetime.now().isoformat(timespec="seconds")}
                     write_sync(doc)
                 return self._json(200, {"version": doc["version"]})
+
+            if url.path == "/api/quick-note":
+                # A sticky from the Quick Sticky window (the hotkey): added straight to
+                # the synced copy in one go, so it's saved even if the window is closed
+                # right away. Open pages pick it up on their next sync.
+                if not self._origin_ok():
+                    return self._json(403, {"error": "forbidden"})
+                body = json.loads(self._read_body())
+                text = body.get("text") if isinstance(body, dict) else None
+                if not isinstance(text, str) or not text.strip():
+                    return self._json(400, {"error": "empty"})
+                tag = body.get("tag")
+                tag = tag if isinstance(tag, str) and 0 < len(tag) <= 40 else "normal"
+                with sync_lock:
+                    doc = read_sync()
+                    state = doc.get("state")
+                    if not isinstance(state, dict):
+                        return self._json(409, {"error": "Open Tally once first, so there is something to add the sticky to."})
+                    notes = state.get("notes") if isinstance(state.get("notes"), dict) else {}
+                    items = notes.get("items") if isinstance(notes.get("items"), list) else []
+                    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                    items.append({"id": new_id(), "kind": "sticky", "folder": None, "starred": bool(body.get("starred")),
+                                  "tag": tag, "text": text.rstrip(), "created": now, "updated": now})
+                    notes["items"] = items
+                    state["notes"] = notes
+                    doc = {"version": doc.get("version", 0) + 1, "state": state,
+                           "at": dt.datetime.now().isoformat(timespec="seconds")}
+                    write_sync(doc)
+                return self._json(200, {"ok": True})
 
             if url.path == "/api/backup":
                 if origin != ORIGIN:

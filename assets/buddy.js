@@ -129,7 +129,7 @@
         <path d="M0 -18 L10 -5 L-10 -5Z" fill="#3f9a5a" stroke="#2e7a44" stroke-linejoin="round"/>
         <path d="M0 -11 L13 2.5 L-13 2.5Z" fill="#3f9a5a" stroke="#2e7a44" stroke-linejoin="round"/>
         <path d="M0 -3 L15.5 11 L-15.5 11Z" fill="#3f9a5a" stroke="#2e7a44" stroke-linejoin="round"/>
-        <path d="M0 -24.5 l1.6 3.4 3.7 .4 -2.8 2.5 .8 3.7 -3.3 -1.9 -3.3 1.9 .8 -3.7 -2.8 -2.5 3.7 -.4z" fill="#f6d55c" stroke="#d9b43a" stroke-width=".7"/>
+        <path class="bd-star" d="M0 -24.5 l1.6 3.4 3.7 .4 -2.8 2.5 .8 3.7 -3.3 -1.9 -3.3 1.9 .8 -3.7 -2.8 -2.5 3.7 -.4z" fill="#f6d55c" stroke="#d9b43a" stroke-width=".7"/>
         <circle class="bd-orn" cx="-10" cy="9" r="1.6" fill="#d9434f"/><circle class="bd-orn" cx="10" cy="9" r="1.6" fill="#f6d55c"/>
         <circle class="bd-orn" cx="-4.5" cy="-7.5" r="1.4" fill="#6fb3e0"/><circle class="bd-orn" cx="5" cy="-1" r="1.4" fill="#d9434f"/>`,
     },
@@ -199,9 +199,21 @@
   const puddleEl = fxLayer.querySelector('.bd-puddle'), flyEl = fxLayer.querySelector('.bd-fly');
   const wings = [...fxLayer.querySelectorAll('.bd-wing')];
 
-  // Where a night cap sits on each character (x, y, tilt).
-  const CAP = [[0, -24, -12], [0, -13, -10], [0, -15.5, -12], [0, -17, -8], [0, -15, -12], [0, -13.5, -12],
-    [0, -21, -10], [0, -16, -12], [0, -19, -10], [0, -9, -12], [0, -9, -12], [0, -21, -10]];
+  // How the night cap sits on each character: x, y (where the brim goes), tilt, size.
+  const CAP = [
+    [0, -15.5, -8, 0.95],  // snowman (the top hat comes off for it)
+    [0, -12.5, -6, 1.2],   // heart: across both bumps
+    [0, -13.5, -6, 1.25],  // clover
+    [0, -12, -5, 1.1],     // raindrop: over the tip
+    [0, -14.5, -8, 1.05],  // flower: on the top petal
+    [0, -11.5, -8, 1.3],   // beach ball
+    [0, -14, -5, 1],       // firework: over the cone
+    [0, -14.5, -8, 1.05],  // ice cream: over the cherry
+    [0, -13.5, -6, 0.95],  // maple leaf: on the top lobe
+    [0, -7.5, -6, 1.3],    // pumpkin: over the stem
+    [0, -7, -6, 1.05],     // turkey
+    [0, -11.5, -5, 1.1],   // tree (the star comes off for it)
+  ];
 
   let ch = CHARACTERS[new Date().getMonth()], month = -1;
   function setMonth(m) {
@@ -214,8 +226,8 @@
     hatG.innerHTML = ch.hat || '';
     extraG.innerHTML = ch.extra || '';
     svg.style.setProperty('--bd-limb', ch.limb || '');
-    const [cx, cy, ct] = CAP[m];
-    capG.setAttribute('transform', `translate(${cx} ${cy}) rotate(${ct})`);
+    const [cx, cy, ct, cs] = CAP[m];
+    capG.setAttribute('transform', `translate(${cx} ${cy}) rotate(${ct}) scale(${cs})`);
     shownFace = null;
     shadesGoal = 0; shadesAmt = 0;
     if (!first) {
@@ -834,7 +846,9 @@
       shadesG.setAttribute('transform', `translate(${ch.face[0]} ${(ch.face[1] - (1 - shadesAmt) * 10).toFixed(2)}) scale(${ch.face[2]})`);
       shadesG.setAttribute('opacity', Math.min(1, shadesAmt * 1.5).toFixed(2));
     }
-    capG.style.display = prop === 'cap' || (mode === 'calm' && act === 'sleep') ? '' : 'none';
+    const capped = prop === 'cap' || (mode === 'calm' && act === 'sleep');
+    capG.style.display = capped ? '' : 'none';
+    svg.classList.toggle('bd-capped', capped); // the night cap replaces a hat or star
     mugG.style.display = prop === 'mug' ? '' : 'none';
     stickyG.style.display = prop === 'sticky' ? '' : 'none';
     // Held things stay upright whatever the arm is doing.

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick Sticky</title>
+  <link rel="icon" href="assets/tally-logo.svg" type="image/svg+xml">
+  <!-- Quick Sticky window, opened by the hotkey from anywhere on the PC
+       (tools/quick-sticky-shortcut.ps1). Saves straight to the synced copy. -->
+  <style>
+    :root {
+      --bg: #f3f2ee; --card: #fff8c9; --text: #2b2a28; --dim: #77756e; --line: rgba(0, 0, 0, .12);
+      --accent: #5b6fd0; color-scheme: light;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+    :root[data-theme="dark"] { --bg: #18191c; --card: #3a3726; --text: #ecebe6; --dim: #a19f95; --line: rgba(255, 255, 255, .12); --accent: #9aa8f0; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+    body { display: flex; flex-direction: column; padding: 12px; gap: 10px; }
+    h1 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    h1 img { width: 18px; height: 18px; }
+    textarea {
+      flex: 1; width: 100%; resize: none; border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+      background: var(--card); color: var(--text); font: 15px/1.45 inherit; font-family: inherit; outline: none;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+    }
+    textarea:focus { border-color: var(--accent); }
+    .opts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chip { border: 1.5px solid transparent; border-radius: 99px; padding: 3px 10px; font: inherit; font-size: 13px; cursor: pointer;
+      color: var(--text); background: color-mix(in srgb, var(--c) 18%, transparent); }
+    .chip.on { background: var(--c); color: #fff; }
+    .star { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--dim); padding: 0 4px; }
+    .star.on { color: #e0a43a; }
+    .spacer { flex: 1; }
+    .btn { border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; background: transparent; color: var(--text); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .hint { font-size: 12px; color: var(--dim); }
+    .msg { font-size: 13px; color: #c5221f; }
+    :root[data-theme="dark"] .msg { color: #f28b82; }
+  </style>
+</head>
+<body>
+  <h1><img src="assets/tally-logo.svg" alt="">Quick Sticky</h1>
+  <textarea id="text" placeholder="Jot it down…" autofocus spellcheck="true"></textarea>
+  <div class="opts">
+    <button id="star" class="star" type="button" aria-pressed="false" title="Star">★</button>
+    <div id="tags" class="opts"></div>
+  </div>
+  <div class="opts">
+    <span class="hint">Ctrl+Enter or Esc saves it to Unfiled</span>
+    <span class="spacer"></span>
+    <span id="msg" class="msg" hidden></span>
+    <button id="discard" class="btn" type="button">Discard</button>
+    <button id="save" class="btn primary" type="button">Save</button>
+  </div>
+  <script src="assets/core.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const $ = (s) => document.querySelector(s);
+    const DEFAULT_TAGS = [{ id: 'urgent', name: 'Urgent', color: '#d0675f' }, { id: 'normal', name: 'Normal', color: '#6f9bd1' }, { id: 'relaxed', name: 'Relaxed', color: '#6cb383' }];
+    let settings = {}, tags = DEFAULT_TAGS, tag = 'normal', starred = false, done = false;
+
+    // Settings (tags, theme, capitals) come from the synced copy.
+    fetch('/api/sync', { cache: 'no-store' }).then((r) => r.json()).then((doc) => {
+      settings = doc?.state?.settings || {};
+      if (Array.isArray(settings.tags) && settings.tags.length) tags = settings.tags;
+      if (!tags.some((t) => t.id === tag)) tag = tags[0].id;
+      applyTheme(); renderTags();
+    }).catch(() => {});
+    function applyTheme() {
+      const t = settings.theme || 'system';
+      const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t.endsWith('dark');
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    }
+    function renderTags() {
+      $('#tags').replaceChildren(...tags.map((t) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip' + (t.id === tag ? ' on' : ''); b.textContent = t.name;
+        b.style.setProperty('--c', t.color);
+        b.addEventListener('click', () => { tag = t.id; renderTags(); $('#text').focus(); });
+        return b;
+      }));
+    }
+    applyTheme(); renderTags();
+    $('#star').addEventListener('click', () => {
+      starred = !starred;
+      $('#star').classList.toggle('on', starred); $('#star').setAttribute('aria-pressed', String(starred));
+      $('#text').focus();
+    });
+
+    function body() {
+      let text = $('#text').value.replace(/\s+$/, '');
+      if (settings.notesAutoCap !== false && window.TallyCore) text = TallyCore.capitalize(text);
+      return JSON.stringify({ text, tag, starred });
+    }
+    const close = () => { done = true; window.close(); };
+    async function save() {
+      if (done) return;
+      if (!$('#text').value.trim()) return close();
+      try {
+        const res = await fetch('/api/quick-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body() });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Tally said ${res.status}`);
+        close();
+      } catch (e) {
+        $('#msg').textContent = e.message.includes('fetch') ? 'Couldn’t reach Tally. Is it running?' : e.message;
+        $('#msg').hidden = false;
+      }
+    }
+    $('#save').addEventListener('click', save);
+    $('#discard').addEventListener('click', close);
+    addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || e.key === 'Escape') { e.preventDefault(); save(); }
+    });
+    // Closed with the window's X: still save what was written.
+    addEventListener('pagehide', () => {
+      if (done || !$('#text').value.trim()) return;
+      navigator.sendBeacon('/api/quick-note', new Blob([body()], { type: 'text/plain' }));
+    });
+    $('#text').focus();
+  })();
+  </script>
+</body>
+</html>

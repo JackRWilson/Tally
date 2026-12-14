@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.30.0
+- Quick Sticky from anywhere on the PC: a hotkey (Ctrl+Alt+N by default) opens a small window; Ctrl+Enter, Esc or closing it saves the sticky to Notes > Unfiled, and an open Tally tab picks it up within seconds. Set it up with `tools/quick-sticky-shortcut.ps1`
+- Buddy: the night cap fits each character properly (sized to its head; the snowman's top hat and the tree's star come off for it)
+
 ## 1.29.2
 - Buddy stays in front of the calendar while it slides from month to month (it was half hidden behind the tasks)
 - September's maple leaf is broader, with big lower lobes

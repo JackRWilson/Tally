@@ -7,6 +7,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 - [Features](#features)
 - [Run it on your PC](#run-it-on-your-pc)
 - [Start it automatically with Windows](#start-it-automatically-with-windows)
+- [Quick Sticky hotkey (optional)](#quick-sticky-hotkey-optional)
 - [Set up the iPhone app (optional)](#set-up-the-iphone-app-optional)
 - [Data and backups](#data-and-backups)
 - [Importing an old Google Sheet](#importing-an-old-google-sheet)
@@ -31,7 +32,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 - **Lists:** stars, tags, per-note colors, and sorting (newest, last edited, title, length, tag, or your own order).
 - **Writing aids:** automatic bullets and checklists, autocorrect, first-word capitals, links and headings.
 - **Split a note:** Ctrl+Shift+− splits a note in two at the cursor.
-- **Quick Sticky:** press `Q` on the calendar to jot a sticky without leaving it.
+- **Quick Sticky:** press `Q` on the calendar to jot a sticky without leaving it, or set up a [hotkey](#quick-sticky-hotkey-optional) that works anywhere on your PC.
 - **Recently Deleted:** keeps deleted notes for 30 days. You can also export notes as Markdown.
 
 ### iPhone app (optional)
@@ -85,6 +86,24 @@ To skip the launcher after every restart, have Windows start the helper when you
 From then on, the helper starts every time you sign in, and the bookmark works straight away.
 
 > **After updating Tally** (a `git pull` or new download), restart the helper so it picks up the new code. Either sign out and back in, or end `pythonw.exe` in Task Manager and double-click the Startup shortcut.
+
+---
+
+## Quick Sticky hotkey (optional)
+
+Jot a sticky note from anywhere on your PC, even when Tally isn't open. Press the hotkey, type, then press **Ctrl+Enter** (or Esc, or just close the window). The note goes to **Notes → Unfiled**.
+
+Set it up once from the Tally folder:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1
+```
+
+This adds a **Tally Quick Sticky** shortcut to your Start Menu with the hotkey **Ctrl+Alt+N**.
+- **A different key:** add `-Hotkey "CTRL+ALT+S"`.
+- **Remove it:** add `-Remove`.
+- **Needs:** the helper running (see [Start it automatically](#start-it-automatically-with-windows)), plus Chrome or Edge.
+- **If the hotkey doesn't respond at first:** sign out and back in once so Windows picks it up.
 
 ---
 
@@ -164,11 +183,13 @@ This writes `assets/import-data.js` (also gitignored). Tally imports it automati
 | --- | --- |
 | `tally.html` | The PC app (calendar and notes) |
 | `mobile.html`, `sw.js` | The iPhone app and its offline cache |
+| `quick.html` | The Quick Sticky window (hotkey) |
 | `assets/app.js` | PC app logic |
 | `assets/mobile.js` | Phone app logic |
 | `assets/core.js` | Shared date, repeat and time-parsing helpers |
 | `assets/sync.js` | Three-way merge sync between devices |
 | `tools/serve.py` | Local helper: serves the app, backups and the sync API |
+| `tools/quick-sticky-shortcut.ps1` | Makes the Quick Sticky hotkey shortcut |
 | `tools/import_xlsx.py` | One-time importer for an old Google Sheet |
 | `Open Tally.cmd` | Starts the helper and opens the app |
 | `CHANGELOG.md` | What changed in each version |
