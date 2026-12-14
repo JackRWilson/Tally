@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.26.3
+- Recently Deleted: Delete forever and Empty (with a trash can) are proper buttons; when it was deleted sits on the left and the days left are centred over Restore
+
+## 1.26.2
+- "All Notes" and "Recently Deleted" are capitalized
+- Recently Deleted cards: days left on the right, Delete forever at the bottom left, Restore at the bottom right
+
 ## 1.26.1
 - Fixed: opening Settings no longer shows the first ⓘ tip by itself
 

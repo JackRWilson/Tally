@@ -1091,9 +1091,21 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 }
 .trash-title { display: flex; align-items: center; gap: 6px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash-body { flex: 1; margin: 6px 0; color: var(--text-dim); white-space: pre-wrap; overflow: hidden; max-height: 5.5em; font-size: 12.5px; line-height: 1.4; }
-.trash-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 11px; color: var(--text-dim); }
-.trash-foot .note-date { flex-basis: 100%; margin-bottom: 2px; }
-.trash-foot .btn { padding: 3px 8px; font-size: 12px; }
+/* Two rows: when it was deleted | days left, then Delete forever | Restore */
+.trash-foot {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; row-gap: 5px;
+  font-size: 11px; color: var(--text-dim);
+}
+.trash-when { grid-column: 1; grid-row: 1; }
+.trash-left { grid-column: 3; grid-row: 1; justify-self: center; }
+.trash-forget { grid-column: 1; grid-row: 2; justify-self: start; }
+.trash-restore { grid-column: 3; grid-row: 2; color: var(--text); }
+.trash-forget, .trash-empty { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--day-border)); }
+.trash-forget:hover, .trash-empty:hover { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.trash-empty { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; }
+.trash-empty-icon { display: flex; }
+.trash-empty-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.trash-foot .btn { padding: 3px 10px; font-size: 12px; }
 
 /* A note's ⋯ menu button */
 .note-more {

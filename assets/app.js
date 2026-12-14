@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.26.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.26.3'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2544,7 +2544,7 @@
   // left, quick sticky notes of plain text on the right. Notes live in the same
   // saved data as the tasks, so they're backed up and undone the same way.
   const FOLDER_COLORS = ['#e57373', '#f0a35e', '#e9cf5c', '#7cc08a', '#6fb3d9', '#9b8be0', '#e48fbf', '#9e9e9e'];
-  let notesFolder = sessionStorage.getItem('tally.notesFolder') || ''; // '' = All notes
+  let notesFolder = sessionStorage.getItem('tally.notesFolder') || ''; // '' = All Notes
   const ns = { q: '', matchCase: false, word: false, ranges: [], idx: -1 }; // the notes search
   let openPage = sessionStorage.getItem('tally.openNote') || null; // a full note that's open
   let freshNote = null; // a note just made: left empty, it disappears without an undo step
@@ -2578,7 +2578,7 @@
   const TRAY_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 13.5 6.2 6a2 2 0 0 1 1.9-1.5h7.8A2 2 0 0 1 17.8 6l2.2 7.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/></svg>';
   const UNFILED = '__unfiled'; // the list of notes that aren't in any folder
   const STARRED = '__starred'; // the list of starred notes
-  const TRASH = '__trash'; // Recently deleted
+  const TRASH = '__trash'; // Recently Deleted
   const BIN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10 11v6M14 11v6"/></svg>';
   const STAR_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>';
   const icon = (svg, cls) => { const s = el('span', { class: cls }); s.innerHTML = svg; return s; };
@@ -2623,7 +2623,7 @@
     const counts = {};
     for (const n of state.notes.items) if (n.folder) counts[n.folder] = (counts[n.folder] || 0) + 1;
     const rows = [
-      folderRow(null, 0, state.notes.items.length, { id: '', name: 'All notes', svg: STACK_SVG }),
+      folderRow(null, 0, state.notes.items.length, { id: '', name: 'All Notes', svg: STACK_SVG }),
       folderRow(null, 0, state.notes.items.filter((n) => n.starred).length, { id: STARRED, name: 'Starred', svg: STAR_SVG }),
       folderRow(null, 0, state.notes.items.filter((n) => !n.folder).length, { id: UNFILED, name: 'Unfiled', svg: TRAY_SVG }),
     ];
@@ -2634,14 +2634,14 @@
       }
     };
     walk(null, 0);
-    rows.push(folderRow(null, 0, state.notes.trash.length, { id: TRASH, name: 'Recently deleted', svg: BIN_SVG }));
+    rows.push(folderRow(null, 0, state.notes.trash.length, { id: TRASH, name: 'Recently Deleted', svg: BIN_SVG }));
     $('#folder-tree').replaceChildren(...rows);
   }
 
-  /** A folder, or one of the two lists above them (special: All notes, Unfiled). */
+  /** A folder, or one of the two lists above them (special: All Notes, Unfiled). */
   function folderRow(f, depth, count, special) {
     const id = f ? f.id : special.id;
-    // Dropping on All notes or Unfiled takes things out of their folder; on Starred, stars a note.
+    // Dropping on All Notes or Unfiled takes things out of their folder; on Starred, stars a note.
     const target = f ? f.id : id === STARRED || id === TRASH ? id : null;
     const kids = f ? childFolders(f.id).length : 0;
     const open = f && f.open !== false;
@@ -2674,7 +2674,7 @@
     });
     if (f) row.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) renameFolder(f.id); });
 
-    // Drop notes and folders here ("All notes" takes them out of their folder).
+    // Drop notes and folders here ("All Notes" takes them out of their folder).
     if (f) row.addEventListener('dragstart', (e) => {
       if (e.target !== row) return;
       dragFolder = f.id;
@@ -2826,7 +2826,7 @@
     if (openPage && !opened) openPage = null;
     const f = folderById(opened ? opened.folder : notesFolder);
     const title = $('#notes-title');
-    const label = ns.q && !opened ? 'Search results' : f ? folderPath(f.id) : notesFolder === UNFILED && !opened ? 'Unfiled' : notesFolder === STARRED && !opened ? 'Starred' : notesFolder === TRASH && !opened ? 'Recently deleted' : 'All notes';
+    const label = ns.q && !opened ? 'Search results' : f ? folderPath(f.id) : notesFolder === UNFILED && !opened ? 'Unfiled' : notesFolder === STARRED && !opened ? 'Starred' : notesFolder === TRASH && !opened ? 'Recently Deleted' : 'All Notes';
     title.replaceChildren(...[
       opened ? el('button', { type: 'button', class: 'btn btn-quiet notes-back', title: 'Back (Esc)', onclick: closePage }, '‹ Back') : null,
       el('span', { class: 'notes-title-text' }, label)].filter(Boolean));
@@ -3101,7 +3101,7 @@
       const n = noteById(id);
       state.notes.items = state.notes.items.filter((x) => x.id !== id);
       state.notes.trash.push({ id: uid(), deleted: new Date().toISOString(), notes: [n] });
-    }, 'Moved to Recently deleted');
+    }, 'Moved to Recently Deleted');
   }
   function moveNote(id, folder) {
     const n = noteById(id);
@@ -3159,13 +3159,13 @@
     const f = folderById(id);
     if (!f) return;
     const ids = [id, ...descendants(id)];
-    // The folder, its folders and their notes go to Recently deleted together.
+    // The folder, its folders and their notes go to Recently Deleted together.
     mutate(() => {
       const folders = ids.map(folderById), notes = state.notes.items.filter((n) => ids.includes(n.folder));
       state.notes.folders = state.notes.folders.filter((x) => !ids.includes(x.id));
       state.notes.items = state.notes.items.filter((n) => !ids.includes(n.folder));
       state.notes.trash.push({ id: uid(), deleted: new Date().toISOString(), folders, notes });
-    }, `Moved "${f.name}" to Recently deleted`);
+    }, `Moved "${f.name}" to Recently Deleted`);
   }
 
   // ----- Folder menu (⋯) -----
@@ -3443,7 +3443,7 @@
   $('#nset-export').addEventListener('click', () => downloadText(`Tally notes ${todayKey()}.md`, notesMarkdown() || '# Notes\n'));
   $('#nset-view').addEventListener('change', (e) => { state.settings.notesView = e.target.value; persist(); renderNoteGrid(); });
 
-  // ----- Recently deleted: notes and folders wait here for 30 days -----
+  // ----- Recently Deleted: notes and folders wait here for 30 days -----
   const TRASH_DAYS = 30;
   const trash = () => state.notes.trash;
   function purgeTrash() {
@@ -3470,8 +3470,8 @@
     mutate(() => { state.notes.trash = trash().filter((x) => x.id !== id); }, 'Deleted forever');
   }
   function emptyTrash() {
-    if (!trash().length || !confirm(`Delete everything in Recently deleted forever? (${trash().length} item${trash().length === 1 ? '' : 's'})`)) return;
-    mutate(() => { state.notes.trash = []; }, 'Emptied Recently deleted');
+    if (!trash().length || !confirm(`Delete everything in Recently Deleted forever? (${trash().length} item${trash().length === 1 ? '' : 's'})`)) return;
+    mutate(() => { state.notes.trash = []; }, 'Emptied Recently Deleted');
   }
   function renderTrash(grid) {
     purgeTrash();
@@ -3488,15 +3488,17 @@
         el('div', { class: 'trash-body' }, folder
           ? `Folder with ${notes.length} note${notes.length === 1 ? '' : 's'}${t.folders.length > 1 ? ` and ${t.folders.length - 1} folder${t.folders.length === 2 ? '' : 's'}` : ''}`
           : first.text.split('\n').slice(1).join('\n').trim()),
+        // When it was deleted on the left; days left centred over Restore.
         el('div', { class: 'trash-foot' },
-          el('span', { class: 'note-date' }, `Deleted ${noteDate(t.deleted)} · ${daysLeft(t)} day${daysLeft(t) === 1 ? '' : 's'} left`),
-          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => forgetTrash(t.id) }, 'Delete forever'),
-          el('button', { type: 'button', class: 'btn', onclick: () => restoreTrash(t.id) }, 'Restore')));
+          el('span', { class: 'trash-when' }, `Deleted ${noteDate(t.deleted)}`),
+          el('span', { class: 'trash-left' }, `${daysLeft(t)} day${daysLeft(t) === 1 ? '' : 's'} left`),
+          el('button', { type: 'button', class: 'btn trash-forget', onclick: () => forgetTrash(t.id) }, 'Delete forever'),
+          el('button', { type: 'button', class: 'btn trash-restore', onclick: () => restoreTrash(t.id) }, 'Restore')));
     };
     grid.replaceChildren(
       el('div', { class: 'trash-bar' },
         el('span', {}, `Deleted notes and folders are kept for ${TRASH_DAYS} days.`),
-        list.length ? el('button', { type: 'button', class: 'btn btn-quiet warn', onclick: emptyTrash }, 'Empty') : null),
+        list.length ? el('button', { type: 'button', class: 'btn trash-empty', onclick: emptyTrash }, icon(BIN_SVG, 'trash-empty-icon'), 'Empty') : null),
       list.length ? el('div', { class: 'stickies-grid' }, list.map(card)) : el('p', { class: 'notes-empty' }, 'Nothing here.'));
   }
 
