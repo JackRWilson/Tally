@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.26.4'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.27.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -176,8 +176,10 @@
 
   const undoStack = [];
   const redoStack = [];
+  let sync = null; // phone sync, set up once the page is ready (see "Sync with the phone")
   function persist() {
     showSaving();
+    if (sync) sync.schedule();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       showSaved();
@@ -327,18 +329,7 @@
   }
 
   // ---------- Recurring rules ----------
-  function occursOn(rule, k) {
-    if (k < rule.start) return false;
-    if (rule.end && k > rule.end) return false;
-    if (rule.skip && rule.skip[k]) return false;
-    switch (rule.freq) {
-      case 'daily': return true;
-      case 'weekly': return (rule.days || []).includes(parseKey(k).getDay());
-      case 'interval': return dayDiff(rule.start, k) % Math.max(1, rule.every || 1) === 0;
-      case 'monthly': return parseKey(k).getDate() === parseKey(rule.start).getDate();
-      default: return false;
-    }
-  }
+  const { occursOn } = TallyCore; // shared with the phone page (core.js)
   function describeRule(rule) {
     switch (rule.freq) {
       case 'daily': return 'Repeats every day';
@@ -1304,54 +1295,8 @@
     input.addEventListener('blur', () => finish(true));
   }
 
-  // ---------- Time auto-detect ----------
-  // "Dentist 1pm" → text "Dentist", time 13:00. Forgiving about how the time is
-  // written: "1pm", "1 PM", "1:30 p.m.", "1;30pm", "1.30 .p.m.", "at 3pm", "@3pm",
-  // "noon", "midnight", "14:00". A plain "3:30" without am/pm is read as the usual
-  // daytime hour (7–11 morning, 12–6 afternoon). Only the first time is taken, and
-  // only when the task doesn't have one yet.
-  const END = String.raw`(?=$|[\s),.!?;:\-–—])`;
-  const START = String.raw`(^|[\s(,\-–—])(?:(?:at|@)\s*)?`;
-  const MER = String.raw`\s*\.?\s*([ap])\s*\.?\s*m\b\.?`;
-  // "2-4pm", "2pm-4pm", "10:30 to 11:30am": the start time counts, the whole range goes.
-  const TIME_RANGE = new RegExp(`${START}(\\d{1,2})(?:\\s*[:;.]\\s*(\\d{2}))?(?:${MER})?\\s*(?:-|–|—|to)\\s*(\\d{1,2})(?:\\s*[:;.]\\s*\\d{2})?${MER}${END}`, 'i');
-  const TIME_MERIDIEM = new RegExp(`${START}(\\d{1,2})(?:\\s*[:;.]\\s*(\\d{2}))?\\s*\\.?\\s*([ap])\\s*\\.?\\s*m\\b\\.?${END}`, 'i');
-  // "7:30" or "7:30-9" (a range without am/pm: the start counts, the whole range goes).
-  const TIME_COLON = new RegExp(`${START}(\\d{1,2})\\s*[:;]\\s*(\\d{2})(?:\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:\\s*[:;]\\s*\\d{2})?)?${END}`);
-  const TIME_WORD = new RegExp(`${START}(noon|midnight)${END}`, 'i');
-  function parseTime(text) {
-    let m, h, min = 0;
-    if ((m = TIME_RANGE.exec(text))) {
-      h = Number(m[2]); min = m[3] ? Number(m[3]) : 0;
-      const end = Number(m[5]);
-      if (h < 1 || h > 12 || end < 1 || end > 12 || min > 59) return null;
-      // Without its own am/pm the start shares the end's, unless that would put it
-      // after the end ("11-1pm" starts at 11am).
-      // "10-12pm" runs morning to noon: a range ending at 12 starts in the morning.
-      const pm = m[4] ? m[4].toLowerCase() === 'p'
-        : end === 12 ? h === 12
-          : (m[6].toLowerCase() === 'p') !== (h > end && h !== 12);
-      h = (h % 12) + (pm ? 12 : 0);
-    } else if ((m = TIME_MERIDIEM.exec(text))) {
-      h = Number(m[2]); min = m[3] ? Number(m[3]) : 0;
-      if (h < 1 || h > 12 || min > 59) return null;
-      const pm = m[4].toLowerCase() === 'p';
-      h = (h % 12) + (pm ? 12 : 0);
-    } else if ((m = TIME_COLON.exec(text))) {
-      h = Number(m[2]); min = Number(m[3]);
-      if (h > 23 || min > 59) return null;
-      // 24-hour times (14:00, 08:30) are taken as written; 1:00–6:59 means afternoon.
-      if (!m[2].startsWith('0') && h >= 1 && h <= 6) h += 12;
-    } else if ((m = TIME_WORD.exec(text))) {
-      h = m[2].toLowerCase() === 'noon' ? 12 : 0;
-    } else return null;
-    const rest = (text.slice(0, m.index) + m[1] + ' ' + text.slice(m.index + m[0].length))
-      .replace(/\s{2,}/g, ' ')
-      .replace(/^[\s,\-–—:@]+|[\s,\-–—:@]+$/g, '')
-      .replace(/\s+(?:at|@)$/i, '');
-    if (!rest) return null; // just "1pm" on its own: leave it alone
-    return { text: rest, time: `${pad(h)}:${pad(min)}` };
-  }
+  // ---------- Time auto-detect (core.js, shared with the phone page) ----------
+  const { parseTime } = TallyCore;
   /** Tidy what was typed: pull out a time (if on and none set yet), then capitalize (if on). */
   function withAutoTime(text, time) {
     let out = { text, time: time || null };
@@ -1359,8 +1304,7 @@
     if (state.settings.autoCap !== false) out.text = capitalize(out.text);
     return out;
   }
-  /** "call mom" → "Call mom", "(call mom)" → "(Call mom)"; leaves "iPhone" alone. */
-  const capitalize = (text) => text.replace(/^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u, (m, lead, c) => lead + c.toUpperCase());
+  const { capitalize } = TallyCore;
 
   /** Tab: start typing a new task on another day (the next one; Shift+Tab the one before). */
   function addOnDay(k) {
@@ -2002,6 +1946,41 @@
     }
     renderBackupStatus();
     return backupState === 'ok';
+  }
+
+  // ---------- Sync with the phone (through the helper) ----------
+  // The helper keeps a shared copy; this page and the phone page each merge
+  // their changes into it (see sync.js). Only when opened through the helper.
+  function renderSyncStatus(st, at) {
+    const n = $('#sync-status');
+    if (!n) return;
+    n.hidden = false;
+    n.className = 'sb-sync ' + st;
+    n.textContent = st === 'error' || st === 'offline' ? '⇅ Not synced' : '⇅';
+    n.title = st === 'synced' ? `In sync with your phone (checked ${fmtClock(at)})`
+      : st === 'syncing' ? 'Syncing with your phone…'
+        : 'Couldn’t reach the sync copy. Changes are saved here and will sync later.';
+  }
+  if (viaHelper && window.TallySync) {
+    sync = TallySync.create({
+      key: 'tally',
+      getState: () => state,
+      setState: (s) => {
+        state = normalize(s);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        // Older undo steps would quietly take back what came in from the phone.
+        undoStack.length = 0;
+        redoStack.length = 0;
+        applyTheme();
+        render();
+      },
+      // Don't swap the data while something is being typed or a window is open.
+      isBusy: () => {
+        const a = document.activeElement;
+        return !!(a && a.matches && a.matches('input, textarea, select, [contenteditable]')) || !!document.querySelector('dialog[open]');
+      },
+      onStatus: renderSyncStatus,
+    });
   }
 
   // Refresh today's backup a few seconds after each change.
@@ -3840,5 +3819,6 @@
     applyTheme();
     render();
     writeBackup();
+    if (sync) sync.syncNow();
   })();
 })();

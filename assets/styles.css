@@ -1152,3 +1152,8 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 
 /* Windows open with focus on their title, so no tip pops up on its own */
 .dialog h2[tabindex] { outline: none; }
+
+/* Phone sync indicator in the bottom bar */
+.sb-sync { color: var(--text-dim); font-size: 13px; cursor: default; }
+.sb-sync.syncing { animation: save-pulse .8s ease-in-out infinite alternate; }
+.sb-sync.error, .sb-sync.offline { color: var(--danger); font-size: 12px; }
