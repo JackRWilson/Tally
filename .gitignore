@@ -1,6 +1,9 @@
 # Daily JSON backups written by the page (personal data)
 backups/
 
+# The copy the PC and phone sync through (personal data)
+data/
+
 # Personal task data (from the old Google Sheet)
 To Do.xlsx
 To Do - School.xlsx

@@ -5,6 +5,11 @@ and writes the page's daily backups to backups/tally-backup-YYYY-MM-DD.json.
 Browsers don't let a page opened straight from a file write to folders,
 which is why this helper exists.
 
+It also keeps the copy the PC page and the phone (mobile.html) sync through,
+in data/sync.json. The phone reaches it through Tailscale ("tailscale serve"),
+which only your own devices can use; the helper itself only listens on this
+computer.
+
     python tools/serve.py          # run the helper
     python tools/serve.py --open   # run it (if not already running) and open the page
 """
@@ -12,6 +17,7 @@ import json
 import os
 import re
 import sys
+import threading
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,6 +26,8 @@ import datetime as dt
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUPS = Path(os.environ.get("TALLY_BACKUP_DIR") or ROOT / "backups")  # override is for testing
+DATA = Path(os.environ.get("TALLY_DATA_DIR") or ROOT / "data")  # the synced copy (overridable for testing)
+SYNC_FILE = DATA / "sync.json"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("TALLY_PORT") or 8765)  # override is for testing
 ORIGIN = f"http://{HOST}:{PORT}"
@@ -28,9 +36,28 @@ KEEP = 30
 MAX_BODY = 20 * 1024 * 1024
 NAME_RE = re.compile(r"^(tally|todo)-backup-\d{4}-\d{2}-\d{2}\.json$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-HIDDEN = ("/backups", "/tools", "/.git", "/.claude")
+HIDDEN = ("/backups", "/data", "/tools", "/.git", "/.claude")
+# Tailscale names look like pc-name.tailnet-name.ts.net
+TS_HOST_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$", re.I)
+TS_ORIGIN_RE = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$", re.I)
+sync_lock = threading.Lock()
 
 handoff = {"data": None}  # tasks passed over from a file:// copy of the page
+
+
+def read_sync():
+    """The synced copy: {"version": n, "state": {...} or None}."""
+    try:
+        return json.loads(SYNC_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"version": 0, "state": None}
+
+
+def write_sync(doc):
+    DATA.mkdir(exist_ok=True)
+    tmp = SYNC_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(SYNC_FILE)
 
 
 def all_backups():
@@ -44,6 +71,12 @@ def latest_backup():
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Don't trust the Windows registry for these: the phone's service worker
+    # must be served as JavaScript.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      ".js": "text/javascript", ".webmanifest": "application/manifest+json",
+                      ".svg": "image/svg+xml", ".png": "image/png"}
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
@@ -56,7 +89,13 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _host_ok(self):
-        return self.headers.get("Host") in (f"{HOST}:{PORT}", f"localhost:{PORT}")
+        host = self.headers.get("Host") or ""
+        return host in (f"{HOST}:{PORT}", f"localhost:{PORT}") or bool(TS_HOST_RE.match(host))
+
+    def _origin_ok(self):
+        """Writes come from the PC page or the phone page (through Tailscale)."""
+        origin = self.headers.get("Origin") or ""
+        return origin == ORIGIN or bool(TS_ORIGIN_RE.match(origin))
 
     def _json(self, code, obj):
         body = json.dumps(obj).encode()
@@ -83,6 +122,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/ping":
             return self._json(200, {"ok": True})
+        if path == "/api/sync/version":
+            return self._json(200, {"version": read_sync().get("version", 0)})
+        if path == "/api/sync":
+            return self._json(200, read_sync())
         if path == "/api/backup/latest":
             f = latest_backup()
             if not f:
@@ -109,6 +152,24 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         origin = self.headers.get("Origin")
         try:
+            if url.path == "/api/sync":
+                # Save a new synced copy, but only on top of the version the
+                # sender last saw; otherwise send back the newer one to merge with.
+                if not self._origin_ok():
+                    return self._json(403, {"error": "forbidden"})
+                body = json.loads(self._read_body())
+                state = body.get("state") if isinstance(body, dict) else None
+                if not isinstance(state, dict) or not isinstance(state.get("tasks"), dict):
+                    return self._json(400, {"error": "not Tally data"})
+                with sync_lock:
+                    doc = read_sync()
+                    if body.get("version") != doc.get("version", 0):
+                        return self._json(409, doc)
+                    doc = {"version": doc.get("version", 0) + 1, "state": state,
+                           "at": dt.datetime.now().isoformat(timespec="seconds")}
+                    write_sync(doc)
+                return self._json(200, {"version": doc["version"]})
+
             if url.path == "/api/backup":
                 if origin != ORIGIN:
                     return self._json(403, {"error": "forbidden"})

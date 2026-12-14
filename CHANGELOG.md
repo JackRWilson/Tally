@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.27.0
+- iPhone app (`mobile.html`, add it to the Home Screen): check off and add tasks, swipe between days, edit or skip a task, and jot quick stickies
+- Sync between the PC and the phone through the helper (reached over Tailscale); changes made on both sides are merged piece by piece, and the bottom bar shows when it last synced
+- Works offline on the phone and catches up when the PC is reachable again
+
 ## 1.26.4
 - Quick Sticky: star it and pick its tag (Normal to start) right in the box
 
