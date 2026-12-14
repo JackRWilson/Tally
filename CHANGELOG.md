@@ -3,6 +3,65 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.26.4
+- Quick Sticky: star it and pick its tag (Normal to start) right in the box
+
+## 1.26.3
+- Recently Deleted: Delete forever and Empty (with a trash can) are proper buttons; when it was deleted sits on the left and the days left are centred over Restore
+
+## 1.26.2
+- "All Notes" and "Recently Deleted" are capitalized
+- Recently Deleted cards: days left on the right, Delete forever at the bottom left, Restore at the bottom right
+
+## 1.26.1
+- Fixed: opening Settings no longer shows the first ⓘ tip by itself
+
+## 1.26.0
+- Recently deleted (bottom of the folder list): deleted notes and folders are kept for 30 days and can be restored or deleted forever; dropping a note on it deletes it
+- Checklists: "[] " starts a ☐ item, click the box to tick it (done items are struck through); Enter, Tab and Backspace work like bullets
+- Quick sticky: press Q on the calendar to jot something down; it's saved to Unfiled when the box closes (Discard throws it away)
+- Links in notes are underlined and open with Ctrl+click; "# " lines show as headings
+- Each note's ⋯ menu: star, its own color (over the folder's), download as Markdown, delete
+- Custom order: drag a note onto another to put it there (the sort switches to Custom order)
+- Download a folder from its ⋯ menu, or all notes from Notes settings, as Markdown
+
+## 1.25.0
+- Star a note or sticky with the ☆ in its top-right corner: starred notes stay at the top of every list (whatever the sort), and all of them are listed under Starred, below All notes
+- Drop a note on Starred to star it; new notes made there start starred
+
+## 1.24.0
+- Unfiled, under All notes: every note and sticky that isn't in a folder (drop a note there to take it out of its folder; new notes made there stay unfiled)
+- Sort button (⇅) next to the layout switch, on All notes, Unfiled, folders and search: newest, oldest, recently edited, title A–Z, longest, shortest or by tag; plus show only one tag. Remembered between visits
+- Notes take the calendar's tags: every note and sticky starts as Normal (existing ones too); click the dot in a note's bottom-right corner to change it (a split note keeps its tag)
+
+## 1.23.0
+- Notes have their own settings window (the gear on the Notes page): Autocorrect, Capitalize first word, Automatic bullets (all on by default) and the layout
+- Autocorrect fixes common slips as you type ("teh", "dont", "alot", lone "i"…), keeping how you capitalized the word
+- Capitalize first word: each line and each sentence starts with a capital (words like "iPhone" are left alone)
+- Bullets: "- " starts one, Enter continues the list, Enter on an empty bullet steps out (sub-bullet → bullet → plain text), Tab / Shift+Tab indent and outdent, Backspace after a bullet removes it, Shift+Enter is a plain new line
+- Ctrl+Shift+− splits a sticky or full note at the cursor into two notes (one undo step to put it back)
+- Every automatic change can be undone with Ctrl+Z while typing
+
+## 1.22.0
+- Notes layout choice next to the search: Sections (as before) or Dynamic
+- Dynamic packs stickies and full notes together on one board, newest first: every card is as tall as its writing, full notes take two columns and show their text at close to full size, and everything re-packs as notes grow
+- Click a full note to open it big and edit; the layout you pick is remembered
+
+## 1.21.0
+- Two kinds of notes: + Note (N) makes a full note that opens as a whole page (first line is its title), + Sticky (S) makes a quick sticky card
+- + Note and + Sticky sit above the folders; the folder panel runs to the bottom of the screen and scrolls when it's long
+- Keyboard shortcuts window has a Calendar tab and a Notes tab (opens on the page you're on); the Notes tab lists making notes, search, folders, undo and mouse
+- Calendar and Notes switch is now two icons, named on hover; switching slides like changing months
+- Fixed: the top bar no longer shifts on the notes page, and the bottom bar's save, backup and version stay on the right
+
+## 1.20.0
+- Notes: a page of its own (Calendar | Notes switch at the top) for quick plain-text sticky notes
+- Folders on the left: nest folders inside folders, rename (double-click or ⋯ menu), pick a color (subfolders without one take their parent's), delete with undo
+- Drag a note by its bottom edge onto a folder to move it; drag a folder onto another to nest it (or onto All notes to bring it to the top)
+- Notes save as you type; leaving a note makes it one undo step, and an empty note disappears
+- Ctrl+F on the notes page searches every note (match case, whole word, Enter / Shift+Enter through matches); the calendar's Ctrl+F still searches only tasks
+- Notes are part of the saved data, so they're in the daily backups
+
 ## 1.19.2
 - Typing while a box is highlighted with the arrow keys writes straight into it: an empty row starts a new task, a task's wording is replaced (Esc cancels)
 - Enter after writing or editing a task saves it and highlights the row below instead of opening it: keep typing to fill it in, or move away with the arrow keys
