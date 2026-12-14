@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.26.1
+- Fixed: opening Settings no longer shows the first ⓘ tip by itself
+
 ## 1.26.0
 - Recently deleted (bottom of the folder list): deleted notes and folders are kept for 30 days and can be restored or deleted forever; dropping a note on it deletes it
 - Checklists: "[] " starts a ☐ item, click the box to tick it (done items are struck through); Enter, Tab and Backspace work like bullets
