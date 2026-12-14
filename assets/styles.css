@@ -750,6 +750,13 @@ mark.find-mark { background: color-mix(in srgb, #f2c94c 55%, transparent); color
 .topbar { view-transition-name: topbar; }
 .statusbar { view-transition-name: statusbar; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+/* The buddy and its sparks get their own layers, painted last, so the sliding
+   calendar never covers them; they show live, without a cross-fade. */
+.buddy { view-transition-name: buddy; }
+.buddy-fx { view-transition-name: buddy-fx; }
+::view-transition-group(buddy), ::view-transition-group(buddy-fx) { animation: none; z-index: 100; }
+::view-transition-old(buddy), ::view-transition-old(buddy-fx) { display: none; }
+::view-transition-new(buddy), ::view-transition-new(buddy-fx) { animation: none; }
 ::view-transition-group(topbar), ::view-transition-group(statusbar) { animation-duration: 140ms; }
 ::view-transition-old(topbar), ::view-transition-new(topbar),
 ::view-transition-old(statusbar), ::view-transition-new(statusbar) { animation-duration: 140ms; }

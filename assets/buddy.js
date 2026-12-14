@@ -102,11 +102,11 @@
         <circle cx="-4" cy="-11" r=".5" fill="#3b2a1e"/><circle cx="3.5" cy="-13" r=".5" fill="#3b2a1e"/><circle cx="5" cy="-7.5" r=".5" fill="#3b2a1e"/>
         <circle cx="0" cy="-19" r="2.6" fill="#d9434f"/><path d="M0 -21.5 q1 -3 3 -4" stroke="#5c8a3a" stroke-width="1" fill="none"/>`,
     },
-    { // September: maple leaf
-      name: 'Maple leaf', face: [0, -4, 0.85], shoulders: 11, shoulderY: -2, hips: 2.5, limb: '#a8451c', special: ['gust'],
-      body: `<path d="M0 7 L0 14.5" stroke="#a8451c" stroke-width="2.2" stroke-linecap="round"/>
-        <g transform="scale(1.18 1.04)"><path d="M0 -21 L2.4 -16.5 L5 -17.5 L3.8 -9.5 L9 -12 L9.5 -9 L15 -10 L12 -5 L13.5 -3 L7 0 L9.5 4 L4 3.5 L1 8 L-1 8 L-4 3.5 L-9.5 4 L-7 0 L-13.5 -3 L-12 -5 L-15 -10 L-9.5 -9 L-9 -12 L-3.8 -9.5 L-5 -17.5 L-2.4 -16.5Z" fill="#e8692f" stroke="#b94a1a" stroke-linejoin="round"/>
-        <path d="M0 7 V1.5 M0 -10.5 V-17 M4.5 -3.5 L12 -7.5 M-4.5 -3.5 L-12 -7.5 M3 2 L8 3 M-3 2 L-8 3" stroke="#b94a1a" stroke-width=".8" stroke-linecap="round" fill="none"/></g>`,
+    { // September: maple leaf (broad, with big lower lobes)
+      name: 'Maple leaf', face: [0, -4, 0.85], shoulders: 10.5, shoulderY: -1, hips: 2.5, limb: '#a8451c', special: ['gust'],
+      body: `<path d="M0 8 L0 14.5" stroke="#a8451c" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M0 -21 L2 -17.5 L4.2 -18.6 L3.6 -12.5 L8 -15.6 L8.4 -12.6 L13.2 -14.6 L12 -10 L16.8 -8.6 L13.6 -6 L15 -3.4 L9.6 -1.6 L14.4 1.4 L12.6 3.6 L14 7.4 L8.2 6.2 L7.2 9.4 L3.2 7.6 L1 8.8 L-1 8.8 L-3.2 7.6 L-7.2 9.4 L-8.2 6.2 L-14 7.4 L-12.6 3.6 L-14.4 1.4 L-9.6 -1.6 L-15 -3.4 L-13.6 -6 L-16.8 -8.6 L-12 -10 L-13.2 -14.6 L-8.4 -12.6 L-8 -15.6 L-3.6 -12.5 L-4.2 -18.6 L-2 -17.5Z" fill="#e8692f" stroke="#b94a1a" stroke-linejoin="round"/>
+        <path d="M0 8.5 V1.5 M0 -10.5 V-17.5 M4.2 -2 L15 -8 M-4.2 -2 L-15 -8 M3.2 2.5 L12.6 6.4 M-3.2 2.5 L-12.6 6.4 M8.8 -5 L11.8 -12 M-8.8 -5 L-11.8 -12" stroke="#b94a1a" stroke-width=".8" stroke-linecap="round" fill="none"/>`,
     },
     { // October: pumpkin
       name: 'Pumpkin', face: [0, 1.5, 1], shoulders: 14.5, shoulderY: 0, hips: 5, special: ['glow'], glowsAtNight: true,

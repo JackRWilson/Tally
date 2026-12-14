@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.29.2
+- Buddy stays in front of the calendar while it slides from month to month (it was half hidden behind the tasks)
+- September's maple leaf is broader, with big lower lobes
+
 ## 1.29.1
 - Buddy: September is a (slightly plump) maple leaf now; August's ice cream is vanilla; July's firework has its fuse at the bottom; June's beach ball is red, yellow and blue
 - Calmer: it mostly sits (25–55 seconds at a time) and does something only every so often; waves much less (when your cursor comes by, only now and then)
