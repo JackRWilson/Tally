@@ -3,6 +3,17 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.29.0
+- Buddy sits on the bar by default, leaning on one arm, and keeps itself busy with little routines strung together: strolls along the bar with stops, waves (also when your cursor comes by), scratches its head, stretches, looks around, turns to look up at the tasks, swings its legs, then sits somewhere new or heads home
+- A special for every month: January's snowman sneezes its hat off, February's heart floats little hearts, March's clover twirls in a sparkle of luck, April's raindrop splashes in a puddle, May's flower gets a butterfly visitor, June's beach ball puts on sunglasses, July's firework lights its fuse (and pats it out, or takes off, crashes into the wall and explodes), August's ice cream drips, September's leaf gets blown away by a gust, October's pumpkin glows (all night, too), November's turkey fans its tail and gobbles, December's tree twinkles
+- Time of day: coffee in the morning on weekdays (with sips and steam), a night cap on weekend mornings and at night, yawns, and it dozes off (z z z) when you've been away a while, waking with a start when you come back
+- Cheers with confetti when you check off the last of today's tasks
+- Holds a sticky note on the Notes page and scribbles on it
+- Drop it onto a task in the calendar and it sits there for a bit before hopping down
+- New characters: four-leaf clover (March), beach ball (June), firework (July), oak leaf (September), turkey (November)
+- Easier to grab (bigger hit area) and smoother to drag
+- Settings: "Show the little buddy" turns it off
+
 ## 1.28.0
 - A little buddy stands on the bottom bar above the version number, a different one each month (snowman, heart, shamrock, raindrop, flower, sun, watermelon, ice cream, apple, pumpkin, acorn, Christmas tree)
 - Click it to make it hop; grab it and it dangles from where you hold it (spin it and it swings out); throw it and it flies, bounces, flails its arms, gets back up and walks home

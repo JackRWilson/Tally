@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.28.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.29.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -951,10 +951,13 @@
 
   /** Bottom bar: how many of today's tasks are done, with a slim bar that turns
       green with a check once everything is done. Redrawn on every change. */
+  let todayWasDone = null; // the buddy cheers when the last task of the day gets checked off
   function renderTodayProgress() {
     const items = itemsFor(todayKey());
     const n = items.length, d = items.filter((it) => it.done).length;
     const all = n > 0 && d === n;
+    if (all && todayWasDone === false && window.TallyBuddy) TallyBuddy.celebrate();
+    todayWasDone = all;
     const btn = $('#today-progress');
     btn.classList.toggle('complete', all);
     btn.classList.toggle('empty', !n);
@@ -1778,7 +1781,10 @@
   let shownSeason = null;
   reduceMotion.addEventListener('change', () => { shownSeason = null; renderSeason(); });
   function renderSeason() {
-    if (window.TallyBuddy) TallyBuddy.setMonth(view.m); // this month's little character
+    if (window.TallyBuddy) { // this month's little character
+      TallyBuddy.setEnabled(state.settings.buddy !== false);
+      TallyBuddy.setMonth(view.m);
+    }
     const on = 'seasonal' in document.documentElement.dataset;
     const fx = $('#season-fx');
     const season = on ? SEASON_OF[view.m] : null;
@@ -1808,6 +1814,7 @@
     $('#set-theme').value = state.settings.theme || 'system';
     $('#set-min-rows').value = state.settings.minRows;
     $('#set-continuous').checked = !!state.settings.continuous;
+    $('#set-buddy').checked = state.settings.buddy !== false;
     $('#set-auto-time').checked = state.settings.autoTime !== false;
     $('#set-auto-cap').checked = state.settings.autoCap !== false;
     renderMonthColorInputs();
@@ -1825,6 +1832,11 @@
   });
 
   $('#set-auto-time').addEventListener('change', (e) => { state.settings.autoTime = e.target.checked; persist(); });
+  $('#set-buddy').addEventListener('change', (e) => {
+    state.settings.buddy = e.target.checked;
+    persist();
+    if (window.TallyBuddy) TallyBuddy.setEnabled(e.target.checked);
+  });
   // Run time detection over tasks that already exist (one-offs and repeating ones without a time).
   $('#detect-old-times').addEventListener('click', () => {
     const found = [];
