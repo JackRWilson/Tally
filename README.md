@@ -1,34 +1,174 @@
 # Tally
 
-Tally is a monthly to-do calendar that runs on your own computer. No hosting, nothing to install beyond Python.
+**A personal to-do calendar and notes app that runs on your own PC, with an optional iPhone app that syncs over Tailscale.**
 
-## Use it
+No accounts, no cloud, and nothing to install beyond Python. Your tasks and notes stay on your computer, with daily backups.
 
-Double-click **`Open Tally.cmd`**. It starts a small helper in the background (only reachable from this computer) and opens the calendar at `http://127.0.0.1:8765/tally.html`. Bookmark that page if you like, but run the launcher first after a restart.
+- [Features](#features)
+- [Run it on your PC](#run-it-on-your-pc)
+- [Start it automatically with Windows](#start-it-automatically-with-windows)
+- [Set up the iPhone app (optional)](#set-up-the-iphone-app-optional)
+- [Data and backups](#data-and-backups)
+- [Importing an old Google Sheet](#importing-an-old-google-sheet)
+- [Project layout](#project-layout)
 
-- **Add a task:** click an empty row in a day and type. Enter adds the task and moves to the next row. Esc stops.
-- **Check off:** tick the box. Done tasks get that month's highlight color.
-- **Edit, tag, repeat:** click a task's text.
-  - **Tags:** Relaxed, Normal or Urgent. New tasks start as Normal. Tags show as a colored stripe on the task.
-  - **Time (optional):** set a time and it shows before the task, e.g. `2:30p`.
-  - **Repeat:** daily, weekly on chosen days, every N days, or monthly. Editing a repeating task changes it from that day forward, so earlier history stays as it was.
-- **Move:** drag a task to another day, or up and down within a day. Dragging a repeating task moves only that one day's copy.
-- **Navigate:** use the ‹ › arrows, the ← → keys, or **Today** (or press `T`).
-- **Undo:** Ctrl+Z, or the Undo button in the pop-up message.
-- **Settings (⚙):** theme, minimum rows per day, each month's check-off color, and tag names and colors.
+---
+
+## Features
+
+### Calendar
+- Month, week or year view of your tasks, with seasonal colors for each month.
+- **Tags:** Urgent, Normal and Relaxed, shown as colored pills. You can rename them and change their colors.
+- **Times:** typing "Dentist 1pm" sets the time to 1:00pm and keeps "Dentist".
+- **Repeating tasks:** daily, weekly on chosen days, every N days, or monthly. Editing one changes it from that day on and leaves earlier days as they were.
+- **Drag and drop:** move a task to another day, or reorder it within a day.
+- **Keyboard-first:** arrow keys move between rows; start typing to fill a row; press Enter to go to the next one.
+- **Undo and redo:** Ctrl+Z and Ctrl+Y.
+
+### Notes
+- **Stickies** for quick thoughts and **full notes** for longer writing.
+- **Folders:** nested, renamable and colored. Notes outside a folder show under **Unfiled**.
+- **Lists:** stars, tags, per-note colors, and sorting (newest, last edited, title, length, tag, or your own order).
+- **Writing aids:** automatic bullets and checklists, autocorrect, first-word capitals, links and headings.
+- **Split a note:** Ctrl+Shift+− splits a note in two at the cursor.
+- **Quick Sticky:** press `Q` on the calendar to jot a sticky without leaving it.
+- **Recently Deleted:** keeps deleted notes for 30 days. You can also export notes as Markdown.
+
+### iPhone app (optional)
+- Shows today's list with large checkboxes; swipe between days or weeks.
+- Add tasks, edit them, or skip a repeating task for one day.
+- Jot and edit stickies.
+- Syncs with the PC both ways, merging changes made on both sides, and works offline.
+
+Press `?` in the app to see every keyboard shortcut.
+
+---
+
+## Run it on your PC
+
+**You need:** Windows, [Python 3](https://www.python.org/downloads/) (check "Add Python to PATH" during install), and Chrome or Edge.
+
+1. Clone or download this repository.
+2. Double-click **`Open Tally.cmd`**.
+
+This starts a small helper (`tools/serve.py`) in the background and opens Tally at:
+
+```
+http://127.0.0.1:8765/tally.html
+```
+
+Bookmark that address. The helper only accepts connections from your own computer (and, if you set it up, your phone over Tailscale). It saves backups and keeps the phone in sync. Running `Open Tally.cmd` again is safe: if the helper is already running, it just opens the page.
+
+To run the helper by hand instead:
+
+```
+python tools/serve.py          # start the helper
+python tools/serve.py --open   # start it if needed and open the page
+```
+
+---
+
+## Start it automatically with Windows
+
+To skip the launcher after every restart, have Windows start the helper when you sign in. It runs silently, with no window.
+
+1. Press **Win + R**, type `shell:startup` and press Enter. This opens your Startup folder.
+2. Right-click in the folder and choose **New → Shortcut**.
+3. For the location, enter the following. Replace the paths with where Python and Tally are on your PC.
+   ```
+   "C:\Path\To\Python\pythonw.exe" "C:\Path\To\Tally\tools\serve.py"
+   ```
+   To find `pythonw.exe`, run `where pythonw` in a terminal.
+4. Name it **Tally helper** and click Finish.
+5. Right-click the new shortcut, choose **Properties**, set **Start in** to your Tally folder (for example `C:\Path\To\Tally`), and click OK.
+
+From then on, the helper starts every time you sign in, and the bookmark works straight away.
+
+> **After updating Tally** (a `git pull` or new download), restart the helper so it picks up the new code. Either sign out and back in, or end `pythonw.exe` in Task Manager and double-click the Startup shortcut.
+
+---
+
+## Set up the iPhone app (optional)
+
+The phone reaches the helper on your PC through [Tailscale](https://tailscale.com), a free private network between your own devices. Nothing is exposed to the internet.
+
+**Your PC needs to be on and awake to sync,** but the Tally tab doesn't need to be open. When the PC can't be reached, the phone keeps working offline and catches up later.
+
+### 1. Install Tailscale on both devices
+- **PC:** download it from [tailscale.com/download](https://tailscale.com/download) and sign in.
+- **iPhone:** install **Tailscale** from the App Store and sign in with the **same account**.
+
+Both devices should now appear in your [Tailscale admin console](https://login.tailscale.com/admin/machines).
+
+### 2. Share Tally with your phone
+Open a **new** terminal on the PC (any folder works) and run:
+
+```
+tailscale serve --bg 8765
+```
+
+- If the terminal says `tailscale` is not recognized, open a new terminal window or use the full path: `& "C:\Program Files\Tailscale\tailscale.exe" serve --bg 8765`.
+- If it asks you to enable HTTPS for your tailnet, open the link it gives you, approve, and run the command again.
+
+It prints an address like `https://your-pc.your-tailnet.ts.net`. This only needs to be done once; it keeps running after restarts.
+
+### 3. Sync the PC first
+Refresh the Tally tab on your PC. The sync icon in the bottom bar (two circling arrows) should show "Synced" when you hover over it. This creates the shared copy the phone will join.
+
+### 4. Add it to your Home Screen
+1. On the iPhone, make sure Tailscale is connected.
+2. In **Safari**, open your address with `/mobile.html` on the end:
+   ```
+   https://your-pc.your-tailnet.ts.net/mobile.html
+   ```
+3. Tap **Share → Add to Home Screen**.
+
+Tally now opens like an app. The pill at the top right shows the sync status; tap it to sync right away.
+
+**Troubleshooting**
+| What you see | What to do |
+| --- | --- |
+| `{"error": "forbidden"}` | The helper is an older version. Restart it (see the note under [Start it automatically](#start-it-automatically-with-windows)). |
+| "Waiting for PC" | The PC hasn't synced yet. Refresh the Tally tab on the PC. |
+| "Can't reach PC" | Check that the PC is on and awake, and that Tailscale is connected on both devices. |
+
+---
 
 ## Data and backups
 
-Tasks are saved in the browser (localStorage). While the calendar is opened through the launcher, the helper (`tools/serve.py`) writes `backups/tally-backup-YYYY-MM-DD.json` and refreshes today's file a few seconds after each change. It keeps the last 30 days. If the browser's data is ever wiped, the page restores the newest backup on its own.
+- **Where it lives:** tasks and notes are saved in the browser (localStorage) as you go. Hover over the save icon in the bottom bar to see the last save.
+- **Daily backups:** the helper writes `backups/tally-backup-YYYY-MM-DD.json`, refreshes it a few seconds after each change, and keeps 30 days. If the browser's data is ever wiped, Tally restores the newest backup on its own. To restore by hand, use ⚙ → **Restore from file…**.
+- **Phone sync:** the shared copy is kept in `data/sync.json`. Each device merges its changes into it piece by piece (each task, note, setting and so on). If both sides changed the very same thing, the device that syncs second keeps its version.
+- **Opened as a plain file:** opening `tally.html` directly as a file works, but it can't back up or sync. A banner offers to move its tasks to the helper version.
 
-Opening `tally.html` directly as a file still works, but Chrome won't let a file page write to folders, so it can't back up. A banner offers to move its tasks over to the launcher version.
+`backups/` and `data/` are in `.gitignore`, so your personal data is never committed.
 
-`backups/` is in `.gitignore`. To restore by hand, open ⚙ → **Restore from file…**.
+---
 
-## Importing the old Google Sheet
+## Importing an old Google Sheet
+
+Export the sheet as `.xlsx`, then run:
 
 ```
+pip install openpyxl
 python tools/import_xlsx.py "To Do.xlsx"
 ```
 
-This writes `assets/import-data.js`. The page imports it automatically the first time it runs. You can also import it later from ⚙ → **Import spreadsheet tasks**, which skips duplicates.
+This writes `assets/import-data.js` (also gitignored). Tally imports it automatically the first time it runs. You can also import it later from ⚙ → **Import spreadsheet tasks**, which skips duplicates.
+
+---
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `tally.html` | The PC app (calendar and notes) |
+| `mobile.html`, `sw.js` | The iPhone app and its offline cache |
+| `assets/app.js` | PC app logic |
+| `assets/mobile.js` | Phone app logic |
+| `assets/core.js` | Shared date, repeat and time-parsing helpers |
+| `assets/sync.js` | Three-way merge sync between devices |
+| `tools/serve.py` | Local helper: serves the app, backups and the sync API |
+| `tools/import_xlsx.py` | One-time importer for an old Google Sheet |
+| `Open Tally.cmd` | Starts the helper and opens the app |
+| `CHANGELOG.md` | What changed in each version |
