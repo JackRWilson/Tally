@@ -5,7 +5,7 @@
    ball puts on sunglasses; July's firework lights up; every month has one).
    It has coffee in the morning, a night cap at night, dozes off when you're
    away, cheers when today's tasks are all done, and holds a sticky note on the
-   Notes page. Drop it on a task and it sits there for a bit. Grab it and it dangles
+   Notes page. Grab it and it dangles
    from where you hold it (spin it and it swings out); throw it and it flies,
    bounces, flails and gets back up. Click it and it hops. Settings can turn it off. */
 (() => {
@@ -78,15 +78,14 @@
         <g clip-path="url(#bd-ball)">
           <ellipse cx="-12" cy="-1" rx="7.5" ry="16" fill="#e0524f"/>
           <ellipse cx="12" cy="-1" rx="7.5" ry="16" fill="#4f8fd6"/>
-          <ellipse cx="0" cy="-1" rx="4.2" ry="16" fill="#fbfbf7"/>
         </g>
         <circle cx="0" cy="-1" r="13.5" fill="none" stroke="#00000030"/>
         <circle cx="0" cy="-13.4" r="2" fill="#fbfbf7" stroke="#00000030" stroke-width=".6"/>
         <ellipse cx="-7" cy="-8" rx="2.4" ry="1.4" fill="#fff" opacity=".5" transform="rotate(-35 -7 -8)"/>`,
     },
     { // July: firework
-      name: 'Firework', face: [0, 1.5, 0.9], shoulders: 8.5, shoulderY: -1, hips: 4, special: ['fuse', 'launch'], wick: [1.5, -28],
-      body: `<path d="M0 -22 q3 -2.5 1.5 -6" stroke="#6b4a2b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      name: 'Firework', face: [0, 1.5, 0.9], shoulders: 8.5, shoulderY: -1, hips: 4, special: ['fuse', 'launch'], wick: [12.5, 16],
+      body: `<path d="M6 11 q5 0 6.5 5" stroke="#6b4a2b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
         <rect x="-8.5" y="-11" width="17" height="24" rx="2.5" fill="#d9434f" stroke="#a92f3a"/>
         <rect x="-8.5" y="-7.5" width="17" height="2.2" fill="#f6d55c"/>
         <rect x="-8.5" y="8.5" width="17" height="2.2" fill="#f6d55c"/>
@@ -98,15 +97,16 @@
       name: 'Ice cream', face: [0, -8, 0.9], shoulders: 10, shoulderY: -5, hips: 2.5, limb: '#a87a45', special: ['melt'],
       body: `<path d="M-8.5 -2 L8.5 -2 L0 14 Z" fill="#e2b071" stroke="#c08d4f" stroke-linejoin="round"/>
         <path d="M-5 -2 L3 11 M0 -2 L5.5 6 M5 -2 L-3 11 M0 -2 L-5.5 6" stroke="#c08d4f" stroke-width=".8"/>
-        <circle cx="0" cy="-8" r="9.5" fill="#9fdcc8" stroke="#74bba5"/>
-        <path d="M-9.4 -5 Q-7 -1 -4.5 -3.5 Q-2 0 1 -3 Q4 0.5 6 -3.2 Q8 -1 9.4 -5" fill="#9fdcc8" stroke="#74bba5"/>
+        <circle cx="0" cy="-8" r="9.5" fill="#f7f0da" stroke="#d8c99b"/>
+        <path d="M-9.4 -5 Q-7 -1 -4.5 -3.5 Q-2 0 1 -3 Q4 0.5 6 -3.2 Q8 -1 9.4 -5" fill="#f7f0da" stroke="#d8c99b"/>
+        <circle cx="-4" cy="-11" r=".5" fill="#3b2a1e"/><circle cx="3.5" cy="-13" r=".5" fill="#3b2a1e"/><circle cx="5" cy="-7.5" r=".5" fill="#3b2a1e"/>
         <circle cx="0" cy="-19" r="2.6" fill="#d9434f"/><path d="M0 -21.5 q1 -3 3 -4" stroke="#5c8a3a" stroke-width="1" fill="none"/>`,
     },
-    { // September: oak leaf
-      name: 'Oak leaf', face: [0, -3, 0.9], shoulders: 11, shoulderY: -1, hips: 2.5, limb: '#a8551f', special: ['gust'],
-      body: `<path d="M0 10 L0 14.5" stroke="#a8551f" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M0 -20 C4 -20 7 -18 6 -14 C10 -15 13 -11 9 -8.5 C14 -8 15 -2 10 -1 C14 1 13 7 7 6 C8 10 4 12 0 11 C-4 12 -8 10 -7 6 C-13 7 -14 1 -10 -1 C-15 -2 -14 -8 -9 -8.5 C-13 -11 -10 -15 -6 -14 C-7 -18 -4 -20 0 -20Z" fill="#e8873a" stroke="#c4661f" stroke-linejoin="round"/>
-        <path d="M0 -17 V-9.5 M0 3.5 V10 M0 -13 l-3.5 -2.5 M0 -13 l3.5 -2.5 M0 6 l-4.5 -2.5 M0 6 l4.5 -2.5" stroke="#c4661f" stroke-width=".9" stroke-linecap="round" fill="none"/>`,
+    { // September: maple leaf
+      name: 'Maple leaf', face: [0, -4, 0.85], shoulders: 11, shoulderY: -2, hips: 2.5, limb: '#a8451c', special: ['gust'],
+      body: `<path d="M0 7 L0 14.5" stroke="#a8451c" stroke-width="2.2" stroke-linecap="round"/>
+        <g transform="scale(1.18 1.04)"><path d="M0 -21 L2.4 -16.5 L5 -17.5 L3.8 -9.5 L9 -12 L9.5 -9 L15 -10 L12 -5 L13.5 -3 L7 0 L9.5 4 L4 3.5 L1 8 L-1 8 L-4 3.5 L-9.5 4 L-7 0 L-13.5 -3 L-12 -5 L-15 -10 L-9.5 -9 L-9 -12 L-3.8 -9.5 L-5 -17.5 L-2.4 -16.5Z" fill="#e8692f" stroke="#b94a1a" stroke-linejoin="round"/>
+        <path d="M0 7 V1.5 M0 -10.5 V-17 M4.5 -3.5 L12 -7.5 M-4.5 -3.5 L-12 -7.5 M3 2 L8 3 M-3 2 L-8 3" stroke="#b94a1a" stroke-width=".8" stroke-linecap="round" fill="none"/></g>`,
     },
     { // October: pumpkin
       name: 'Pumpkin', face: [0, 1.5, 1], shoulders: 14.5, shoulderY: 0, hips: 5, special: ['glow'], glowsAtNight: true,
@@ -201,7 +201,7 @@
 
   // Where a night cap sits on each character (x, y, tilt).
   const CAP = [[0, -24, -12], [0, -13, -10], [0, -15.5, -12], [0, -17, -8], [0, -15, -12], [0, -13.5, -12],
-    [0, -21, -10], [0, -16, -12], [0, -18, -10], [0, -9, -12], [0, -9, -12], [0, -21, -10]];
+    [0, -21, -10], [0, -16, -12], [0, -19, -10], [0, -9, -12], [0, -9, -12], [0, -21, -10]];
 
   let ch = CHARACTERS[new Date().getMonth()], month = -1;
   function setMonth(m) {
@@ -243,7 +243,6 @@
   let rocketT = 0, rocketDir = 1;
   let hatY = 0, hatVy = 0, hatR = 0, hatW = 0, tail = 0, tailGoal = 0, emitT = 0;
   let prop = null, lastActive = performance.now();
-  let perch = null, taskRects = [], prevFeet = 0;     // sitting on a calendar task
 
   const SPECIALS = ['sneeze', 'hearts', 'lucky', 'puddle', 'butterfly', 'shades', 'unshades', 'fuse', 'launch', 'melt', 'gust', 'glow', 'gobble', 'twinkle'];
   const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -262,7 +261,7 @@
   const isNight = () => { const h = hour(); return h >= 21 || h < 5; };
   const isMorning = () => { const h = hour(); return h >= 5 && h < 10; };
   const idleSecs = () => (performance.now() - lastActive) / 1000;
-  const base = () => (perch ? perch.top : floor);   // what it's standing on
+  const base = () => floor;   // what it's standing on: the bar
 
   function measure() {
     const bar = document.querySelector('.statusbar'), ver = document.getElementById('app-version');
@@ -286,6 +285,13 @@
     for (const [l, r] of blocks) { if (l > cur) free.push([cur, l]); cur = Math.max(cur, r); }
     return free.filter(([l, r]) => r - l > 4);
   }
+  /** Anywhere free along the whole bar. */
+  function randomFree() {
+    const spans = freeSpans(), total = spans.reduce((n, [l, r]) => n + r - l, 0);
+    let k = Math.random() * total;
+    for (const [l, r] of spans) { if (k <= r - l) return l + k; k -= r - l; }
+    return homeX;
+  }
   function nearestFree(x0) {
     let best = homeX, bestD = Math.abs(x0 - homeX);
     for (const [l, r] of freeSpans()) {
@@ -294,10 +300,10 @@
     }
     return best;
   }
-  /** A free spot a short stroll away (60–260px), or anywhere free if none. */
+  /** A free spot a good stroll away (150–650px), or anywhere free if none. */
   function strollSpot(from) {
     for (let i = 0; i < 12; i++) {
-      const c = from + (Math.random() < 0.5 ? -1 : 1) * rand(60, 260);
+      const c = from + (Math.random() < 0.5 ? -1 : 1) * rand(150, 650);
       const f = nearestFree(c);
       if (Math.abs(f - c) < 2 && Math.abs(f - from) > 40) return f;
     }
@@ -403,38 +409,30 @@
   }
 
   // ---------- Things to do ----------
-  const sitFor = () => ({ do: 'sit', d: rand(6, 15) });
+  const sitFor = () => ({ do: 'sit', d: rand(25, 55) }); // mostly it just sits
   /** A little routine of a few steps, e.g. walk, pause, wave, walk, sit. */
   function routine() {
     const r = [];
-    if (perch) { // up on a task: hang out a bit, then hop down
-      r.push({ do: pick(['swing', 'look', 'wave', 'scratch', 'swing']) }, { do: 'sit', d: rand(5, 11) }, { do: 'hopdown' });
-      return r;
-    }
-    if (ch.special && Math.random() < 0.22) {
+    if (ch.special && Math.random() < 0.2) {
       const s = pick(ch.special);
       if (!(s === 'shades' && shadesGoal)) { r.push({ do: s }, sitFor()); return r; }
     }
     if (prop === 'mug' && Math.random() < 0.3) { r.push({ do: 'sip' }, sitFor()); return r; }
     if (prop === 'sticky' && Math.random() < 0.3) { r.push({ do: 'scribble' }, sitFor()); return r; }
     if ((isNight() || isMorning()) && Math.random() < 0.15) { r.push({ do: 'yawn' }, sitFor()); return r; }
-    if (Math.abs(x - homeX) > 220 && Math.random() < 0.35) { r.push({ do: 'walk', x: homeX }, sitFor()); return r; }
+    if (Math.abs(x - homeX) > 300 && Math.random() < 0.2) { r.push({ do: 'walk', x: homeX }, sitFor()); return r; }
     const roll = Math.random();
-    if (roll < 0.5) { // a stroll in a few legs, stopping in between
-      const n = 1 + Math.floor(Math.random() * 3);
+    if (roll < 0.45) { // a stroll in one or two legs, stopping in between
+      const n = Math.random() < 0.6 ? 1 : 2;
       let px = x;
       for (let i = 0; i < n; i++) {
-        px = strollSpot(px);
+        px = Math.random() < 0.3 ? randomFree() : strollSpot(px);
         r.push({ do: 'walk', x: px });
-        if (Math.random() < 0.4) r.push({ do: pick(['wave', 'scratch', 'look', 'stretch', 'look']) });
-        else if (i < n - 1) r.push({ do: 'pause', d: rand(0.6, 1.8) });
+        if (i < n - 1) r.push(Math.random() < 0.3 ? { do: pick(['look', 'scratch', 'stretch']) } : { do: 'pause', d: rand(0.8, 2) });
       }
-      if (Math.random() < 0.25) r.push({ do: 'walk', x: homeX });
-    } else if (roll < 0.65) r.push({ do: 'turn' });
-    else if (roll < 0.85) {
-      r.push({ do: pick(['scratch', 'look', 'stretch', 'wave']) });
-      if (Math.random() < 0.4) r.push({ do: pick(['scratch', 'look']) });
-    } else r.push({ do: 'swing', d: rand(3, 6) });
+    } else if (roll < 0.6) r.push({ do: 'turn' });
+    else if (roll < 0.85) r.push({ do: pick(['scratch', 'look', 'look', 'stretch', 'wave']) });
+    else r.push({ do: 'swing', d: rand(3, 6) });
     r.push(sitFor());
     return r;
   }
@@ -469,7 +467,6 @@
       case 'cheer': stand(); actDur = 2.4; setFace('happy', 2.4); confetti(...toWorld(0, -10), 40); break;
       case 'sip': actDur = 2.8; break;
       case 'scribble': actDur = 2.8; break;
-      case 'hopdown': mode = 'air'; vx = rand(-90, 90); vy = -230; perch = null; flail = 0.3; break;
       // Month specials
       case 'sneeze': actDur = 2.6; setFace('oof', 0.9); break;                         // Jan: hat pops off
       case 'hearts': actDur = 2.8; setFace('happy', 2.6); break;                       // Feb
@@ -490,7 +487,6 @@
   /** After a tumble: get off any buttons (or head home now and then), then sit. */
   function settle() {
     mode = 'calm'; sit = 0; lean = 0; walking = false;
-    if (perch) { plan = []; advance(); return; }
     const to = Math.abs(x - homeX) > 300 && Math.random() < 0.5 ? homeX : nearestFree(x);
     plan = Math.abs(to - x) > 2 ? [{ do: 'walk', x: to }, sitFor()] : [sitFor()];
     advance();
@@ -521,7 +517,7 @@
         break;
       case 'sit': case 'swing': {
         // Now and then, swing the legs for a bit; doze off if left alone a while.
-        if (act === 'sit' && t > swingUntil && swing < 0.05 && every(dt, 1 / 7)) swingUntil = t + rand(2.5, 5);
+        if (act === 'sit' && t > swingUntil && swing < 0.05 && every(dt, 1 / 25)) swingUntil = t + rand(2.5, 5);
         if (idleSecs() > (isNight() ? 60 : 180)) { plan = []; begin({ do: 'sleep' }); break; }
         if (actT > actDur) advance();
         break;
@@ -578,13 +574,13 @@
         sparks(dt);
         if (actT > actDur) { // off it goes, toward the nearer wall
           rocketDir = x > window.innerWidth / 2 ? 1 : -1;
-          mode = 'rocket'; rocketT = 0; walking = false; perch = null;
+          mode = 'rocket'; rocketT = 0; walking = false;
           a = rocketDir * 0.12; w = rocketDir * 1.6; vx = 0; vy = -120;
           return;
         }
         break;
       case 'melt':
-        if (actT < 2.2 && every(dt, 5)) { const [px, py] = toWorld(rand(-8, 8), -2); emit(px, py, 0, 20, 0.8, rand(0.9, 1.4), '#9fdcc8', 'drop'); }
+        if (actT < 2.2 && every(dt, 5)) { const [px, py] = toWorld(rand(-8, 8), -2); emit(px, py, 0, 20, 0.8, rand(0.9, 1.4), '#f7f0da', 'drop'); }
         if (once(2.2)) setFace('happy', 0.8);
         if (actT > actDur) advance();
         break;
@@ -607,7 +603,7 @@
       default:
         if (actT > actDur) advance();
     }
-    if (mode !== 'calm') return; // it just hopped down or got blown away
+    if (mode !== 'calm') return; // it just got blown away or took off
     if (act === 'puddle' && actT > actDur) advance();
     if (act === 'butterfly' && actT > actDur) advance();
     // Sunglasses come off after a while.
@@ -616,8 +612,8 @@
     // Wave when the cursor comes by after being away a while.
     if (mouseX >= 0) {
       const near = Math.hypot(mouseX - x, mouseY - y) < 70;
-      if (near && !wasNear && act === 'sit' && t - nearLeftAt > 12 && Math.random() < 0.5) {
-        plan.unshift({ do: 'wave' }, { do: 'sit', d: rand(5, 10) });
+      if (near && !wasNear && act === 'sit' && t - nearLeftAt > 90 && Math.random() < 0.15) {
+        plan.unshift({ do: 'wave' }, sitFor());
         advance();
       }
       if (!near && wasNear) nearLeftAt = t;
@@ -702,14 +698,6 @@
   function step(dt) {
     t += dt;
     const pvx = vx, pvy = vy;
-    if (perch) { // keep up with the task it's sitting on (the calendar redraws and scrolls)
-      if (!perch.el.isConnected) perch.el = document.querySelector(`li.task[data-id="${perch.id}"]`) || perch.el;
-      const r = perch.el.isConnected ? perch.el.getBoundingClientRect() : null;
-      if (!r || r.width === 0 || x < r.left - 4 || x > r.right + 4 || r.top < 0 || r.top > floor) {
-        perch = null;
-        if (mode === 'calm') { mode = 'air'; vx = 0; vy = 0; }
-      } else perch.top = r.top;
-    }
     if (mode === 'held') {
       // Follow the cursor smoothly (mouse events arrive unevenly), then hang from it
       // like a pendulum: gravity pulls the body, the grab point holds it. Swing
@@ -757,17 +745,6 @@
       vx *= 0.9995; w *= 0.999;
       const e = extents();
       const W = window.innerWidth;
-      // Dropped onto a task? Land on it.
-      const feet = y + e.maxY;
-      if (mode === 'air' && !perch && vy > 0) {
-        for (const tr of taskRects) {
-          if (x > tr.left + 6 && x < tr.right - 6 && prevFeet <= tr.top && feet >= tr.top) {
-            perch = { el: tr.el, id: tr.el.dataset.id, top: tr.top };
-            break;
-          }
-        }
-      }
-      prevFeet = feet;
       const fl = base();
       let onFloor = false;
       if (y + e.maxY >= fl) {
@@ -775,7 +752,7 @@
         onFloor = true;
         if (vy > 260) {           // bounce
           const hitV = vy;
-          vy = -vy * (perch ? 0.25 : 0.42); vx *= 0.78;
+          vy = -vy * 0.42; vx *= 0.78;
           w = w * 0.5 + vx / 30;
           squashV -= Math.min(9, hitV / 260);
           flail = 1;
@@ -786,7 +763,7 @@
       if (x + e.maxX > W) { x = W - e.maxX; vx = -Math.abs(vx) * 0.5; w *= -0.6; flail = Math.max(flail, 0.6); }
       if (y + e.minY < 0) { y = -e.minY; vy = Math.abs(vy) * 0.4; }
       if (onFloor && vy === 0) {
-        vx *= Math.exp(-(perch ? 14 : 6) * dt);
+        vx *= Math.exp(-6 * dt);
         if (mode === 'air') { mode = 'ground'; groundT = 0; }
       }
       if (mode === 'ground') {
@@ -872,7 +849,7 @@
       const blink = t > blinkAt ? 0.12 : 1;
       let gx = 0, gy = 0;
       if (mode === 'calm' && (act === 'scratch' || act === 'stretch' || act === 'twinkle')) gy = -0.9;
-      else if (mode === 'calm' && act === 'fuse') { gx = 0.6; gy = -1; }
+      else if (mode === 'calm' && act === 'fuse') { gx = 0.8; gy = 1; }
       else if (mode === 'calm' && (act === 'scribble' || act === 'melt' || act === 'puddle')) gy = 1;
       else if (mode === 'calm' && (act === 'look' || act === 'pause')) gx = Math.sin(actT * 2.2) * 1.3;
       else if (mode === 'calm' && walking) gx = Math.sign(targetX - x) * 1.1;
@@ -929,7 +906,7 @@
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     hit.setPointerCapture(e.pointerId);
-    turn = 0; twirl = 0; walking = false; plan = []; perch = null; hopY = 0;
+    turn = 0; twirl = 0; walking = false; plan = []; hopY = 0;
     svg.classList.remove('bd-glow', 'bd-twinkle');
     // Where on the body it was grabbed, in the body's own coordinates.
     const dx = e.clientX - x, dy = e.clientY - y, c = Math.cos(-a), s = Math.sin(-a);
@@ -956,12 +933,6 @@
     grab = null;
     document.documentElement.classList.remove('buddy-held');
     mode = 'air';
-    // Tasks it could land on, if dropped onto one.
-    taskRects = [...document.querySelectorAll('li.task')].map((el) => {
-      const r = el.getBoundingClientRect();
-      return { el, left: r.left, right: r.right, top: r.top };
-    }).filter((r) => r.right - r.left > 30 && r.top > 20 && r.top < floor - 10);
-    prevFeet = y + extents().maxY;
     if (click) { vx = 0; vy = -380; w = 0; setFace('happy', 1.2); flail = 0.5; return; }
     const sp = Math.hypot(vx, vy), max = 2800;
     if (sp > max) { vx *= max / sp; vy *= max / sp; }
@@ -976,15 +947,15 @@
 
   function goHome() {
     measure();
-    mode = 'calm'; walking = false; perch = null; x = homeX; sit = 1;
-    plan = [{ do: 'sit', d: rand(5, 10) }];
+    mode = 'calm'; walking = false; x = homeX; sit = 1;
+    plan = [{ do: 'sit', d: rand(15, 30) }];
     advance();
     leanGoal = lean = -0.22;
     y = floor - 13;
   }
   addEventListener('resize', () => {
     measure();
-    if (mode === 'calm' && !perch && act === 'sit' && Math.abs(x - homeX) < 200) { x = homeX; y = floor - 20 + 7 * sit; }
+    if (mode === 'calm' && act === 'sit' && Math.abs(x - homeX) < 200) { x = homeX; y = floor - 20 + 7 * sit; }
     x = Math.min(Math.max(x, 16), window.innerWidth - 16);
   });
 
@@ -1019,12 +990,12 @@
     prop = choosePropFor();
     const ox = homeX;
     measure();
-    if (mode === 'calm' && !perch && act === 'sit' && Math.abs(x - ox) < 1 && Math.abs(ox - homeX) > 0.5) { plan = [{ do: 'walk', x: homeX }, sitFor()]; advance(); }
+    if (mode === 'calm' && act === 'sit' && Math.abs(x - ox) < 1 && Math.abs(ox - homeX) > 0.5) { plan = [{ do: 'walk', x: homeX }, sitFor()]; advance(); }
   }, 1000);
 
   window.TallyBuddy = {
     setMonth, setEnabled, celebrate,
-    status: () => ({ mode, act, prop, perched: !!perch, next: plan.map((p) => p.do) }),
+    status: () => ({ mode, act, prop, next: plan.map((p) => p.do) }),
     /** For trying things out: TallyBuddy.play('wave'), play('launch')… */
     play: (name, extra = {}) => { if (mode === 'calm') { plan = [sitFor()]; begin({ do: name, ...extra }); } },
     /** For trying things out: pretend it's another time (prop: 'mug' | 'cap' | 'sticky' | null). */

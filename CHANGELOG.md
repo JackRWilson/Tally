@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.29.1
+- Buddy: September is a (slightly plump) maple leaf now; August's ice cream is vanilla; July's firework has its fuse at the bottom; June's beach ball is red, yellow and blue
+- Calmer: it mostly sits (25–55 seconds at a time) and does something only every so often; waves much less (when your cursor comes by, only now and then)
+- Wanders farther, anywhere along the bar, instead of staying near home on the right
+- No more landing on calendar tasks: it always comes back down to the bar
+
 ## 1.29.0
 - Buddy sits on the bar by default, leaning on one arm, and keeps itself busy with little routines strung together: strolls along the bar with stops, waves (also when your cursor comes by), scratches its head, stretches, looks around, turns to look up at the tasks, swings its legs, then sits somewhere new or heads home
 - A special for every month: January's snowman sneezes its hat off, February's heart floats little hearts, March's clover twirls in a sparkle of luck, April's raindrop splashes in a puddle, May's flower gets a butterfly visitor, June's beach ball puts on sunglasses, July's firework lights its fuse (and pats it out, or takes off, crashes into the wall and explodes), August's ice cream drips, September's leaf gets blown away by a gust, October's pumpkin glows (all night, too), November's turkey fans its tail and gobbles, December's tree twinkles
