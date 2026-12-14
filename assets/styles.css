@@ -1168,3 +1168,18 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 
 /* Phone sync indicator in the bottom bar */
 
+
+/* ---------- Buddy: this month's little character on the bottom bar ---------- */
+:root { --buddy-limb: #5a4a3c; }
+:root[data-theme="dark"] { --buddy-limb: #cdbfb0; }
+.buddy {
+  position: fixed; left: 0; top: 0; width: 80px; height: 80px; z-index: 9;
+  overflow: visible; pointer-events: none; will-change: transform;
+}
+.buddy .bd-hit { fill: transparent; pointer-events: all; cursor: grab; touch-action: none; }
+.buddy .bd-limb { stroke: var(--bd-limb, var(--buddy-limb)); stroke-width: 2; stroke-linecap: round; fill: none; }
+.buddy .bd-hand { fill: var(--bd-limb, var(--buddy-limb)); }
+.buddy .bd-face { fill: #2a2420; }
+.buddy .bd-face .bd-line { fill: none; stroke: #2a2420; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+html.buddy-held, html.buddy-held * { cursor: grabbing !important; user-select: none; }
+@media print { .buddy { display: none; } }

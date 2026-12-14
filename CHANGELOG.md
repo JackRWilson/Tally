@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.28.0
+- A little buddy stands on the bottom bar above the version number, a different one each month (snowman, heart, shamrock, raindrop, flower, sun, watermelon, ice cream, apple, pumpkin, acorn, Christmas tree)
+- Click it to make it hop; grab it and it dangles from where you hold it (spin it and it swings out); throw it and it flies, bounces, flails its arms, gets back up and walks home
+
 ## 1.27.1
 - Bottom bar: Saved, Synced and Backed up are now small icons (save, two circling arrows, backup box); hover one to see when it last happened
 

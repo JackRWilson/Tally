@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.27.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.28.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -1778,6 +1778,7 @@
   let shownSeason = null;
   reduceMotion.addEventListener('change', () => { shownSeason = null; renderSeason(); });
   function renderSeason() {
+    if (window.TallyBuddy) TallyBuddy.setMonth(view.m); // this month's little character
     const on = 'seasonal' in document.documentElement.dataset;
     const fx = $('#season-fx');
     const season = on ? SEASON_OF[view.m] : null;
