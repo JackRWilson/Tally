@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.26.3'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.26.4'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -3694,12 +3694,29 @@
   // ----- Quick sticky from the calendar (Q) -----
   const quickDialog = $('#quick-dialog');
   const quickText = $('#quick-text');
-  let quickDiscard = false;
+  let quickDiscard = false, quickStar = false, quickTag = null;
+  /** The star and tag choices under the box. */
+  function renderQuickOpts() {
+    const star = $('#quick-star');
+    star.replaceChildren(icon(STAR_SVG, 'star-icon'));
+    star.classList.toggle('on', quickStar);
+    star.setAttribute('aria-pressed', String(quickStar));
+    star.title = quickStar ? 'Starred (click to unstar)' : 'Star';
+    $('#quick-tags').replaceChildren(...state.settings.tags.map((t) => el('button', {
+      type: 'button', role: 'radio', class: 'quick-tag' + (quickTag === t.id ? ' on' : ''), style: `--tc:${t.color}`,
+      'aria-checked': String(quickTag === t.id), title: t.name,
+      onclick: () => { quickTag = t.id; renderQuickOpts(); quickText.focus(); },
+    }, t.name)));
+  }
+  $('#quick-star').addEventListener('click', () => { quickStar = !quickStar; renderQuickOpts(); quickText.focus(); });
   wireWritingHelp(quickText);
   wireNoteClicks(quickText);
   quickText.addEventListener('input', queueDecor);
   function openQuickSticky() {
     quickDiscard = false;
+    quickStar = false;
+    quickTag = defaultTag();
+    renderQuickOpts();
     quickText.textContent = '';
     quickDialog.showModal();
     quickText.focus();
@@ -3715,7 +3732,7 @@
     if (quickDiscard || !text.trim()) return;
     const now = new Date().toISOString();
     mutate(() => {
-      state.notes.items.push({ id: uid(), kind: 'sticky', folder: null, starred: false, tag: defaultTag(), text, created: now, updated: now });
+      state.notes.items.push({ id: uid(), kind: 'sticky', folder: null, starred: quickStar, tag: quickTag || defaultTag(), text, created: now, updated: now });
     }, 'Sticky saved to Unfiled');
   });
 

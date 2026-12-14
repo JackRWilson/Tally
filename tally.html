@@ -370,10 +370,13 @@
   <!-- Quick sticky (Q on the calendar) -->
   <dialog id="quick-dialog" class="dialog quick-dialog">
     <form method="dialog">
-      <h2>Quick sticky</h2>
+      <h2>Quick Sticky</h2>
       <div id="quick-text" class="note-text quick-text" contenteditable="plaintext-only" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Quick sticky"></div>
       <div class="dialog-actions">
-        <span class="quick-hint">Saved to Unfiled when you close it · Ctrl+Enter</span>
+        <div class="quick-opts">
+          <button type="button" id="quick-star" class="quick-star" aria-pressed="false" title="Star" aria-label="Star"></button>
+          <div id="quick-tags" class="quick-tags" role="radiogroup" aria-label="Tag"></div>
+        </div>
         <div class="right">
           <button type="button" id="quick-discard" class="btn btn-quiet">Discard</button>
           <button class="btn btn-primary">Save</button>

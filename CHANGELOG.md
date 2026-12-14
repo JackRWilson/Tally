@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.26.4
+- Quick Sticky: star it and pick its tag (Normal to start) right in the box
+
 ## 1.26.3
 - Recently Deleted: Delete forever and Empty (with a trash can) are proper buttons; when it was deleted sits on the left and the days left are centred over Restore
 
