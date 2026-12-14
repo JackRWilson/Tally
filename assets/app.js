@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.27.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.27.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -196,17 +196,18 @@
   function setSaveStatus(cls, text, title) {
     const n = document.getElementById('save-status');
     if (!n) return;
-    n.className = 'sb-save ' + cls;
-    n.textContent = text;
-    n.title = title;
+    // An icon in the bottom bar; what it means shows on hover.
+    n.className = 'sb-icon sb-save ' + cls;
+    n.dataset.tip = title;
+    n.setAttribute('aria-label', title);
   }
-  function showSaving() { clearTimeout(savingTimer); setSaveStatus('saving', 'Saving…', 'Saving your changes in this browser'); }
+  function showSaving() { clearTimeout(savingTimer); setSaveStatus('saving', 'Saving…', 'Saving your changes in this browser…'); }
   function showSaved() {
     clearTimeout(savingTimer);
     const at = new Date();
-    savingTimer = setTimeout(() => setSaveStatus('saved', '✓ Saved', `Saved in this browser at ${fmtClock(at)}`), 600);
+    savingTimer = setTimeout(() => setSaveStatus('saved', '', `Saved in this browser at ${fmtClock(at)}`), 600);
   }
-  function showSaveError() { clearTimeout(savingTimer); setSaveStatus('error', '⚠ Not saved', 'This browser refused to save. Download a copy from Backups.'); }
+  function showSaveError() { clearTimeout(savingTimer); setSaveStatus('error', '', 'Not saved: this browser refused to save. Download a copy from Backups.'); }
   /** Change state with undo support, then save and redraw. */
   function mutate(fn, message) {
     undoStack.push(JSON.stringify(state));
@@ -1951,15 +1952,19 @@
   // ---------- Sync with the phone (through the helper) ----------
   // The helper keeps a shared copy; this page and the phone page each merge
   // their changes into it (see sync.js). Only when opened through the helper.
+  let lastSyncAt = null;
   function renderSyncStatus(st, at) {
     const n = $('#sync-status');
     if (!n) return;
     n.hidden = false;
-    n.className = 'sb-sync ' + st;
-    n.textContent = st === 'error' || st === 'offline' ? '⇅ Not synced' : '⇅';
-    n.title = st === 'synced' ? `In sync with your phone (checked ${fmtClock(at)})`
-      : st === 'syncing' ? 'Syncing with your phone…'
-        : 'Couldn’t reach the sync copy. Changes are saved here and will sync later.';
+    n.className = 'sb-icon sb-sync ' + st;
+    if (st === 'synced' && at) lastSyncAt = at;
+    const tip = st === 'synced' ? `Synced with your phone at ${fmtClock(at || new Date())}`
+      : st === 'syncing' ? (lastSyncAt ? `Syncing… (last synced at ${fmtClock(lastSyncAt)})` : 'Syncing with your phone…')
+        : 'Not synced: couldn’t reach the sync copy. Changes are saved here and will sync later.'
+          + (lastSyncAt ? ` Last synced at ${fmtClock(lastSyncAt)}.` : '');
+    n.dataset.tip = tip;
+    n.setAttribute('aria-label', tip);
   }
   if (viaHelper && window.TallySync) {
     sync = TallySync.create({
@@ -2038,14 +2043,14 @@
     const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
     btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
     btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
-    if (backedUpToday && backupState !== 'file') {
-      // The time is in the normal text color; the rest stays green.
-      btn.replaceChildren('✓ Backed up ', el('span', { class: 'backup-time' }, fmtClock(new Date(state.meta.lastBackupAt))));
-    } else {
-      btn.textContent = backupState === 'file' ? '⚠ Backups off'
-        : backupState === 'error' ? '⚠ Backup helper not running' : 'Backing up…';
-    }
-    btn.title = 'Backups';
+    btn.classList.toggle('busy', !backedUpToday && backupState !== 'file' && backupState !== 'error');
+    const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
+    const tip = backedUpToday && backupState !== 'file' ? `Backed up at ${fmtClock(last)}`
+      : backupState === 'file' ? 'Backups off: this page was opened as a plain file'
+        : backupState === 'error' ? 'Not backed up: the backup helper isn’t running'
+          : 'Backing up…';
+    btn.dataset.tip = `${tip}. Click for Backups.`;
+    btn.setAttribute('aria-label', btn.dataset.tip);
 
     let text = '', action = '';
     if (!bannerDismissed && backupState === 'file') {

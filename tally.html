@@ -174,9 +174,12 @@
       <span class="sb-bar" aria-hidden="true"></span>
     </button>
     <div class="sb-group sb-right">
-      <span id="save-status" class="sb-save saved" title="Your tasks save in this browser as you go">&#10003; Saved</span>
-      <span id="sync-status" class="sb-sync" hidden></span>
-      <button id="backup-status" class="btn btn-quiet" title="Backup status"></button>
+      <span id="save-status" class="sb-icon sb-save saved" tabindex="0" role="status" aria-label="Saved in this browser" data-tip="Saved in this browser">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v4.5h7V4M8 20v-6h8v6"/></svg></span>
+      <span id="sync-status" class="sb-icon sb-sync" tabindex="0" role="status" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A7.5 7.5 0 0 0 6 7.2L4.5 8.8"/><path d="M4.5 4.5v4.3h4.3"/><path d="M4.5 14.5A7.5 7.5 0 0 0 18 16.8l1.5-1.6"/><path d="M19.5 19.5v-4.3h-4.3"/></svg></span>
+      <button id="backup-status" class="sb-icon sb-backup" aria-label="Backups">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v9.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M12 11.5v5M9.5 14l2.5 2.5 2.5-2.5"/></svg></button>
       <span id="app-version" class="sb-version"></span>
     </div>
   </footer>

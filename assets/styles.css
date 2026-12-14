@@ -269,14 +269,27 @@ button, input, select { font: inherit; color: inherit; }
 .statusbar .btn:not(:disabled):hover { color: var(--text); }
 .statusbar .btn:disabled { opacity: 1; } /* same gray as the version number */
 .statusbar .btn.ok { color: var(--text-dim); }
-.backup-time { color: var(--text-dim); }
-.sb-save { font-size: 12px; color: var(--text-dim); padding: 0 4px; white-space: nowrap; transition: color .2s; }
-.sb-save.saving { color: var(--text); }
-.sb-save.saving::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
-  background: var(--accent); vertical-align: 1px; animation: save-pulse .8s ease-in-out infinite alternate;
+/* Saved / synced / backed up: small icons; what they mean shows on hover. */
+.sb-icon {
+  position: relative; display: grid; place-items: center; width: 26px; height: 24px; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--text-dim); cursor: default; transition: color .2s;
 }
-.sb-save.error { color: var(--danger); }
+button.sb-icon { cursor: pointer; }
+.sb-icon:hover, .sb-icon:focus-visible { color: var(--text); background: var(--hover); outline: none; }
+.sb-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sb-icon.saving, .sb-icon.syncing, .sb-icon.busy { color: var(--accent); }
+.sb-icon.saving svg, .sb-icon.syncing svg, .sb-icon.busy svg { animation: save-pulse .8s ease-in-out infinite alternate; }
+.sb-icon.syncing svg { animation: sb-spin 1s linear infinite; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+.sb-icon.error, .sb-icon.offline, .sb-icon.warn { color: var(--danger); }
+.sb-icon::after {
+  content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 30;
+  width: max-content; max-width: 280px; padding: 5px 9px; border-radius: 6px;
+  background: var(--text); color: var(--page); font: 400 12px/1.4 var(--font); text-align: left; white-space: normal;
+  opacity: 0; visibility: hidden; transform: translateY(2px); pointer-events: none; transition: opacity .12s, transform .12s;
+}
+.sb-icon:not([data-tip])::after, .sb-icon[data-tip=""]::after { display: none; }
+.sb-icon:hover::after, .sb-icon:focus-visible::after { opacity: 1; visibility: visible; transform: none; transition-delay: .2s; }
 @keyframes save-pulse { from { opacity: .3; } } /* same as the version number */
 .statusbar .btn.warn { color: var(--danger); }
 /* Theme switch in the bottom bar: ‹ icon name › with a menu above it */
@@ -1154,6 +1167,4 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .dialog h2[tabindex] { outline: none; }
 
 /* Phone sync indicator in the bottom bar */
-.sb-sync { color: var(--text-dim); font-size: 13px; cursor: default; }
-.sb-sync.syncing { animation: save-pulse .8s ease-in-out infinite alternate; }
-.sb-sync.error, .sb-sync.offline { color: var(--danger); font-size: 12px; }
+

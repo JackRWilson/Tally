@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.27.1
+- Bottom bar: Saved, Synced and Backed up are now small icons (save, two circling arrows, backup box); hover one to see when it last happened
+
 ## 1.27.0
 - iPhone app (`mobile.html`, add it to the Home Screen): check off and add tasks, swipe between days, edit or skip a task, and jot quick stickies
 - Sync between the PC and the phone through the helper (reached over Tailscale); changes made on both sides are merged piece by piece, and the bottom bar shows when it last synced
