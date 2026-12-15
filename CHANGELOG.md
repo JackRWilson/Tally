@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.30.1
+- Backups: after the computer wakes up, a failed backup is retried within seconds (5, 15, 30s) instead of showing "helper not running" straight away; it only turns red if it keeps failing
+- Backups: fixed "Backing up…." having an extra period on hover
+
 ## 1.30.0
 - Quick Sticky from anywhere on the PC: a hotkey (Ctrl+Alt+N by default) opens a small window; Ctrl+Enter, Esc or closing it saves the sticky to Notes > Unfiled, and an open Tally tab picks it up within seconds. Set it up with `tools/quick-sticky-shortcut.ps1`
 - Buddy: the night cap fits each character properly (sized to its head; the snowman's top hat and the tree's star come off for it)

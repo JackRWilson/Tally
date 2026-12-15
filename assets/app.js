@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.30.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.30.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -1954,13 +1954,25 @@
       state.meta.lastBackupAt = snapshot.meta.lastBackupAt;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       backupState = 'ok';
+      backupFails = 0;
+      clearTimeout(backupRetry);
     } catch (e) {
       console.warn('Backup failed', e);
-      backupState = 'error';
+      // Right after the computer wakes, the network is still coming back (Wi-Fi,
+      // Tailscale) and requests fail even to this PC. Try again soon, a few times,
+      // before calling it an error.
+      backupFails++;
+      clearTimeout(backupRetry);
+      if (backupFails <= BACKUP_RETRIES.length) {
+        if (backupState !== 'ok') backupState = 'pending';
+        backupRetry = setTimeout(writeBackup, BACKUP_RETRIES[backupFails - 1]);
+      } else backupState = 'error'; // still checked again every minute
     }
     renderBackupStatus();
     return backupState === 'ok';
   }
+  const BACKUP_RETRIES = [5000, 15000, 30000];
+  let backupFails = 0, backupRetry = null;
 
   // ---------- Sync with the phone (through the helper) ----------
   // The helper keeps a shared copy; this page and the phone page each merge
@@ -2062,7 +2074,7 @@
       : backupState === 'file' ? 'Backups off: this page was opened as a plain file'
         : backupState === 'error' ? 'Not backed up: the backup helper isn’t running'
           : 'Backing up…';
-    btn.dataset.tip = `${tip}. Click for Backups.`;
+    btn.dataset.tip = `${tip}${tip.endsWith("…") ? "" : "."} Click for Backups.`;
     btn.setAttribute('aria-label', btn.dataset.tip);
 
     let text = '', action = '';
