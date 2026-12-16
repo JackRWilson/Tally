@@ -369,6 +369,21 @@ button.sb-icon { cursor: pointer; }
 .day.today { border-color: var(--today-ring); box-shadow: 0 0 0 2px var(--today-ring); }
 .day.today .day-head { background: var(--month); color: #202124; font-weight: 700; }
 
+/* Holidays (art in holidays.js). A border image is painted under the card's
+   contents, so it never covers a task. Subtle: a thin colored outline where the
+   card's border is. Festive: a garland in the gap around the card, kept over
+   the neighbouring days by z-index. */
+.day.holiday { border-image-slice: 12; border-image-width: 12px; border-image-repeat: round; }
+.day.holiday-subtle { border-image-outset: 4px; }
+.day.holiday-festive { border-image-outset: 8px; position: relative; z-index: 1; }
+.day.holiday .day-head > span:first-child { flex: none; }
+.holiday-name {
+  min-width: 0; margin-left: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-weight: 400; font-size: 11px; color: var(--text-dim);
+}
+.holiday-icon { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; overflow: visible; }
+.day.today .holiday-name { color: #202124; opacity: .7; }
+
 .tasks { list-style: none; margin: 0; padding: 4px 0 4px; flex: 1; position: relative; display: flex; flex-direction: column; }
 /* If a day is taller than its rows (e.g. a neighbour has a wrapped task),
    the empty rows share the extra height instead of leaving one big gap. */

@@ -25,6 +25,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 - **Drag and drop:** move a task to another day, or reorder it within a day.
 - **Keyboard-first:** arrow keys move between rows; start typing to fill a row; press Enter to go to the next one.
 - **Undo and redo:** Ctrl+Z and Ctrl+Y.
+- **Holidays:** the holiday's name and icon on its day, with a border in its colors. Settings > Holidays picks Subtle (a thin colored outline), Festive (a garland, like holly on Christmas) or Off.
 
 ### Notes
 - **Stickies** for quick thoughts and **full notes** for longer writing.
@@ -187,6 +188,7 @@ This writes `assets/import-data.js` (also gitignored). Tally imports it automati
 | `assets/app.js` | PC app logic |
 | `assets/mobile.js` | Phone app logic |
 | `assets/core.js` | Shared date, repeat and time-parsing helpers |
+| `assets/holidays.js` | Holiday dates and their border art |
 | `assets/sync.js` | Three-way merge sync between devices |
 | `tools/serve.py` | Local helper: serves the app, backups and the sync API |
 | `tools/quick-sticky-shortcut.ps1` | Makes the Quick Sticky hotkey shortcut |

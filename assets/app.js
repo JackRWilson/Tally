@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.30.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.31.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -447,19 +447,28 @@
       const fillers = weekRows[Math.floor(i / 7)] - items.length;
       for (let f = 0; f < fillers; f++) list.append(el('li', { class: 'slot' }));
 
+      const hol = holidayOn(k);
       frag.append(el('section', {
-        class: 'day' + (outside ? ' outside' : '') + (k === today ? ' today' : ''),
+        class: 'day' + (outside ? ' outside' : '') + (k === today ? ' today' : '') + holidayClass(hol),
         dataset: { date: k },
         // Spill-over days use their own month's check-off color.
         style: otherMonth ? `--month:${state.settings.monthColors[d.getMonth()]}` : null,
       },
-      el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
+      dayHead(k, hol),
       list));
     }
     calendarEl.replaceChildren(frag);
     paintCursor(false);
     paintSelection();
   }
+
+  // Holidays get a decorated border and their name on the date bar. Settings picks
+  // the style: subtle (thin colored outline), festive (a garland) or off.
+  const holidayStyle = () => (['subtle', 'festive', 'off'].includes(state.settings.holidayStyle) ? state.settings.holidayStyle : 'subtle');
+  const holidayOn = (k) => (holidayStyle() !== 'off' && window.TallyHolidays ? TallyHolidays.on(k) : null);
+  const holidayClass = (hol) => (hol ? ` holiday holiday-${holidayStyle()} holiday-${hol.id}` : '');
+  const dayHead = (k, hol) => el('header', { class: 'day-head' }, el('span', {}, shortDate(k)),
+    hol ? el('span', { class: 'holiday-name', title: hol.name }, TallyHolidays.icon(hol.id), hol.name) : null);
 
   // ---------- Continuous month view ----------
   // Months stacked into one long list of weeks. `cont` is the span drawn, as
@@ -495,12 +504,14 @@
         const list = el('ul', { class: 'tasks' });
         for (const it of items[i]) list.append(renderItem(it, k));
         for (let f = items[i].length; f < rows; f++) list.append(el('li', { class: 'slot' }));
+        const hol = holidayOn(k);
         frag.append(el('section', {
-          class: 'day' + (k.slice(0, 7) !== `${view.y}-${pad(view.m + 1)}` ? ' outside' : '') + (k === today ? ' today' : ''),
+          class: 'day' + (k.slice(0, 7) !== `${view.y}-${pad(view.m + 1)}` ? ' outside' : '') + (k === today ? ' today' : '')
+            + holidayClass(hol),
           dataset: { date: k },
           style: `--month:${state.settings.monthColors[parseKey(k).getMonth()]}`, // each day in its own month's color
         },
-        el('header', { class: 'day-head' }, el('span', {}, shortDate(k))),
+        dayHead(k, hol),
         list));
       });
     }
@@ -1815,6 +1826,7 @@
     $('#set-min-rows').value = state.settings.minRows;
     $('#set-continuous').checked = !!state.settings.continuous;
     $('#set-buddy').checked = state.settings.buddy !== false;
+    $('#set-holidays').value = holidayStyle();
     $('#set-auto-time').checked = state.settings.autoTime !== false;
     $('#set-auto-cap').checked = state.settings.autoCap !== false;
     renderMonthColorInputs();
@@ -1837,6 +1849,7 @@
     persist();
     if (window.TallyBuddy) TallyBuddy.setEnabled(e.target.checked);
   });
+  $('#set-holidays').addEventListener('change', (e) => { state.settings.holidayStyle = e.target.value; persist(); render(); });
   // Run time detection over tasks that already exist (one-offs and repeating ones without a time).
   $('#detect-old-times').addEventListener('click', () => {
     const found = [];

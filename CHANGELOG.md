@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.31.0
+- Holidays are decorated: the holiday's name and a small icon on the date bar, and a border in its colors. Christmas, Christmas Eve, New Year's Eve and Day, Valentine's Day, St. Patrick's Day, Easter, Independence Day, Halloween and Thanksgiving
+- Two styles, picked in Settings > Holidays:
+  - Subtle (default): the day's outline drawn thin in the holiday's colors, like green with the odd red berry on Christmas, tiny colored lights on Christmas Eve, red and blue on Independence Day
+  - Festive: a full garland in the gap around the day, like holly with red bows on Christmas, bunting on Independence Day, pumpkins and bats on Halloween
+- Borders are drawn behind the day, so they never cover a task. Works in month (and continuous) and week views, light and dark. "Off" turns it all off
+
 ## 1.30.1
 - Backups: after the computer wakes up, a failed backup is retried within seconds (5, 15, 30s) instead of showing "helper not running" straight away; it only turns red if it keeps failing
 - Backups: fixed "Backing up…." having an extra period on hover
