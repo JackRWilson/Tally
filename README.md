@@ -18,7 +18,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 ## Features
 
 ### Calendar
-- Month, week or year view of your tasks, with seasonal colors for each month.
+- Month, week or year view of your tasks, with seasonal colors for each month. The week view is the roomy one, with bigger text and each task's description shown under it.
 - **Tags:** Urgent, Normal and Relaxed, shown as colored pills. You can rename them and change their colors.
 - **Times:** typing "Dentist 1pm" sets the time to 1:00pm and keeps "Dentist".
 - **Repeating tasks:** daily, weekly on chosen days, every N days, or monthly. Editing one changes it from that day on and leaves earlier days as they were.

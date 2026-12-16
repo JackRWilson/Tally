@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.31.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.32.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -416,8 +416,8 @@
       const vd = viewDate();
       startKey = addDays(dateKey(vd), -vd.getDay());
       weeks = 1;
-      // One week gets the whole screen: enough rows to reach the bottom bar.
-      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 25));
+      // One week gets the whole screen: enough rows to reach the bottom bar (rows are 30px here).
+      minRows = Math.max(minRows, Math.floor((window.innerHeight - 190) / 30));
       $('#month-title').textContent = weekTitle(startKey);
     } else {
       const first = new Date(y, m, 1);
@@ -458,8 +458,20 @@
       list));
     }
     calendarEl.replaceChildren(frag);
+    if (isWeek) fitWeek();
     paintCursor(false);
     paintSelection();
+  }
+
+  /** Week view: descriptions make some tasks taller, so take empty rows off every
+   *  day alike (keeping at least one free row each) until the week fits on screen. */
+  function fitWeek() {
+    const days = [...calendarEl.querySelectorAll('.day')];
+    const tooTall = () => document.documentElement.scrollHeight > window.innerHeight;
+    for (let i = 0; i < 60 && tooTall(); i++) {
+      if (days.some((d) => d.querySelectorAll('.slot').length <= 1)) break;
+      for (const d of days) d.querySelector('.slot:last-child')?.remove();
+    }
   }
 
   // Holidays get a decorated border and their name on the date bar. Settings picks
@@ -1064,8 +1076,10 @@
     it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
     el('span', { class: 'text' }, it.text));
     if (it.kind === 'rec') li.append(el('span', { class: 'rep', 'aria-label': 'Repeating' }, '↻'));
-    // Has a description: a small notes mark just before the tag dot.
-    if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }));
+    // Has a description: a small notes mark just before the tag dot. The week view
+    // has room to show the description itself, under the task.
+    if (it.notes && view.mode === 'week') li.append(el('span', { class: 'task-notes' }, it.notes));
+    else if (it.notes) li.append(el('span', { class: 'notes-mark', 'aria-label': 'Has a description' }));
     // Tag: a small colored dot on the right side of the row.
     if (tag) li.append(el('span', { class: 'tag-dot task-tag', style: `--tag:${tag.color}`, 'aria-label': `${tag.name} tag` }));
     return li;

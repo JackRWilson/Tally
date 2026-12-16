@@ -446,6 +446,24 @@ button.sb-icon { cursor: pointer; }
    so it never clashes with the month's check-off color. */
 .task.done .task-tag { background: color-mix(in srgb, var(--text) 30%, transparent); }
 
+/* Week view: the roomy, readable one. Bigger text and rows, and each task's
+   description shown in full underneath it (the month view only marks it). */
+.calendar.week { --row-h: 30px; }
+.calendar.week .day-head { font-size: 13px; }
+.calendar.week .task { flex-wrap: wrap; }
+.calendar.week .task .text { font-size: 13.5px; line-height: 18px; padding: 6px 10px 6px 0; }
+.calendar.week .task input[type="checkbox"] { margin-top: 8.5px; }
+.calendar.week .task .time { margin-top: 7.5px; font-size: 11px; }
+.calendar.week .task .rep { padding-top: 7.5px; }
+.calendar.week .task .task-tag { margin-top: 8.5px; }
+.task-notes {
+  /* Its own line under the task, lined up with the task's text; long ones stop at 6 lines. */
+  order: 10; flex-basis: 100%; margin: -3px 10px 7px 28px;
+  font-size: 12px; line-height: 16px; color: var(--text-dim);
+  white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden;
+}
+
 .slot { cursor: text; background: var(--slot-bg); }
 .slot:hover::after {
   content: ""; position: absolute; inset: 2px 4px; border-radius: var(--radius-sm);
@@ -605,6 +623,7 @@ button.sb-icon { cursor: pointer; }
 mark.find-mark { background: color-mix(in srgb, #f2c94c 55%, transparent); color: inherit; border-radius: 2px; }
 .task.find-current mark.find-mark { background: #f2c94c; color: #202124; }
 .task.find-notes .notes-mark { color: #f2c94c; }
+.task.find-notes .task-notes { background: color-mix(in srgb, #f2c94c 30%, transparent); border-radius: 3px; }
 .mini-day.find-hit { box-shadow: inset 0 0 0 2px #f2c94c; }
 .mini-day.find-current { background: #f2c94c; color: #202124; }
 

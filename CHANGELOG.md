@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.32.0
+- Week view is now the roomy, readable one: bigger text and rows, and each task's description shown in full underneath it (up to 6 lines) instead of the small notes mark. The month view stays compact
+- The week still fits on one screen: when descriptions make days taller, empty rows are trimmed evenly
+- Find (Ctrl+F) highlights a match inside a shown description
+
 ## 1.31.0
 - Holidays are decorated: the holiday's name and a small icon on the date bar, and a border in its colors. Christmas, Christmas Eve, New Year's Eve and Day, Valentine's Day, St. Patrick's Day, Easter, Independence Day, Halloween and Thanksgiving
 - Two styles, picked in Settings > Holidays:
