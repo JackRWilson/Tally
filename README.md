@@ -9,6 +9,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 - [Start it automatically with Windows](#start-it-automatically-with-windows)
 - [Quick Sticky hotkey (optional)](#quick-sticky-hotkey-optional)
 - [Set up the iPhone app (optional)](#set-up-the-iphone-app-optional)
+- [Put it on the web (GitHub Pages)](#put-it-on-the-web-github-pages)
 - [Data and backups](#data-and-backups)
 - [Importing an old Google Sheet](#importing-an-old-google-sheet)
 - [Project layout](#project-layout)
@@ -154,6 +155,23 @@ Tally now opens like an app. The pill at the top right shows the sync status; ta
 
 ---
 
+## Put it on the web (GitHub Pages)
+
+Anyone can use Tally from a link, with no install. Each person's tasks and notes stay in their own browser.
+
+1. The repository has to be **public** (GitHub Pages on a free account needs that).
+2. On GitHub: **Settings > Pages**, under "Build and deployment" choose **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
+3. After a minute the site is at `https://<your-username>.github.io/Tally/`.
+
+On the website there's no helper and no phone sync (those need `tools/serve.py` on your PC), but backups still work:
+
+- **Chrome or Edge:** in Backups, **Choose backup folder…** (e.g. a new `Tally backups` folder in Documents). Tally saves `tally-backup-YYYY-MM-DD.json` there every day and after each change, keeping the last 30 days. If the browser asks again on a later visit, click **Allow** on the banner.
+- **Other browsers:** **Download a copy** now and then; **Restore from file** brings it back.
+
+Each person's tasks belong to the site's address: if the address changes (say, adding a custom domain later), people need to download a copy and restore it at the new address.
+
+Your own data is never in the repository: the spreadsheets, `assets/import-data.js`, `backups/` and `data/` are all git-ignored.
+
 ## Data and backups
 
 - **Where it lives:** tasks and notes are saved in the browser (localStorage) as you go. Hover over the save icon in the bottom bar to see the last save.
@@ -183,6 +201,7 @@ This writes `assets/import-data.js` (also gitignored). Tally imports it automati
 | Path | What it is |
 | --- | --- |
 | `tally.html` | The PC app (calendar and notes) |
+| `index.html` | Front page: opens `tally.html` (for GitHub Pages) |
 | `mobile.html`, `sw.js` | The iPhone app and its offline cache |
 | `quick.html` | The Quick Sticky window (hotkey) |
 | `assets/app.js` | PC app logic |

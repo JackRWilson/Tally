@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.32.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.33.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -1964,18 +1964,90 @@
   const HELPER = 'http://127.0.0.1:8765';
   // Any 127.0.0.1 http page is served by the helper (tests use another port).
   const viaHelper = location.protocol === 'http:' && location.hostname === '127.0.0.1';
-  let backupState = viaHelper ? 'pending' : 'file'; // pending | ok | error | file
+  // Hosted as a website (e.g. GitHub Pages): there's no helper, and that's expected.
+  // Tasks live in this browser. In Chrome/Edge you can pick a backup folder and
+  // the page writes the same daily files there itself; otherwise Backups offers a
+  // download and a restore.
+  const onWeb = !viaHelper && location.protocol !== 'file:';
+  const canPickFolder = onWeb && 'showDirectoryPicker' in window;
+  let backupDir = null; // the folder picked on the website (a FileSystemDirectoryHandle)
+  // pending | ok | error | file | web (website, no folder) | perm (website, folder needs a click to allow)
+  let backupState = viaHelper ? 'pending' : onWeb ? 'web' : 'file';
   let bannerDismissed = false;
+  const NUDGE_KEY = 'tally.backupFolderNudgeOff'; // "don't suggest a backup folder again"
+
+  // The folder handle is kept in IndexedDB so it's remembered between visits.
+  function folderStore(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('tally', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('handles');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('handles', mode);
+        const req = fn(tx.objectStore('handles'));
+        tx.oncomplete = () => { open.result.close(); resolve(req.result); };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }
+
+  /** Website: write today's backup into the picked folder and keep the newest BACKUPS_TO_KEEP. */
+  async function writeFolderBackup(snapshot) {
+    if (await backupDir.queryPermission({ mode: 'readwrite' }) !== 'granted') return 'perm';
+    const file = await backupDir.getFileHandle(`tally-backup-${snapshot.meta.lastBackupDate}.json`, { create: true });
+    const out = await file.createWritable();
+    await out.write(JSON.stringify(snapshot, null, 2));
+    await out.close();
+    const names = [];
+    for await (const [name, h] of backupDir.entries()) if (h.kind === 'file' && /^tally-backup-\d{4}-\d{2}-\d{2}\.json$/.test(name)) names.push(name);
+    names.sort();
+    for (const name of names.slice(0, Math.max(0, names.length - BACKUPS_TO_KEEP))) await backupDir.removeEntry(name);
+    return 'ok';
+  }
+
+  async function chooseBackupFolder() {
+    try {
+      backupDir = await window.showDirectoryPicker({ id: 'tally-backups', mode: 'readwrite', startIn: 'documents' });
+      await folderStore('readwrite', (s) => s.put(backupDir, 'backupDir'));
+      backupState = 'pending'; backupFails = 0;
+      if (await writeBackup()) toast(`Backing up to “${backupDir.name}” every day`);
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('Couldn’t use that folder: ' + e.message);
+    }
+    renderBackupStatus();
+    if (backupDialog.open) renderBackupInfo();
+  }
+
+  /** Chrome sometimes asks again on a later visit; this needs a click. */
+  async function allowBackupFolder() {
+    try {
+      if (await backupDir.requestPermission({ mode: 'readwrite' }) === 'granted') { backupFails = 0; await writeBackup(); }
+    } catch (e) { toast('Couldn’t open the backup folder: ' + e.message); }
+    renderBackupStatus();
+    if (backupDialog.open) renderBackupInfo();
+  }
+
+  async function stopFolderBackups() {
+    backupDir = null;
+    backupState = 'web';
+    try { await folderStore('readwrite', (s) => s.delete('backupDir')); } catch (e) { /* nothing stored */ }
+    renderBackupStatus();
+    renderBackupInfo();
+  }
 
   async function writeBackup() {
-    if (!viaHelper) { renderBackupStatus(); return false; }
+    if (!viaHelper && !backupDir) { renderBackupStatus(); return false; }
     const today = todayKey();
     const snapshot = { ...state, meta: { ...state.meta, lastBackupDate: today, lastBackupAt: new Date().toISOString() } };
     try {
-      const res = await fetch(`/api/backup?date=${today}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
-      });
-      if (!res.ok) throw new Error(`helper said ${res.status}`);
+      if (backupDir) {
+        if (await writeFolderBackup(snapshot) === 'perm') { backupState = 'perm'; renderBackupStatus(); return false; }
+      } else {
+        const res = await fetch(`/api/backup?date=${today}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
+        });
+        if (!res.ok) throw new Error(`helper said ${res.status}`);
+      }
       // Only mark as backed up once the file is really written.
       state.meta.lastBackupDate = snapshot.meta.lastBackupDate;
       state.meta.lastBackupAt = snapshot.meta.lastBackupAt;
@@ -2043,7 +2115,7 @@
   // Refresh today's backup a few seconds after each change.
   let quietTimer = null;
   function scheduleQuietBackup() {
-    if (!viaHelper) return;
+    if (!viaHelper && !(backupDir && backupState !== 'perm')) return;
     clearTimeout(quietTimer);
     quietTimer = setTimeout(writeBackup, 3000);
   }
@@ -2093,13 +2165,15 @@
   function renderBackupStatus() {
     const btn = $('#backup-status');
     const backedUpToday = state.meta.lastBackupDate === todayKey() && backupState !== 'error';
-    btn.classList.toggle('warn', backupState === 'error' || backupState === 'file');
+    btn.classList.toggle('warn', ['error', 'file', 'perm'].includes(backupState));
     btn.classList.toggle('ok', backedUpToday && backupState === 'ok');
-    btn.classList.toggle('busy', !backedUpToday && backupState !== 'file' && backupState !== 'error');
+    btn.classList.toggle('busy', !backedUpToday && !['file', 'error', 'web', 'perm'].includes(backupState));
     const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
-    const tip = backedUpToday && backupState !== 'file' ? `Backed up at ${fmtClock(last)}`
+    const tip = backupState === 'web' ? (canPickFolder ? 'Saved in this browser only: choose a backup folder' : 'Saved in this browser')
+      : backupState === 'perm' ? 'Backups paused: allow the backup folder again'
+      : backedUpToday && backupState !== 'file' ? `Backed up at ${fmtClock(last)}`
       : backupState === 'file' ? 'Backups off: this page was opened as a plain file'
-        : backupState === 'error' ? 'Not backed up: the backup helper isn’t running'
+        : backupState === 'error' ? (backupDir ? 'Not backed up: couldn’t write to the backup folder' : 'Not backed up: the backup helper isn’t running')
           : 'Backing up…';
     btn.dataset.tip = `${tip}${tip.endsWith("…") ? "" : "."} Click for Backups.`;
     btn.setAttribute('aria-label', btn.dataset.tip);
@@ -2108,6 +2182,15 @@
     if (!bannerDismissed && backupState === 'file') {
       text = 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time).';
       action = 'Move my tasks';
+    } else if (!bannerDismissed && backupState === 'web' && canPickFolder && !localStorage.getItem(NUDGE_KEY)) {
+      text = 'Your tasks are saved in this browser only. Choose a folder and Tally will back them up there every day.';
+      action = 'Choose folder';
+    } else if (!bannerDismissed && backupState === 'perm') {
+      text = `Backups are paused until you let Tally use your backup folder (“${backupDir.name}”) again.`;
+      action = 'Allow';
+    } else if (!bannerDismissed && backupState === 'error' && backupDir) {
+      text = `Couldn’t save today’s backup to “${backupDir.name}”. Try again, or pick another folder in Backups.`;
+      action = 'Try again';
     } else if (!bannerDismissed && backupState === 'error') {
       text = 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.';
       action = 'Try again';
@@ -2128,15 +2211,29 @@
 
   function renderBackupInfo() {
     const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt).toLocaleString() : 'never';
-    $('#set-backup-info').textContent = backupState === 'file'
+    const where = backupDir ? `“${backupDir.name}”` : '';
+    $('#set-backup-info').textContent = backupState === 'web' && canPickFolder
+      ? 'Your tasks and notes are saved in this browser only. Choose a backup folder (for example a new “Tally backups” folder in Documents) and Tally saves a copy there every day, keeping the last ' + BACKUPS_TO_KEEP + ' days. Restore from file brings one back.'
+      : backupState === 'web'
+      ? 'Your tasks and notes are saved in this browser only. Automatic backups to a folder need Chrome or Edge; here, download a copy now and then. Restore from file brings it back.'
+      : backupState === 'perm'
+      ? `Backups to ${where} are paused: the browser needs your OK to use that folder again.`
+      : backupDir && backupState === 'error'
+      ? `Couldn’t save to ${where}. Try again, or choose another folder.`
+      : backupDir
+      ? `Saved automatically to ${where} every day (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`
+      : backupState === 'file'
       ? 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time). You can still download a copy.'
       : backupState === 'error'
         ? 'Couldn’t reach the backup helper. Run “Open Tally.cmd” again, then try again.'
         : `Saved automatically to the backups folder in this project (last ${BACKUPS_TO_KEEP} days kept). Last backup: ${last}.`;
-    const fix = backupState === 'file' ? 'Move my tasks' : backupState === 'error' ? 'Try again' : '';
+    const fix = backupState === 'file' ? 'Move my tasks' : backupState === 'perm' ? 'Allow' : backupState === 'error' ? 'Try again' : '';
     $('#backup-fix-row').hidden = !fix;
     $('#backup-fix').textContent = fix;
-    $('#backup-now').hidden = !viaHelper;
+    $('#backup-now').hidden = !viaHelper && !(backupDir && backupState !== 'perm');
+    $('#choose-backup-folder').hidden = !canPickFolder;
+    $('#choose-backup-folder').textContent = backupDir ? 'Change folder…' : 'Choose backup folder…';
+    $('#stop-backup-folder').hidden = !backupDir;
     $('#load-backup-section').hidden = !viaHelper;
     if (viaHelper) renderBackupList();
   }
@@ -2176,11 +2273,19 @@
 
   function onBackupAction() {
     if (backupState === 'file') return moveToHelper();
+    if (backupState === 'web' && canPickFolder) return chooseBackupFolder();
+    if (backupState === 'perm') return allowBackupFolder();
     return writeBackup().then((ok) => ok && toast('Backed up'));
   }
 
   $('#backup-banner-btn').addEventListener('click', onBackupAction);
-  $('#backup-banner-close').addEventListener('click', () => { bannerDismissed = true; renderBackupStatus(); });
+  $('#backup-banner-close').addEventListener('click', () => {
+    bannerDismissed = true;
+    if (backupState === 'web') localStorage.setItem(NUDGE_KEY, '1'); // the folder suggestion stays dismissed
+    renderBackupStatus();
+  });
+  $('#choose-backup-folder').addEventListener('click', chooseBackupFolder);
+  $('#stop-backup-folder').addEventListener('click', stopFolderBackups);
   $('#backup-status').addEventListener('click', openBackups);
   $('#backup-fix').addEventListener('click', async () => {
     await onBackupAction();
@@ -2213,8 +2318,17 @@
   function checkDailyBackup() {
     // Redraw only if the date changed (moves the "today" highlight).
     if (!calendarEl.querySelector(`.day.today[data-date="${todayKey()}"]`) && !calendarEl.querySelector('.slot input')) render();
-    if (viaHelper && (state.meta.lastBackupDate !== todayKey() || backupState === 'error')) writeBackup();
+    if ((viaHelper || backupDir) && (state.meta.lastBackupDate !== todayKey() || backupState === 'error')) writeBackup();
     else renderBackupStatus();
+  }
+  // Website: pick up the folder chosen on an earlier visit and back up if today's is missing.
+  if (canPickFolder) {
+    folderStore('readonly', (s) => s.get('backupDir')).then((dir) => {
+      if (!dir) return;
+      backupDir = dir;
+      backupState = 'pending';
+      checkDailyBackup();
+    }).catch(() => { /* no IndexedDB: folder backups just stay off */ });
   }
   setInterval(checkDailyBackup, 60 * 1000);
   (function atMidnight() {

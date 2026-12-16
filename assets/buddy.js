@@ -162,9 +162,12 @@
   svg.setAttribute('aria-hidden', 'true');
   const LEG_SVG = `<g class="bd-leg-in"><line class="bd-limb" x1="0" y1="0" x2="0" y2="${LEG - 1.5}"/><ellipse class="bd-hand" cx="0" cy="${LEG - 1}" rx="2.2" ry="1.3"/></g>`;
   const ARM_SVG = `<line class="bd-limb" x1="0" y1="0" x2="0" y2="${ARM}"/><circle class="bd-hand" cx="0" cy="${ARM}" r="1.7"/>`;
-  // Things it can hold (in the right hand): a coffee mug or a sticky note.
-  const PROPS_SVG = `<g class="bd-prop bd-mug"><rect x="-2.7" y="-1" width="5.4" height="6" rx=".9" fill="#f4f1ea" stroke="#b9b2a6" stroke-width=".6"/>
-      <path d="M2.7 .4 q2.3 0 2.3 1.9 q0 1.9 -2.3 1.9" stroke="#b9b2a6" stroke-width="1" fill="none"/><rect x="-2.2" y="-.6" width="4.4" height="1.1" fill="#6b4a2b"/></g>
+  // Things it can hold: a coffee mug or a sticky note in the right hand. On the
+  // Notes page in the morning the sticky takes the right hand and the mug moves
+  // to the left one.
+  const MUG_SVG = (cls) => `<g class="bd-prop ${cls}"><rect x="-2.7" y="-1" width="5.4" height="6" rx=".9" fill="#f4f1ea" stroke="#b9b2a6" stroke-width=".6"/>
+      <path d="M2.7 .4 q2.3 0 2.3 1.9 q0 1.9 -2.3 1.9" stroke="#b9b2a6" stroke-width="1" fill="none"/><rect x="-2.2" y="-.6" width="4.4" height="1.1" fill="#6b4a2b"/></g>`;
+  const PROPS_SVG = `${MUG_SVG('bd-mug')}
     <g class="bd-prop bd-sticky"><rect x="-3.4" y="-1.6" width="6.8" height="6.8" rx=".6" fill="#f6e27a" stroke="#d9c04f" stroke-width=".5"/>
       <path d="M-2.2 .6 h4.4 M-2.2 2.3 h3.4" stroke="#b89f3a" stroke-width=".5"/></g>`;
   svg.innerHTML = `<g class="bd-root">
@@ -179,13 +182,13 @@
       <g class="bd-cap"><path d="M-7 0 Q-6 -9 4 -12 Q9 -13 11 -7.5 Q6 -9 7 0Z" fill="#5b6fd0" stroke="#3f4fa8" stroke-width=".6"/>
         <path d="M-3.5 -5.5 Q1 -8.5 5.5 -9.6" stroke="#8fa0ea" stroke-width="1.2" fill="none"/>
         <rect x="-7.6" y="-1.6" width="15.2" height="3.2" rx="1.6" fill="#f4f1ea"/><circle cx="11" cy="-7.5" r="2.1" fill="#f4f1ea"/></g>
-      <g class="bd-arm">${ARM_SVG}</g><g class="bd-arm">${ARM_SVG}<g class="bd-props">${PROPS_SVG}</g></g>
+      <g class="bd-arm">${ARM_SVG}<g class="bd-props-l">${MUG_SVG('bd-mug-l')}</g></g><g class="bd-arm">${ARM_SVG}<g class="bd-props">${PROPS_SVG}</g></g>
       <circle class="bd-hit" cx="0" cy="-1" r="24"/>
     </g>`;
   const $ = (s) => svg.querySelector(s);
   const root = $('.bd-root'), bodyG = $('.bd-body'), backG = $('.bd-back'), hatG = $('.bd-hat'), faceG = $('.bd-face');
   const extraG = $('.bd-extra'), shadesG = $('.bd-shades'), capG = $('.bd-cap'), propsG = $('.bd-props'), hit = $('.bd-hit');
-  const mugG = $('.bd-mug'), stickyG = $('.bd-sticky');
+  const mugG = $('.bd-mug'), stickyG = $('.bd-sticky'), propsLG = $('.bd-props-l'), mugLG = $('.bd-mug-l');
   const arms = [...svg.querySelectorAll('.bd-arm')], legs = [...svg.querySelectorAll('.bd-leg')];
   const legsIn = [...svg.querySelectorAll('.bd-leg-in')];
   // Sparks, smoke, hearts, puddles and butterflies live on their own layer over the page.
@@ -254,7 +257,10 @@
   let shadesAmt = 0, shadesGoal = 0, shadesUntil = 0;
   let rocketT = 0, rocketDir = 1;
   let hatY = 0, hatVy = 0, hatR = 0, hatW = 0, tail = 0, tailGoal = 0, emitT = 0;
-  let prop = null, lastActive = performance.now();
+  // prop: what the right hand holds ('mug' | 'sticky' | null); propL: the left hand
+  // ('mug' | null); capOn: wearing the night cap. Kept apart so going to the Notes
+  // page (sticky) never takes away the cap or the coffee.
+  let prop = null, propL = null, capOn = false, lastActive = performance.now();
 
   const SPECIALS = ['sneeze', 'hearts', 'lucky', 'puddle', 'butterfly', 'shades', 'unshades', 'fuse', 'launch', 'melt', 'gust', 'glow', 'gobble', 'twinkle'];
   const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -267,6 +273,7 @@
   const aim = (sx, sy, px, py) => Math.atan2(-(px - sx), py - sy);
   /** The right hand, in page coordinates. */
   const rightHand = () => toWorld(ch.shoulders - Math.sin(limb[1]) * ARM, ch.shoulderY + Math.cos(limb[1]) * ARM);
+  const leftHand = () => toWorld(-ch.shoulders - Math.sin(limb[0]) * ARM, ch.shoulderY + Math.cos(limb[0]) * ARM);
   /** Height of hops at time tt for a list of [start, duration, height]. */
   const hops = (tt, list) => { for (const [s, d, h] of list) if (tt >= s && tt < s + d) { const p = (tt - s) / d; return 4 * h * p * (1 - p); } return 0; };
   const hour = () => new Date().getHours();
@@ -336,14 +343,21 @@
 
   /** What it holds or wears right now: depends on the page, the time and the day. */
   let propOverride;
-  function choosePropFor() {
-    if (propOverride !== undefined) return propOverride;
-    if (document.body.dataset.page === 'notes') return 'sticky';
+  function timeProp() {
     const h = hour(), weekend = [0, 6].includes(new Date().getDay());
     if (isNight()) return 'cap';
     if (isMorning()) return weekend && h < 9 ? 'cap' : 'mug'; // sleeping in on weekends
     return null;
   }
+  function chooseProps() {
+    let time = propOverride !== undefined ? propOverride : timeProp();
+    const notes = document.body.dataset.page === 'notes' || time === 'sticky';
+    if (time === 'sticky') time = null;
+    capOn = time === 'cap';
+    prop = notes ? 'sticky' : time === 'mug' ? 'mug' : null;
+    propL = notes && time === 'mug' ? 'mug' : null;
+  }
+  const hasMug = () => prop === 'mug' || propL === 'mug';
 
   // ---------- Particles ----------
   const SHAPES = {
@@ -429,8 +443,8 @@
       const s = pick(ch.special);
       if (!(s === 'shades' && shadesGoal)) { r.push({ do: s }, sitFor()); return r; }
     }
-    if (prop === 'mug' && Math.random() < 0.3) { r.push({ do: 'sip' }, sitFor()); return r; }
-    if (prop === 'sticky' && Math.random() < 0.3) { r.push({ do: 'scribble' }, sitFor()); return r; }
+    if (hasMug() && Math.random() < 0.3) { r.push({ do: 'sip' }, sitFor()); return r; }
+    if (prop === 'sticky' && !propL && Math.random() < 0.3) { r.push({ do: 'scribble' }, sitFor()); return r; } // needs both hands
     if ((isNight() || isMorning()) && Math.random() < 0.15) { r.push({ do: 'yawn' }, sitFor()); return r; }
     if (Math.abs(x - homeX) > 300 && Math.random() < 0.2) { r.push({ do: 'walk', x: homeX }, sitFor()); return r; }
     const roll = Math.random();
@@ -543,7 +557,7 @@
         if (actT > actDur) advance();
         break;
       case 'sip':
-        if (actT > 0.6 && actT < 2 && every(dt, 6)) { const [px, py] = rightHand(); emit(px, py - 4, rand(-6, 6), -20, 0.9, rand(0.8, 1.3), '#c9c9c9', 'smoke'); }
+        if (actT > 0.6 && actT < 2 && every(dt, 6)) { const [px, py] = prop === 'mug' ? rightHand() : leftHand(); emit(px, py - 4, rand(-6, 6), -20, 0.9, rand(0.8, 1.3), '#c9c9c9', 'smoke'); }
         if (once(0.7)) setFace('happy', 1.4);
         if (actT > actDur) advance();
         break;
@@ -648,10 +662,11 @@
     const sh = ch.shoulders, sy = ch.shoulderY, [fx, fy] = ch.face;
     // Sitting and leaning: prop up on the arm it leans toward.
     if (lean < -0.04) aL += (0.85 - aL) * sit; else if (lean > 0.04) aR += (-0.85 - aR) * sit;
-    if (prop === 'mug' || prop === 'sticky') aR = -0.35 - a; // holding something out a little
+    if (prop) aR = -0.35 - a; // holding something out a little
+    if (propL) aL = 0.35 - a;
     if (walking && sit < 0.2) {
       const s = Math.sin(walkPhase);
-      lL = s * 0.45; lR = -s * 0.45; aL = -s * 0.5 + 0.2; aR = (prop === 'mug' || prop === 'sticky') ? -0.4 : s * 0.5 - 0.2;
+      lL = s * 0.45; lR = -s * 0.45; aL = propL ? 0.4 : -s * 0.5 + 0.2; aR = prop ? -0.4 : s * 0.5 - 0.2;
     }
     if (swing > 0.01) { lL += Math.sin(swingPhase) * 0.25 * swing; lR -= Math.sin(swingPhase) * 0.25 * swing; }
     const up = 2.75;
@@ -663,7 +678,11 @@
       case 'turn': aL = 0.45; aR = -0.45; break;
       case 'cheer': aL = up + Math.sin(t * 14) * 0.3; aR = -up - Math.sin(t * 14) * 0.3; break;
       case 'sleep': aL = 0.15; aR = -0.15; lL = 0; lR = 0; break;
-      case 'sip': if (actT > 0.4 && actT < 2.1) aR = aim(sh, sy, fx + 1.5, fy + 2); break;
+      case 'sip':
+        if (actT > 0.4 && actT < 2.1) {
+          if (prop === 'mug') aR = aim(sh, sy, fx + 1.5, fy + 2); else aL = aim(-sh, sy, fx - 1.5, fy + 2);
+        }
+        break;
       case 'scribble': aR = aim(sh, sy, 3, 7); aL = aim(-sh, sy, 3, 6) + Math.sin(t * 34) * 0.12; break;
       case 'shades': case 'unshades':
         if (actT < 0.9) { aL = aim(-sh, sy, fx - 4, fy - 1); aR = aim(sh, sy, fx + 4, fy - 1); }
@@ -846,13 +865,15 @@
       shadesG.setAttribute('transform', `translate(${ch.face[0]} ${(ch.face[1] - (1 - shadesAmt) * 10).toFixed(2)}) scale(${ch.face[2]})`);
       shadesG.setAttribute('opacity', Math.min(1, shadesAmt * 1.5).toFixed(2));
     }
-    const capped = prop === 'cap' || (mode === 'calm' && act === 'sleep');
+    const capped = capOn || (mode === 'calm' && act === 'sleep');
     capG.style.display = capped ? '' : 'none';
     svg.classList.toggle('bd-capped', capped); // the night cap replaces a hat or star
     mugG.style.display = prop === 'mug' ? '' : 'none';
     stickyG.style.display = prop === 'sticky' ? '' : 'none';
+    mugLG.style.display = propL === 'mug' ? '' : 'none';
     // Held things stay upright whatever the arm is doing.
     propsG.setAttribute('transform', `translate(0 ${ARM + 1}) rotate(${(-(limb[1] + a) * 180 / Math.PI).toFixed(1)})`);
+    if (propL) propsLG.setAttribute('transform', `translate(0 ${ARM + 1}) rotate(${(-(limb[0] + a) * 180 / Math.PI).toFixed(1)})`);
     if (ch.hat) hatG.setAttribute('transform', `translate(0 ${hatY.toFixed(1)}) rotate(${(hatR * 57.3).toFixed(1)} 0 -21)`);
     if (ch.back) backG.setAttribute('transform', `translate(0 1) scale(${(1 + tail * 0.28).toFixed(3)}) translate(0 -1)`);
     svg.classList.toggle('bd-glow', (mode === 'calm' && act === 'glow') || (!!ch.glowsAtNight && isNight()));
@@ -979,7 +1000,7 @@
     ready = true;
     if (month === -1) setMonth(new Date().getMonth());
     goHome();
-    prop = choosePropFor();
+    chooseProps();
     document.body.append(svg, fxLayer);
     svg.style.display = enabled ? '' : 'none';
     if (enabled) run();
@@ -1001,7 +1022,7 @@
   // Once a second: keep home in step with the bar, and pick up the time of day / page.
   setInterval(() => {
     if (!ready || !enabled) return;
-    prop = choosePropFor();
+    chooseProps();
     const ox = homeX;
     measure();
     if (mode === 'calm' && act === 'sit' && Math.abs(x - ox) < 1 && Math.abs(ox - homeX) > 0.5) { plan = [{ do: 'walk', x: homeX }, sitFor()]; advance(); }
@@ -1009,10 +1030,10 @@
 
   window.TallyBuddy = {
     setMonth, setEnabled, celebrate,
-    status: () => ({ mode, act, prop, next: plan.map((p) => p.do) }),
+    status: () => ({ mode, act, prop, propL, cap: capOn, next: plan.map((p) => p.do) }),
     /** For trying things out: TallyBuddy.play('wave'), play('launch')… */
     play: (name, extra = {}) => { if (mode === 'calm') { plan = [sitFor()]; begin({ do: name, ...extra }); } },
     /** For trying things out: pretend it's another time (prop: 'mug' | 'cap' | 'sticky' | null). */
-    setProp: (p) => { propOverride = p; prop = choosePropFor(); },
+    setProp: (p) => { propOverride = p; chooseProps(); },
   };
 })();

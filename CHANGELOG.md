@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.33.0
+- Works as a website (e.g. GitHub Pages) for other people: when opened from a web address instead of the helper or a file, there's no "plain file" banner or "helper isn't running" warning
+- Automatic backups on the website (Chrome and Edge): choose a backup folder once and Tally saves tally-backup-YYYY-MM-DD.json there every day and a few seconds after each change, keeping the last 30 days, just like the helper does. The folder is remembered between visits; if the browser asks again, a banner says backups are paused with an Allow button. Change or stop it in Backups
+- First visit on the website suggests choosing a folder (dismissable). Other browsers get Download a copy and Restore from file
+- The site's front page (index.html) opens Tally, so the plain Pages address works
+- Buddy keeps its night cap and its morning coffee on the Notes page: it holds the sticky note in one hand and the coffee in the other (and sips from it) instead of swapping them out
+
 ## 1.32.0
 - Week view is now the roomy, readable one: bigger text and rows, and each task's description shown in full underneath it (up to 6 lines) instead of the small notes mark. The month view stays compact
 - The week still fits on one screen: when descriptions make days taller, empty rows are trimmed evenly
