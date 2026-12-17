@@ -3,6 +3,12 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.34.1
+- The phone page, opened in the browser, first suggests adding Tally to the Home Screen with steps for iPhone (Share > Add to Home Screen) and Android (an Install button when Chrome offers one), then sign-in happens inside the Home Screen app. "Use in browser" skips it for good
+- Shorter sign-in text
+- Fixed phone messages ending in "null" (like "Signed out null")
+- A daily GitHub Action makes one tiny database call so the free Supabase project never pauses from lack of use, even if nobody opens Tally for a while. It re-enables itself on every run, so GitHub's 60-days-without-commits rule doesn't switch it off
+
 ## 1.34.0
 - Sign in with Google to sync your tasks and notes across every device you use, PC and phone, through Supabase. No PC or helper needs to be running, and nothing to install
 - The sign-in is remembered on each device until you sign out. First visit offers it once ("Use without an account" keeps everything in the browser, as before); Settings > Account has Sign in and Sign out

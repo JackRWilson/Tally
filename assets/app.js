@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.34.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.34.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2138,7 +2138,7 @@
     const u = cloud.user();
     $('#account-info').textContent = u
       ? `Signed in as ${u.email}. Your tasks and notes sync to every device you sign in on.`
-      : 'Not signed in. Sign in to keep your tasks and notes on all your devices, your phone included.';
+      : 'Sign in to keep track of your tasks and notes on all your devices.';
     $('#account-signin').hidden = !!u;
     $('#account-signout').hidden = !u;
   }

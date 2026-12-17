@@ -308,13 +308,13 @@
   let toastTimer = null;
   function toast(msg, withUndo = false) {
     const t = $('#toast');
-    t.replaceChildren(el('span', {}, msg), withUndo && undoSnap ? el('button', {
+    t.replaceChildren(...[el('span', {}, msg), withUndo && undoSnap ? el('button', {
       type: 'button', onclick: () => {
         if (!undoSnap) return;
         state = normalize(JSON.parse(undoSnap)); undoSnap = null;
         save(); render(); t.hidden = true;
       },
-    }, 'Undo') : null);
+    }, 'Undo') : null].filter(Boolean));
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
@@ -441,7 +441,7 @@
     const u = cloud.user();
     $('#account-text').textContent = u
       ? `Signed in as ${u.email}. Your tasks and notes sync with every device you sign in on.`
-      : 'Sign in to keep your tasks and notes on all your devices. This phone remembers the sign-in, so you only do it once.';
+      : 'Sign in to keep track of your tasks and notes on all your devices.';
     $('#account-in').hidden = !!u;
     $('#account-skip').hidden = !!u;
     $('#account-out').hidden = !u;
@@ -480,11 +480,54 @@
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  // ---------- Add to Home Screen ----------
+  // In the browser (not opened from the Home Screen), suggest adding it first:
+  // on iPhone the Home Screen app keeps its own sign-in, separate from Safari.
+  const INSTALL_PROMPT_OFF = 'tally.installPromptOff';
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M8 7l4-3.5L16 7"/><path d="M8.5 10.5H6v10h12v-10h-2.5"/></svg>';
+  let installEvent = null; // Android: Chrome's own install prompt, when it offers one
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; renderInstall(); });
+  window.addEventListener('appinstalled', () => {
+    if ($('#install-sheet').open) $('#install-sheet').close('installed');
+    toast('Added. Open Tally from your Home Screen and sign in there.');
+  });
+  function renderInstall() {
+    const steps = isIOS
+      ? [`Tap ${SHARE_SVG} <b>Share</b> (in Safari's toolbar, or under <b>⋯</b>)`, 'Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>', 'Open <b>Tally</b> from your Home Screen and sign in']
+      : installEvent ? ['Tap <b>Install</b> below', 'Open <b>Tally</b> from your Home Screen and sign in']
+        : ['Tap the browser menu <b>⋮</b>', 'Tap <b>Add to Home screen</b> or <b>Install app</b>', 'Open <b>Tally</b> from your Home Screen and sign in'];
+    $('#install-steps').innerHTML = steps.map((s) => `<li>${s}</li>`).join('');
+    $('#install-go').hidden = !installEvent || isIOS;
+  }
+  $('#install-go').addEventListener('click', async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    const { outcome } = await installEvent.userChoice;
+    installEvent = null;
+    renderInstall();
+    if (outcome === 'accepted') $('#install-sheet').close('installed');
+  });
+  /** Shows the Add to Home Screen sheet; resolves once it's closed. */
+  function askInstall() {
+    renderInstall();
+    $('#install-sheet').showModal();
+    return new Promise((resolve) => $('#install-sheet').addEventListener('close', () => {
+      if ($('#install-sheet').returnValue === 'browser') localStorage.setItem(INSTALL_PROMPT_OFF, '1');
+      resolve($('#install-sheet').returnValue);
+    }, { once: true }));
+  }
+
   applyTheme();
   render();
   (async () => {
     if (cloud) await cloud.init();
     await startSync();
+    // In the browser: suggest the Home Screen first; signing in comes after, in the app.
+    if (!standalone && !localStorage.getItem(INSTALL_PROMPT_OFF) && !(cloud && cloud.user())) {
+      if (await askInstall() === 'installed') return;
+    }
     // First visit with the cloud set up: offer to sign in (once).
     if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) openAccount();
   })();

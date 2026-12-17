@@ -162,6 +162,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .danger { color: var(--danger); }
 .sheet-title { margin: 0; font-size: 19px; }
 #account-text { font-size: 15px; line-height: 1.4; }
+.install-head { display: flex; gap: 14px; align-items: flex-start; }
+.install-icon { width: 56px; height: 56px; border-radius: 13px; flex: none; }
+.install-head .hint { margin-top: 6px; font-size: 14px; line-height: 1.4; }
+.install-steps { margin: 16px 0 0; padding-left: 22px; font-size: 16px; line-height: 1.5; }
+.install-steps li { padding: 3px 0; }
+.install-steps svg { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.install-steps b { color: var(--text); }
 
 dialog.sheet.full {
   height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px); display: none; flex-direction: column; padding-top: 6px;

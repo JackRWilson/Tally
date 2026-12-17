@@ -79,6 +79,25 @@
     <textarea id="note-text" placeholder="Write something" autocapitalize="sentences"></textarea>
   </dialog>
 
+  <!-- Add to Home Screen: shown in the browser, before signing in -->
+  <dialog id="install-sheet" class="sheet">
+    <form method="dialog">
+      <div class="sheet-grip"></div>
+      <div class="install-head">
+        <img src="assets/icon-180.png" alt="" class="install-icon">
+        <div>
+          <h2 class="sheet-title">Add Tally to your Home Screen</h2>
+          <p class="hint">It opens full screen like an app and works offline. Add it first, then open it from your Home Screen and sign in there.</p>
+        </div>
+      </div>
+      <ol id="install-steps" class="install-steps"></ol>
+      <div class="sheet-actions">
+        <button value="browser" id="install-skip">Use in browser</button>
+        <button type="button" id="install-go" class="primary" hidden>Install</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Account: sign in to sync -->
   <dialog id="account-sheet" class="sheet">
     <form method="dialog">

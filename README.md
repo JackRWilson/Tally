@@ -185,9 +185,14 @@ Setup (once, by whoever hosts the site):
 
 Good to know:
 
-- On the free plan, Supabase pauses a project after about a week with no use at all. Anyone opening Tally counts as use; if it does pause, resume it from the Supabase dashboard. Tasks are never lost: every device also keeps its own copy.
+- On the free plan, Supabase pauses a project after about a week with no use at all. The **Keep Supabase awake** GitHub Action (`.github/workflows/keep-supabase-awake.yml`) prevents that by calling a tiny `public.keepalive()` database function every day. Create the function once in the SQL Editor:
+  ```sql
+  create function public.keepalive() returns text language sql stable as $$ select 'ok' $$;
+  grant execute on function public.keepalive() to anon;
+  ```
+  GitHub normally turns off scheduled Actions after 60 days without commits; this one re-enables itself on every run so it keeps going. If the project ever does pause, resume it from the Supabase dashboard. Tasks are never lost: every device also keeps its own copy.
 - The project owner can see the table in the Supabase dashboard. Tally never shows anyone else's tasks.
-- On a phone, open the site in Safari, sign in, then **Share > Add to Home Screen**.
+- On a phone, open the site: it first shows how to add Tally to the Home Screen (on iPhone, **Share > Add to Home Screen**). Then open it from the Home Screen and sign in there, since the Home Screen app keeps its own sign-in.
 
 
 ## Data and backups

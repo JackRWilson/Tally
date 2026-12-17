@@ -1,0 +1,36 @@
+# Supabase's free plan pauses a project after about a week without use.
+# This makes one tiny database call every day so that never happens.
+# It reads the project URL and the public (publishable) key from assets/cloud.js
+# and calls public.keepalive(), which only returns 'ok' and touches no one's data.
+# GitHub turns off scheduled workflows after 60 days without commits, so each run
+# also re-enables this workflow through the API, which restarts that 60-day clock.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '17 15 * * *' # every day, 15:17 UTC
+  workflow_dispatch: # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+  actions: write # only to re-enable this workflow
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/cloud.js
+          sparse-checkout-cone-mode: false
+      - name: Ping the database
+        run: |
+          URL=$(grep -oP "const URL = '\K[^']+" assets/cloud.js)
+          KEY=$(grep -oP "const KEY = '\K[^']+" assets/cloud.js)
+          curl -fsS --retry 3 --retry-delay 20 -X POST "$URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
+          echo
+      - name: Keep this schedule from being turned off
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-supabase-awake.yml/enable"
