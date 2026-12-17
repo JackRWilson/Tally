@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.33.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.34.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2073,42 +2073,96 @@
   const BACKUP_RETRIES = [5000, 15000, 30000];
   let backupFails = 0, backupRetry = null;
 
-  // ---------- Sync with the phone (through the helper) ----------
-  // The helper keeps a shared copy; this page and the phone page each merge
-  // their changes into it (see sync.js). Only when opened through the helper.
+  // ---------- Sync (your account in the cloud, or the phone through the helper) ----------
+  // There's one shared copy, in the cloud when signed in or on the helper
+  // otherwise; every device merges its changes into it (see sync.js, cloud.js).
+  const cloud = window.TallyCloud && TallyCloud.available ? TallyCloud : null;
   let lastSyncAt = null;
   function renderSyncStatus(st, at) {
     const n = $('#sync-status');
     if (!n) return;
+    const where = cloud && cloud.user() ? 'your account' : 'your phone';
     n.hidden = false;
     n.className = 'sb-icon sb-sync ' + st;
     if (st === 'synced' && at) lastSyncAt = at;
-    const tip = st === 'synced' ? `Synced with your phone at ${fmtClock(at || new Date())}`
-      : st === 'syncing' ? (lastSyncAt ? `Syncing… (last synced at ${fmtClock(lastSyncAt)})` : 'Syncing with your phone…')
-        : 'Not synced: couldn’t reach the sync copy. Changes are saved here and will sync later.'
+    const tip = st === 'synced' ? `Synced with ${where} at ${fmtClock(at || new Date())}`
+      : st === 'syncing' ? (lastSyncAt ? `Syncing… (last synced at ${fmtClock(lastSyncAt)})` : `Syncing with ${where}…`)
+        : (st === 'offline' ? 'Not synced: you’re offline.' : 'Not synced: couldn’t reach the sync copy.')
+          + ' Changes are saved here and will sync later.'
           + (lastSyncAt ? ` Last synced at ${fmtClock(lastSyncAt)}.` : '');
     n.dataset.tip = tip;
     n.setAttribute('aria-label', tip);
   }
-  if (viaHelper && window.TallySync) {
-    sync = TallySync.create({
-      key: 'tally',
-      getState: () => state,
-      setState: (s) => {
-        state = normalize(s);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        // Older undo steps would quietly take back what came in from the phone.
-        undoStack.length = 0;
-        redoStack.length = 0;
-        applyTheme();
-        render();
-      },
-      // Don't swap the data while something is being typed or a window is open.
-      isBusy: () => {
-        const a = document.activeElement;
-        return !!(a && a.matches && a.matches('input, textarea, select, [contenteditable]')) || !!document.querySelector('dialog[open]');
-      },
-      onStatus: renderSyncStatus,
+  const syncOpts = {
+    getState: () => state,
+    setState: (s) => {
+      state = normalize(s);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Older undo steps would quietly take back what came in from the phone.
+      undoStack.length = 0;
+      redoStack.length = 0;
+      applyTheme();
+      render();
+    },
+    // Don't swap the data while something is being typed or a window is open.
+    isBusy: () => {
+      const a = document.activeElement;
+      return !!(a && a.matches && a.matches('input, textarea, select, [contenteditable]')) || !!document.querySelector('dialog[open]');
+    },
+    onStatus: renderSyncStatus,
+  };
+  function startSync() {
+    if (sync) sync.stop();
+    sync = null;
+    lastSyncAt = null;
+    $('#sync-status').hidden = true;
+    if (!window.TallySync) return;
+    if (cloud && cloud.user()) {
+      sync = cloud.startSync({
+        ...syncOpts,
+        // This device last held someone else's tasks: start blank, theirs are safe in their account.
+        onSwitch: () => syncOpts.setState(defaultState()),
+      });
+    } else if (viaHelper) {
+      sync = TallySync.create({ ...syncOpts, key: 'tally' });
+      sync.schedule(100);
+    }
+  }
+
+  // ---------- Account ----------
+  const SIGNIN_PROMPT_OFF = 'tally.signinPromptOff';
+  function renderAccount() {
+    const sec = $('#account-section');
+    sec.hidden = !cloud;
+    if (!cloud) return;
+    const u = cloud.user();
+    $('#account-info').textContent = u
+      ? `Signed in as ${u.email}. Your tasks and notes sync to every device you sign in on.`
+      : 'Not signed in. Sign in to keep your tasks and notes on all your devices, your phone included.';
+    $('#account-signin').hidden = !!u;
+    $('#account-signout').hidden = !u;
+  }
+  async function signIn() {
+    const { error } = await cloud.signInWithGoogle();
+    if (error) toast('Couldn’t start the Google sign-in. Check your connection and try again.');
+  }
+  if (cloud) {
+    cloud.onChange((u) => {
+      startSync();
+      renderAccount();
+      renderBackupStatus();
+      if (u) toast(`Signed in as ${u.email}`);
+    });
+    $('#account-signin').addEventListener('click', signIn);
+    $('#signin-google').addEventListener('click', signIn);
+    $('#account-signout').addEventListener('click', async () => {
+      if (!confirm('Sign out on this device? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
+      if (sync) await sync.syncNow(); // send the last changes up first
+      await cloud.signOut();
+      toast('Signed out');
+    });
+    $('#signin-dialog').addEventListener('close', () => {
+      if ($('#signin-dialog').returnValue === 'skip') localStorage.setItem(SIGNIN_PROMPT_OFF, '1');
     });
   }
 
@@ -2183,7 +2237,8 @@
       text = 'This page was opened as a plain file, so it can’t save backups. Run “Open Tally.cmd”, then move your tasks over (one time).';
       action = 'Move my tasks';
     } else if (!bannerDismissed && backupState === 'web' && canPickFolder && !localStorage.getItem(NUDGE_KEY)) {
-      text = 'Your tasks are saved in this browser only. Choose a folder and Tally will back them up there every day.';
+      text = (cloud && cloud.user() ? 'Your tasks sync to your account.' : 'Your tasks are saved in this browser only.')
+        + ' Choose a folder and Tally will back them up there every day.';
       action = 'Choose folder';
     } else if (!bannerDismissed && backupState === 'perm') {
       text = `Backups are paused until you let Tally use your backup folder (“${backupDir.name}”) again.`;
@@ -3990,6 +4045,11 @@
     applyTheme();
     render();
     writeBackup();
-    if (sync) sync.syncNow();
+    if (cloud) await cloud.init();
+    renderAccount();
+    renderBackupStatus();
+    startSync();
+    // First visit with the cloud set up: offer to sign in (once).
+    if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) $('#signin-dialog').showModal();
   })();
 })();

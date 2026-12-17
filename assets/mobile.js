@@ -1,5 +1,5 @@
 /* Tally on the phone: today's list (check off, add, edit) and quick notes.
-   Same data as the PC page; TallySync keeps the two in step through the helper. */
+   Same data as the PC page; TallySync keeps them in step through your account (cloud.js) or the helper. */
 (() => {
   'use strict';
   const { dateKey, parseKey, addDays, todayKey, uid, fmtTime, itemsFor, withAutoTime } = TallyCore;
@@ -378,22 +378,34 @@
   }
 
   // ---------- Sync ----------
+  // Signed in: the account in the cloud holds the shared copy. Otherwise the
+  // helper on the PC does, if this page came from it.
+  const cloud = window.TallyCloud && TallyCloud.available ? TallyCloud : null;
+  let mode = 'none'; // 'cloud' | 'helper' | 'none'
   function renderSync(st, at) {
     const btn = $('#sync-btn');
+    if (mode === 'none') {
+      btn.hidden = !cloud;
+      btn.dataset.state = 'signin';
+      $('#sync-text').textContent = 'Sign in';
+      btn.title = '';
+      return;
+    }
+    btn.hidden = false;
     btn.dataset.state = st;
     const words = {
       syncing: 'Syncing',
       synced: at ? `Synced ${fmtTime(`${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`)}` : 'Synced',
       offline: 'Offline',
-      error: 'Can’t reach PC',
+      error: mode === 'cloud' ? 'Not synced' : 'Can’t reach PC',
       waiting: 'Waiting for PC',
     };
     $('#sync-text').textContent = words[st] || '';
-    btn.title = st === 'error' ? 'Couldn’t reach the PC. Changes are kept here and sync when it’s back.' : '';
+    btn.title = st !== 'error' ? ''
+      : mode === 'cloud' ? 'Couldn’t reach your account. Changes are kept here and sync when it’s back.'
+        : 'Couldn’t reach the PC. Changes are kept here and sync when it’s back.';
   }
-  sync = TallySync.create({
-    key: 'tally',
-    pullFirst: true,
+  const syncOpts = {
     getState: () => state,
     setState: (s) => { state = normalize(s); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); undoSnap = null; applyTheme(); render(); },
     isBusy: () => {
@@ -401,8 +413,63 @@
       return !!(a && a.matches && a.matches('input, textarea')) || !!document.querySelector('dialog[open]');
     },
     onStatus: renderSync,
-  });
-  $('#sync-btn').addEventListener('click', () => sync.syncNow());
+  };
+  async function helperThere() {
+    try {
+      const res = await fetch('/api/sync/version', { cache: 'no-store' });
+      return res.ok && /json/.test(res.headers.get('content-type') || '');
+    } catch { return false; }
+  }
+  async function startSync() {
+    if (sync) sync.stop();
+    sync = null;
+    if (cloud && cloud.user()) {
+      mode = 'cloud';
+      // This phone last held someone else's tasks: start blank, theirs are safe in their account.
+      sync = cloud.startSync({ ...syncOpts, onSwitch: () => syncOpts.setState(null) });
+    } else if (await helperThere()) {
+      mode = 'helper';
+      sync = TallySync.create({ ...syncOpts, key: 'tally', pullFirst: true });
+      sync.syncNow();
+    } else mode = 'none';
+    renderSync('idle');
+  }
+
+  // ---------- Account ----------
+  const SIGNIN_PROMPT_OFF = 'tally.signinPromptOff';
+  function openAccount() {
+    const u = cloud.user();
+    $('#account-text').textContent = u
+      ? `Signed in as ${u.email}. Your tasks and notes sync with every device you sign in on.`
+      : 'Sign in to keep your tasks and notes on all your devices. This phone remembers the sign-in, so you only do it once.';
+    $('#account-in').hidden = !!u;
+    $('#account-skip').hidden = !!u;
+    $('#account-out').hidden = !u;
+    $('#account-sync').hidden = !u;
+    $('#account-sheet').showModal();
+  }
+  $('#sync-btn').addEventListener('click', () => { if (cloud) openAccount(); else if (sync) sync.syncNow(); });
+  if (cloud) {
+    cloud.onChange(async (u) => {
+      await startSync();
+      if (u) toast(`Signed in as ${u.email}`);
+    });
+    $('#account-in').addEventListener('click', async () => {
+      const { error } = await cloud.signInWithGoogle();
+      if (error) toast('Couldn’t start the Google sign-in. Try again.');
+    });
+    $('#account-sync').addEventListener('click', () => { $('#account-sheet').close(); if (sync) sync.syncNow(); });
+    $('#account-out').addEventListener('click', async () => {
+      if (!confirm('Sign out on this phone? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
+      $('#account-sheet').close();
+      if (sync) await sync.syncNow(); // send the last changes up first
+      await cloud.signOut();
+      toast('Signed out');
+    });
+    $('#account-sheet').addEventListener('close', () => {
+      if ($('#account-sheet').returnValue === 'skip') localStorage.setItem(SIGNIN_PROMPT_OFF, '1');
+    });
+  }
 
   // A new day at midnight: move "today" along if it was showing.
   let lastToday = todayKey();
@@ -415,5 +482,10 @@
 
   applyTheme();
   render();
-  sync.syncNow();
+  (async () => {
+    if (cloud) await cloud.init();
+    await startSync();
+    // First visit with the cloud set up: offer to sign in (once).
+    if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) openAccount();
+  })();
 })();

@@ -41,7 +41,7 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 - Shows today's list with large checkboxes; swipe between days or weeks.
 - Add tasks, edit them, or skip a repeating task for one day.
 - Jot and edit stickies.
-- Syncs with the PC both ways, merging changes made on both sides, and works offline.
+- Syncs both ways, merging changes made on both sides, and works offline: through your account when signed in, or through the PC helper.
 
 Press `?` in the app to see every keyboard shortcut.
 
@@ -172,6 +172,24 @@ Each person's tasks belong to the site's address: if the address changes (say, a
 
 Your own data is never in the repository: the spreadsheets, `assets/import-data.js`, `backups/` and `data/` are all git-ignored.
 
+## Accounts and sync (Supabase)
+
+With an account, people sign in with Google and their tasks and notes sync across all their devices: the PC page, the phone page and any browser. Nobody's PC has to be on; the shared copy lives in a free [Supabase](https://supabase.com) project. Each person has one row in the `tally_data` table, and row level security means they can only read and write their own. The sign-in is remembered on each device until they sign out.
+
+Setup (once, by whoever hosts the site):
+
+1. Create a Supabase project. In **SQL Editor** create the `tally_data` table with row level security (user_id, data, version, updated_at; one row per person, policies so `auth.uid() = user_id`).
+2. In Google Cloud make an OAuth client (Web application) with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, and publish the consent screen so anyone can sign in. Put its client ID and secret into Supabase under **Authentication > Sign In / Providers > Google**.
+3. In Supabase **Authentication > URL Configuration**, set the Site URL to the Pages address and add `https://<your-username>.github.io/Tally/**` (and `http://127.0.0.1:8765/**` for the helper) to the redirect URLs.
+4. Put the project URL and its **publishable key** (Project Settings > API Keys) at the top of `assets/cloud.js`. The publishable key is meant to be public; the table's security rules are what protect the data. Until the key is filled in, Tally runs without accounts, exactly as before.
+
+Good to know:
+
+- On the free plan, Supabase pauses a project after about a week with no use at all. Anyone opening Tally counts as use; if it does pause, resume it from the Supabase dashboard. Tasks are never lost: every device also keeps its own copy.
+- The project owner can see the table in the Supabase dashboard. Tally never shows anyone else's tasks.
+- On a phone, open the site in Safari, sign in, then **Share > Add to Home Screen**.
+
+
 ## Data and backups
 
 - **Where it lives:** tasks and notes are saved in the browser (localStorage) as you go. Hover over the save icon in the bottom bar to see the last save.
@@ -209,6 +227,8 @@ This writes `assets/import-data.js` (also gitignored). Tally imports it automati
 | `assets/core.js` | Shared date, repeat and time-parsing helpers |
 | `assets/holidays.js` | Holiday dates and their border art |
 | `assets/sync.js` | Three-way merge sync between devices |
+| `assets/cloud.js` | Google sign-in and the Supabase sync transport |
+| `assets/vendor/supabase.js` | supabase-js 2.120.1 (MIT), vendored so the site has no outside script |
 | `tools/serve.py` | Local helper: serves the app, backups and the sync API |
 | `tools/quick-sticky-shortcut.ps1` | Makes the Quick Sticky hotkey shortcut |
 | `tools/import_xlsx.py` | One-time importer for an old Google Sheet |

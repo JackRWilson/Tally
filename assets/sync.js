@@ -115,7 +115,12 @@
     let running = false, again = false, timer = null, lastOk = null;
     const status = (s, d) => opts.onStatus && opts.onStatus(s, d);
 
-    async function api(method, body) {
+    let stopped = false;
+    // Where the shared copy lives: the PC helper by default, or opts.transport
+    // (same calls: 'VERSION' -> {version}, 'GET' -> {version, state},
+    // 'POST' {version, state} -> {version} or {conflict}).
+    const api = opts.transport || helperApi;
+    async function helperApi(method, body) {
       const res = await fetch('/api/sync' + (method === 'VERSION' ? '/version' : ''), {
         method: method === 'POST' ? 'POST' : 'GET',
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -128,6 +133,7 @@
     }
 
     async function syncNow() {
+      if (stopped) return;
       if (running) { again = true; return; }
       if (opts.isBusy && opts.isBusy()) { schedule(3000); return; }
       running = true;
@@ -153,6 +159,7 @@
             if (put.conflict) continue; // someone saved in between: merge again
             newVer = put.version;
           }
+          if (stopped) return; // signed out mid-sync: don't touch this device's data
           // Changed here while we were away? Leave it for the next round.
           if (JSON.stringify(opts.getState()) !== startStr || (opts.isBusy && opts.isBusy())) { again = true; return; }
           if (!same(merged, mine)) opts.setState(merged); // only redraw when something really came in
@@ -173,6 +180,7 @@
 
     function schedule(ms = 1500) {
       clearTimeout(timer);
+      if (stopped) return;
       timer = setTimeout(syncNow, ms);
     }
 
@@ -180,9 +188,10 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(200); });
     window.addEventListener('focus', () => schedule(200));
     window.addEventListener('online', () => schedule(200));
-    setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 20000);
+    const tick = setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 20000);
+    const stop = () => { stopped = true; clearTimeout(timer); clearInterval(tick); };
 
-    return { syncNow, schedule, lastOk: () => lastOk };
+    return { syncNow, schedule, stop, lastOk: () => lastOk };
   }
 
   window.TallySync = { create, merge3, flatten, unflatten, same };

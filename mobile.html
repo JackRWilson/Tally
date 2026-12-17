@@ -79,9 +79,26 @@
     <textarea id="note-text" placeholder="Write something" autocapitalize="sentences"></textarea>
   </dialog>
 
+  <!-- Account: sign in to sync -->
+  <dialog id="account-sheet" class="sheet">
+    <form method="dialog">
+      <div class="sheet-grip"></div>
+      <h2 class="sheet-title">Tally</h2>
+      <p id="account-text" class="hint"></p>
+      <div class="sheet-actions">
+        <button value="skip" id="account-skip">Not now</button>
+        <button type="button" id="account-out" class="danger">Sign out</button>
+        <button type="button" id="account-sync">Sync now</button>
+        <button type="button" id="account-in" class="primary">Sign in with Google</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="assets/core.js"></script>
+  <script src="assets/vendor/supabase.js"></script>
+  <script src="assets/cloud.js"></script>
   <script src="assets/sync.js"></script>
   <script src="assets/mobile.js"></script>
 </body>

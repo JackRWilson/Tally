@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.34.0
+- Sign in with Google to sync your tasks and notes across every device you use, PC and phone, through Supabase. No PC or helper needs to be running, and nothing to install
+- The sign-in is remembered on each device until you sign out. First visit offers it once ("Use without an account" keeps everything in the browser, as before); Settings > Account has Sign in and Sign out
+- First sign-in merges the device's tasks into the account, so existing tasks move up. If someone else signs in on the same device later, it switches to their tasks; the first person's stay safe in their account
+- Each person can only read and write their own tasks (row level security in Supabase)
+- Phones opening the PC page go to the phone page (add `?desktop` to the address to stay). The phone page has its own sign-in sheet, and the sync button shows Synced, Offline or Not synced
+- The PC helper and Tailscale phone sync still work when you're not signed in
+
 ## 1.33.0
 - Works as a website (e.g. GitHub Pages) for other people: when opened from a web address instead of the helper or a file, there's no "plain file" banner or "helper isn't running" warning
 - Automatic backups on the website (Chrome and Edge): choose a backup folder once and Tally saves tally-backup-YYYY-MM-DD.json there every day and a few seconds after each change, keeping the last 30 days, just like the helper does. The folder is remembered between visits; if the browser asks again, a banner says backups are paused with an Allow button. Change or stop it in Backups

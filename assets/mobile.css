@@ -160,6 +160,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .sheet-actions button { flex: 1; padding: 13px; border-radius: 12px; font-weight: 600; background: var(--bg); }
 .sheet-actions .primary { background: var(--accent); color: var(--bg); }
 .danger { color: var(--danger); }
+.sheet-title { margin: 0; font-size: 19px; }
+#account-text { font-size: 15px; line-height: 1.4; }
 
 dialog.sheet.full {
   height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px); display: none; flex-direction: column; padding-top: 6px;
