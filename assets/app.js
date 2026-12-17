@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.36.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.36.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2137,7 +2137,7 @@
     if (!cloud) return;
     const u = cloud.user();
     $('#account-info').textContent = u
-      ? `Signed in as ${u.email}. Your tasks and notes sync to every device you sign in on.`
+      ? `Signed in as ${u.email}. Syncs to every device you sign in on.`
       : 'Sign in to keep track of your tasks and notes on all your devices.';
     $('#account-signin').hidden = !!u;
     $('#account-signout').hidden = !u;
@@ -2172,26 +2172,22 @@
   const TOUR_DONE = 'tally.tourDone';
   function tourSteps() {
     return [
-      { title: 'Welcome to Tally', text: 'Your to-do list on a calendar, with notes alongside. Here’s a quick look around; it takes about a minute.' },
+      { title: 'Welcome to Tally', text: 'A quick look around. It takes a minute.' },
       {
         el: '#calendar .day.today', before: () => { setPage('calendar'); goToday(); },
         title: 'Add a task',
-        text: ['Click an empty row in a day, type, and press Enter. Times like “3pm” are picked up automatically.',
-          'Click the box to check a task off, double-click a task to edit it, or drag it to another day.'],
+        text: ['Click an empty row, type, press Enter', 'Times like “3pm” are picked up', 'Click the box to check it off', 'Double-click to edit, drag to move'],
       },
-      { el: '.seg.cal-only', title: 'Week, month or year', text: 'Switch views here. Week view shows each task’s notes in full.' },
-      { el: '.title-wrap', title: 'Move around', text: 'The arrows go back and forward. Click the month name to jump to any month or year, and Today brings you back.' },
-      { el: () => $('#page-notes').parentElement, title: 'Notes', text: 'Folders, full notes and sticky notes live here. Press Q anywhere for a quick sticky.' },
-      { el: '#settings-btn', title: 'Settings', text: 'Your account and sync, theme, holidays, tags and month colors.' },
-      { el: '#shortcuts-btn', title: 'Keyboard shortcuts', text: 'Tally is quick from the keyboard. Press ? any time to see every shortcut.' },
-      {
-        el: ['#save-status', '#sync-status', '#backup-status'], title: 'Saved, synced and backed up',
-        text: 'These show that your changes are saved, synced and backed up. Point at one for details.',
-      },
+      { el: '.seg.cal-only', title: 'Views', text: ['Week, month or year', 'Week shows task notes in full'] },
+      { el: '.title-wrap', title: 'Move around', text: ['Arrows: back and forward', 'Click the month to jump anywhere', 'Today brings you back'] },
+      { el: () => $('#page-notes').parentElement, title: 'Notes', text: ['Folders, notes and stickies', 'Press Q for a quick sticky'] },
+      { el: '#settings-btn', title: 'Settings', text: 'Account, theme, holidays, tags and colors.' },
+      { el: '#shortcuts-btn', title: 'Shortcuts', text: 'Press ? to see every keyboard shortcut.' },
+      { el: ['#save-status', '#sync-status', '#backup-status'], title: 'Saved, synced, backed up', text: 'Point at an icon for details.' },
       {
         title: 'You’re all set',
-        text: ['Open the same address on your phone and add it to your Home Screen to take Tally with you.',
-          ...(state.settings.buddy !== false ? ['And say hi to the little buddy by the version number: click it, or pick it up and toss it.'] : [])],
+        text: ['Open this link on your phone and add it to your Home Screen',
+          ...(state.settings.buddy !== false ? ['Click the little buddy, or toss it around'] : [])],
       },
     ];
   }

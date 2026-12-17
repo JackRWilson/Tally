@@ -2,7 +2,7 @@
 
 **A to-do calendar and notes app that keeps up with you on your computer and your phone.**
 
-### 👉 [Open Tally](https://jackrwilson.github.io/Tally/)
+### [Open Tally](https://jackrwilson.github.io/Tally/)
 
 Nothing to download. Open the link, sign in with Google, and your tasks and notes sync across every device you use. A quick tour shows you around the first time.
 

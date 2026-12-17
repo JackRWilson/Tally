@@ -286,29 +286,29 @@
       <section class="settings-section">
         <h3>Appearance</h3>
         <label class="field inline">
-          <span>Theme</span>
+          <span>Theme <span class="info" tabindex="0" role="note" aria-label="Seasonal: colors change with the month" data-tip="Seasonal: colors change with the month">i</span></span>
           <select id="set-theme">
             <option value="system">Match system</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
-            <option value="seasonal">Seasonal (changes with the month)</option>
+            <option value="seasonal">Seasonal</option>
             <option value="seasonal-dark">Seasonal dark</option>
           </select>
         </label>
         <label class="field inline">
-          <span>Minimum rows per day <span class="info" tabindex="0" role="note" aria-label="Empty rows every day shows, so there's always room to type. Busier days grow to fit." data-tip="Empty rows every day shows, so there's always room to type. Busier days grow to fit.">i</span></span>
+          <span>Rows per day <span class="info" tabindex="0" role="note" aria-label="Empty rows each day always shows Busy days grow to fit" data-tip="• Empty rows each day always shows&#10;• Busy days grow to fit">i</span></span>
           <input id="set-min-rows" type="number" min="1" max="20">
         </label>
         <label class="field inline check-field">
-          <span>Continuous scroll in month view <span class="info" tabindex="0" role="note" aria-label="Months stack into one long list you can keep scrolling up and down." data-tip="Months stack into one long list you can keep scrolling up and down.">i</span></span>
+          <span>Continuous scroll <span class="info" tabindex="0" role="note" aria-label="Months stack into one long scrolling list Month view only" data-tip="• Months stack into one long scrolling list&#10;• Month view only">i</span></span>
           <input id="set-continuous" type="checkbox">
         </label>
         <label class="field inline check-field">
-          <span>Show the little buddy <span class="info" tabindex="0" role="note" aria-label="A small character for each month sits on the bottom bar. Click it, drag it, spin it or throw it." data-tip="A small character for each month sits on the bottom bar. Click it, drag it, spin it or throw it.">i</span></span>
+          <span>Little buddy <span class="info" tabindex="0" role="note" aria-label="A character for each month on the bottom bar Click, drag, spin or throw it" data-tip="• A character for each month on the bottom bar&#10;• Click, drag, spin or throw it">i</span></span>
           <input id="set-buddy" type="checkbox">
         </label>
         <label class="field inline">
-          <span>Holidays <span class="info" tabindex="0" role="note" aria-label="Holidays get their name on the date and a border in their colors. Subtle: a thin colored outline. Festive: a garland, like holly on Christmas or hearts on Valentine's Day." data-tip="Holidays get their name on the date and a border in their colors. Subtle: a thin colored outline. Festive: a garland, like holly on Christmas or hearts on Valentine's Day.">i</span></span>
+          <span>Holidays <span class="info" tabindex="0" role="note" aria-label="Subtle: thin colored outline Festive: themed border, like holly Shows the holiday’s name either way" data-tip="• Subtle: thin colored outline&#10;• Festive: themed border, like holly&#10;• Shows the holiday’s name either way">i</span></span>
           <select id="set-holidays">
             <option value="subtle">Subtle</option>
             <option value="festive">Festive</option>
@@ -320,21 +320,21 @@
       <section class="settings-section">
         <h3>Typing</h3>
         <label class="field inline check-field">
-          <span>Auto-detect time <span class="info" tabindex="0" role="note" aria-label="Typing “Dentist 1pm” sets the time to 1:00pm and keeps “Dentist”. Only when the task has no time yet." data-tip="Typing “Dentist 1pm” sets the time to 1:00pm and keeps “Dentist”. Only when the task has no time yet.">i</span></span>
+          <span>Auto time <span class="info" tabindex="0" role="note" aria-label="“Dentist 1pm” sets 1:00pm, keeps “Dentist” Only if the task has no time yet" data-tip="• “Dentist 1pm” sets 1:00pm, keeps “Dentist”&#10;• Only if the task has no time yet">i</span></span>
           <input id="set-auto-time" type="checkbox">
         </label>
         <div class="field inline">
-          <button type="button" id="detect-old-times" class="btn">Detect times in existing tasks</button>
-          <span class="info" tabindex="0" role="note" aria-label="Looks through tasks you already have (including imported ones) for times like “Dentist 1pm” and moves them into the time slot. Shows what it found first; Ctrl+Z undoes it." data-tip="Looks through tasks you already have (including imported ones) for times like “Dentist 1pm” and moves them into the time slot. Shows what it found first; Ctrl+Z undoes it.">i</span>
+          <button type="button" id="detect-old-times" class="btn">Find times in old tasks</button>
+          <span class="info" tabindex="0" role="note" aria-label="Moves times like “1pm” into the time slot Shows what it found first; Ctrl+Z undoes" data-tip="• Moves times like “1pm” into the time slot&#10;• Shows what it found first; Ctrl+Z undoes">i</span>
         </div>
         <label class="field inline check-field">
-          <span>Auto-capitalize <span class="info" tabindex="0" role="note" aria-label="Starts each task with a capital letter: “call mom” becomes “Call mom”." data-tip="Starts each task with a capital letter: “call mom” becomes “Call mom”.">i</span></span>
+          <span>Auto-capitalize <span class="info" tabindex="0" role="note" aria-label="“call mom” becomes “Call mom”" data-tip="“call mom” becomes “Call mom”">i</span></span>
           <input id="set-auto-cap" type="checkbox">
         </label>
       </section>
 
       <section class="settings-section">
-        <h3>Check-off color for each month <span class="info" tabindex="0" role="note" aria-label="Each month's color is also the theme color while you're on that month." data-tip="Each month's color is also the theme color while you're on that month.">i</span></h3>
+        <h3>Month colors <span class="info" tabindex="0" role="note" aria-label="Color of checked-off tasks Also the theme color for that month" data-tip="• Color of checked-off tasks&#10;• Also the theme color for that month">i</span></h3>
         <div id="set-month-colors" class="month-colors"></div>
         <button type="button" id="reset-colors" class="btn btn-quiet">Reset to defaults</button>
       </section>
@@ -370,22 +370,22 @@
       <section class="settings-section">
         <h3>Typing</h3>
         <label class="field inline check-field">
-          <span>Autocorrect <span class="info" tabindex="0" role="note" aria-label="Fixes common slips as you type: “teh” becomes “the”, “dont” becomes “don’t”, “i” becomes “I”. Ctrl+Z right after undoes a fix." data-tip="Fixes common slips as you type: “teh” becomes “the”, “dont” becomes “don’t”, “i” becomes “I”. Ctrl+Z right after undoes a fix.">i</span></span>
+          <span>Autocorrect <span class="info" tabindex="0" role="note" aria-label="“teh” → “the”, “dont” → “don’t” Ctrl+Z right after undoes it" data-tip="• “teh” → “the”, “dont” → “don’t”&#10;• Ctrl+Z right after undoes it">i</span></span>
           <input id="nset-autocorrect" type="checkbox">
         </label>
         <label class="field inline check-field">
-          <span>Capitalize first word <span class="info" tabindex="0" role="note" aria-label="Starts each line and each sentence with a capital letter. Words with capitals inside, like “iPhone”, are left alone." data-tip="Starts each line and each sentence with a capital letter. Words with capitals inside, like “iPhone”, are left alone.">i</span></span>
+          <span>Auto-capitalize <span class="info" tabindex="0" role="note" aria-label="Capitals at the start of lines and sentences Leaves words like “iPhone” alone" data-tip="• Capitals at the start of lines and sentences&#10;• Leaves words like “iPhone” alone">i</span></span>
           <input id="nset-autocap" type="checkbox">
         </label>
         <label class="field inline check-field">
-          <span>Automatic lists <span class="info" tabindex="0" role="note" aria-label="Type - and a space for a bullet, or [] and a space for a checkbox (click it to tick). Enter makes the next one, Enter on an empty one goes back to plain text, Tab and Shift+Tab indent." data-tip="Type - and a space for a bullet, or [] and a space for a checkbox (click it to tick). Enter makes the next one, Enter on an empty one goes back to plain text, Tab and Shift+Tab indent.">i</span></span>
+          <span>Automatic lists <span class="info" tabindex="0" role="note" aria-label="“- ” starts a bullet, “[] ” a checkbox Enter adds the next, Tab indents Enter on an empty one ends the list" data-tip="• “- ” starts a bullet, “[] ” a checkbox&#10;• Enter adds the next, Tab indents&#10;• Enter on an empty one ends the list">i</span></span>
           <input id="nset-bullets" type="checkbox">
         </label>
       </section>
       <section class="settings-section">
         <h3>Layout</h3>
         <label class="field inline">
-          <span>Show notes as <span class="info" tabindex="0" role="note" aria-label="Sections lists full notes, then stickies. Dynamic packs them all together with full notes shown big." data-tip="Sections lists full notes, then stickies. Dynamic packs them all together with full notes shown big.">i</span></span>
+          <span>Show notes as <span class="info" tabindex="0" role="note" aria-label="Sections: full notes, then stickies Dynamic: all together, full notes big" data-tip="• Sections: full notes, then stickies&#10;• Dynamic: all together, full notes big">i</span></span>
           <select id="nset-view">
             <option value="sections">Sections</option>
             <option value="dynamic">Dynamic</option>
@@ -393,7 +393,7 @@
         </label>
       </section>
       <section class="settings-section">
-        <h3>Export <span class="info" tabindex="0" role="note" aria-label="One Markdown file with a heading per folder. Single notes and folders can be downloaded from their ⋯ menus." data-tip="One Markdown file with a heading per folder. Single notes and folders can be downloaded from their ⋯ menus.">i</span></h3>
+        <h3>Export <span class="info" tabindex="0" role="note" aria-label="One Markdown file, a heading per folder For one note or folder, use its ⋯ menu" data-tip="• One Markdown file, a heading per folder&#10;• For one note or folder, use its ⋯ menu">i</span></h3>
         <button type="button" id="nset-export" class="btn">Download all notes (.md)</button>
       </section>
       <div class="dialog-actions">

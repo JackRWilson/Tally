@@ -3,6 +3,7 @@
    Used by the PC page and the phone page, each with its own steps:
 
    TallyTour.start([{ el, title, text }, ...], { onEnd(finished) })
+     text: one line, or a list of lines shown as bullets.
      el: a selector, a list of selectors (lit up together), a function that
      returns an element, or nothing for a card in the middle of the screen. */
 (() => {
@@ -25,7 +26,8 @@
 }
 .tour-card h3 { margin: 0 24px 6px 0; font-size: 17px; }
 .tour-card p { margin: 0; font-size: 14.5px; color: var(--text, #202124); opacity: .85; }
-.tour-card p + p { margin-top: 6px; }
+.tour-card ul { margin: 0; padding-left: 18px; font-size: 14.5px; opacity: .85; }
+.tour-card li + li { margin-top: 3px; }
 .tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .tour-count { font-size: 12.5px; color: var(--dim, var(--text-dim, #777)); margin-right: auto; }
 .tour-card button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
@@ -102,7 +104,12 @@
       const step = steps[i];
       q('h3').textContent = step.title;
       const text = q('.tour-text');
-      text.replaceChildren(...[].concat(step.text).map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
+      const make = (tag, t) => { const n = document.createElement(tag); n.textContent = t; return n; };
+      if (Array.isArray(step.text)) {
+        const ul = document.createElement('ul');
+        ul.append(...step.text.map((t) => make('li', t)));
+        text.replaceChildren(ul);
+      } else text.replaceChildren(make('p', step.text));
       q('.tour-count').textContent = `${i + 1} of ${steps.length}`;
       q('.tour-back').hidden = i === 0;
       q('.tour-next').textContent = i === steps.length - 1 ? (opts.doneLabel || 'Done') : 'Next';

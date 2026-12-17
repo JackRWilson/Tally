@@ -652,7 +652,7 @@
     const u = cloud && cloud.user();
     $('#set-account').hidden = !cloud && mode === 'none';
     $('#set-account-text').textContent = u ? `Signed in as ${u.email}`
-      : cloud ? 'Sign in to keep track of your tasks and notes on all your devices.' : 'Syncing with the PC.';
+      : cloud ? 'Sign in to sync your tasks and notes across devices.' : 'Syncing with the PC.';
     $('#set-sync-line').hidden = mode === 'none';
     $('#set-sync-line').dataset.state = syncState;
     $('#set-sync-text').textContent = syncWords();
@@ -680,26 +680,20 @@
   const TOUR_DONE = 'tally.tourDone';
   function tourSteps() {
     return [
-      { title: 'Welcome to Tally', text: 'Your to-do list and notes, on your phone and your computer. Here’s a quick look around.' },
+      { title: 'Welcome to Tally', text: 'A quick look around.' },
       {
         el: '#add-form', before: () => { if (tab !== 'day') setTab('day'); if (day !== todayKey()) goDay(todayKey()); },
-        title: 'Add a task', text: 'Type here and tap +. Times like “3pm” are picked up automatically.',
+        title: 'Add a task', text: ['Type and tap +', 'Times like “3pm” are picked up'],
       },
       {
-        el: () => $('#day-list .item') || $('#day-empty'), title: 'Check off and edit',
-        text: 'Tap the circle to check a task off, and tap a task to edit it. Swipe a task left to move it to tomorrow or delete it.',
+        el: () => $('#day-list .item') || $('#day-empty'), title: 'Your tasks',
+        text: ['Tap the circle to check off', 'Tap a task to edit', 'Swipe left: tomorrow or delete'],
       },
-      { el: '#week', title: 'Your week', text: 'Tap a day to see it, or swipe the list left or right to change days.' },
-      { el: '#today-btn', title: 'Jump to any day', text: 'Tap the date for a month calendar. Dots mark days with tasks left.' },
-      { el: '.tab[data-tab="notes"]', title: 'Notes', text: 'Sticky notes for anything else, synced with your computer too.' },
-      {
-        el: '#settings-btn', title: 'Settings',
-        text: ['Your account, sync and theme. A dot here means something isn’t synced.', 'Pull down on the list to sync any time.'],
-      },
-      {
-        title: 'You’re all set',
-        text: buddyOn() ? ['On empty days the little buddy hangs out on the add bar. Tap it, or pick it up and toss it.'] : 'Enjoy Tally!',
-      },
+      { el: '#week', title: 'Your week', text: ['Tap a day to open it', 'Swipe the list to change days'] },
+      { el: '#today-btn', title: 'Jump to a day', text: 'Tap the date for a month calendar.' },
+      { el: '.tab[data-tab="notes"]', title: 'Notes', text: 'Sticky notes, synced with your computer.' },
+      { el: '#settings-btn', title: 'Settings', text: ['Account, sync and theme', 'A dot means something isn’t synced', 'Pull down the list to sync'] },
+      { title: 'You’re all set', text: buddyOn() ? 'On empty days, tap the buddy or toss it around.' : 'Enjoy Tally!' },
     ];
   }
   function startTour() {

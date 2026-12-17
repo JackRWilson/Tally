@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.36.1
+- Shorter tour: a line or a few bullets per step
+- Shorter Settings labels (e.g. "Continuous scroll", "Rows per day", "Little buddy", "Month colors"), with the details moved into the "i" bubbles as short bullets. Same for Notes settings and the phone's Settings
+
 ## 1.36.0
 - A quick tour the first time someone uses Tally (after signing in, or choosing to go without an account). It dims the page and lights up one thing at a time: adding and checking off tasks, views, moving around, Notes, Settings, shortcuts and the save/sync/backup icons on the PC; adding, swiping, the week, the date picker, Notes and the gear on the phone. Next, Back, Skip, or the arrow keys and Esc
 - Take it again from Settings (Help > Take the tour on the PC, Take the tour on the phone). The PC's Settings also got a Keyboard shortcuts button
