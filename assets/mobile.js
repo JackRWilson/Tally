@@ -128,6 +128,7 @@
             el('span', { class: 'item-meta' },
               it.kind === 'rec' ? el('span', { class: 'rep', title: 'Repeats' }, '↻') : null,
               it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
+              it.notes ? notesMark() : null,
               tag ? el('span', { class: 'tag-dot', style: `background:${tag.color}`, title: tag.name }) : null))));
     }));
     $('#day-empty').hidden = items.length > 0;
@@ -202,6 +203,12 @@
     toast(`Moved to ${label}`, true);
   }
 
+  /** Three short bars: this task has a description (read it in the edit sheet). */
+  function notesMark() {
+    const m = el('span', { class: 'notes-mark', title: 'Has a description', 'aria-label': 'Has a description' });
+    m.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6.5"/></svg>';
+    return m;
+  }
   function checkBox(it) {
     const b = el('button', { type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(it.done), 'aria-label': 'Done', onclick: () => { if (!closeRow()) toggle(it); } });
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
@@ -256,6 +263,7 @@
     sheetTag = it.tag || defaultTag();
     $('#task-text').value = it.text;
     $('#task-time').value = it.time || '';
+    $('#task-notes').value = it.notes || '';
     $('#task-rec').hidden = it.kind !== 'rec';
     $('#task-delete').textContent = it.kind === 'rec' ? 'Skip this day' : 'Delete';
     const pick = (id) => { sheetTag = id; renderTagChips($('#task-tags'), sheetTag, pick); };
@@ -267,17 +275,18 @@
     const it = editing;
     if (!it) return;
     const text = $('#task-text').value.trim(), time = $('#task-time').value || null, tag = sheetTag;
+    const notes = $('#task-notes').value.replace(/\s+$/, '');
     if (!text) return;
-    if (text === it.text && time === (it.time || null) && tag === (it.tag || defaultTag())) return;
+    if (text === it.text && time === (it.time || null) && tag === (it.tag || defaultTag()) && notes === (it.notes || '')) return;
     mutate(() => {
       if (it.kind === 'rec') {
         const r = state.recurring.find((x) => x.id === it.id);
         if (!r) return;
         const later = splitRule(r, day);
-        Object.assign(later, { text, time, tag });
+        Object.assign(later, { text, time, tag, notes });
       } else {
         const t = (state.tasks[day] || []).find((x) => x.id === it.id);
-        if (t) Object.assign(t, { text, time, tag });
+        if (t) Object.assign(t, { text, time, tag, notes });
       }
     });
   });
@@ -482,11 +491,14 @@
     const fit = () => {
       const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       document.documentElement.style.setProperty('--kb', `${kb}px`);
+      document.documentElement.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+      document.documentElement.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
       document.documentElement.classList.toggle('kb-up', kb > 80);
       updateBuddy();
     };
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
+    queueMicrotask(fit); // once the rest of the page is set up
   }
 
   // ---------- Pull down to sync ----------

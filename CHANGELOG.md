@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.36.4
+Phone fixes:
+- Tasks have a Description box when you edit them (same descriptions as on the PC). Tasks with one show three small bars next to their tag
+- Writing a sticky: the editor now fits above the keyboard, so you can see what you type and the tag, star and delete buttons stay in view. Bigger text in stickies
+
 ## 1.36.3
 - Periods at the end of each line in the tour and the "i" bubbles, so separate sentences read as separate
 

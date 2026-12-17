@@ -245,9 +245,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .install-steps svg { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .install-steps b { color: var(--text); }
 
+/* Full-height sheets fit the part of the screen the keyboard leaves free,
+   instead of sliding up by the keyboard's height (which hid their top). */
 dialog.sheet.full {
-  height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px); display: none; flex-direction: column; padding-top: 6px;
+  margin: 0; inset: auto 0 auto 0; transform: none;
+  top: calc(var(--vv-top, 0px) + env(safe-area-inset-top, 0px) + 8px);
+  height: calc(var(--vv-h, 100dvh) - env(safe-area-inset-top, 0px) - 8px);
+  display: none; flex-direction: column; padding-top: 6px;
 }
+:root.kb-up dialog.sheet.full { top: calc(var(--vv-top, 0px) + 8px); height: calc(var(--vv-h, 100dvh) - 8px); padding-bottom: 8px; }
 dialog.sheet.full[open] { display: flex; }
 .note-bar { display: flex; align-items: center; gap: 8px; padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
 .note-bar .chip { padding: 4px 9px; font-size: 12px; }
@@ -257,8 +263,14 @@ dialog.sheet.full[open] { display: flex; }
 .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #note-text {
   flex: 1; width: 100%; border: 0; resize: none; outline: none; background: none; padding: 14px 0;
-  line-height: 1.45; padding-bottom: calc(14px + var(--kb));
+  font-size: 19px; line-height: 1.45;
 }
+#task-notes {
+  display: block; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: var(--bg); resize: none; outline: none; line-height: 1.4; min-height: 84px;
+}
+.notes-mark { display: grid; place-items: center; }
+.notes-mark svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 /* ---------- Toast ---------- */
 .toast {
