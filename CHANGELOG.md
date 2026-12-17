@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.34.2
+- Phone: tap above the sign-in or Add to Home Screen sheet to close it, like the task sheet
+
 ## 1.34.1
 - The phone page, opened in the browser, first suggests adding Tally to the Home Screen with steps for iPhone (Share > Add to Home Screen) and Android (an Install button when Chrome offers one), then sign-in happens inside the Home Screen app. "Use in browser" skips it for good
 - Shorter sign-in text

@@ -449,6 +449,12 @@
     $('#account-sheet').showModal();
   }
   $('#sync-btn').addEventListener('click', () => { if (cloud) openAccount(); else if (sync) sync.syncNow(); });
+  // Tap above the sheet to close it (e.g. opened by accident).
+  for (const id of ['#account-sheet', '#install-sheet']) {
+    $(id).addEventListener('click', (e) => {
+      if (e.target === e.currentTarget && e.clientY < e.currentTarget.getBoundingClientRect().top) e.currentTarget.close();
+    });
+  }
   if (cloud) {
     cloud.onChange(async (u) => {
       await startSync();
