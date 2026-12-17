@@ -683,16 +683,16 @@
       { title: 'Welcome to Tally', text: 'A quick look around.' },
       {
         el: '#add-form', before: () => { if (tab !== 'day') setTab('day'); if (day !== todayKey()) goDay(todayKey()); },
-        title: 'Add a task', text: ['Type and tap +', 'Times like “3pm” are picked up'],
+        title: 'Add a task', text: ['Type and tap +.', 'Times like “3pm” are picked up.'],
       },
       {
         el: () => $('#day-list .item') || $('#day-empty'), title: 'Your tasks',
-        text: ['Tap the circle to check off', 'Tap a task to edit', 'Swipe left: tomorrow or delete'],
+        text: ['Tap the circle to check off.', 'Tap a task to edit.', 'Swipe left: tomorrow or delete.'],
       },
-      { el: '#week', title: 'Your week', text: ['Tap a day to open it', 'Swipe the list to change days'] },
+      { el: '#week', title: 'Your week', text: ['Tap a day to open it.', 'Swipe the list to change days.'] },
       { el: '#today-btn', title: 'Jump to a day', text: 'Tap the date for a month calendar.' },
       { el: '.tab[data-tab="notes"]', title: 'Notes', text: 'Sticky notes, synced with your computer.' },
-      { el: '#settings-btn', title: 'Settings', text: ['Account, sync and theme', 'A dot means something isn’t synced', 'Pull down the list to sync'] },
+      { el: '#settings-btn', title: 'Settings', text: ['Account, sync and theme.', 'A dot means something isn’t synced.', 'Pull down the list to sync.'] },
       { title: 'You’re all set', text: buddyOn() ? 'On empty days, tap the buddy or toss it around.' : 'Enjoy Tally!' },
     ];
   }

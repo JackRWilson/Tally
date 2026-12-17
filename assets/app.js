@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.36.2'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.36.3'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2176,18 +2176,18 @@
       {
         el: '#calendar .day.today', before: () => { setPage('calendar'); goToday(); },
         title: 'Add a task',
-        text: ['Click an empty row, type, press Enter', 'Times like “3pm” are picked up', 'Click the box to check it off', 'Double-click to edit, drag to move'],
+        text: ['Click an empty row, type, press Enter.', 'Times like “3pm” are picked up.', 'Click the box to check it off.', 'Double-click to edit, drag to move.'],
       },
-      { el: '.seg.cal-only', title: 'Views', text: ['Week, month or year', 'Week shows task notes in full'] },
-      { el: '.title-wrap', title: 'Move around', text: ['Arrows: back and forward', 'Click the month to jump anywhere', 'Today brings you back'] },
-      { el: () => $('#page-notes').parentElement, title: 'Notes', text: ['Folders, notes and stickies', 'Press Q for a quick sticky'] },
+      { el: '.seg.cal-only', title: 'Views', text: ['Week, month or year.', 'Week shows task notes in full.'] },
+      { el: '.title-wrap', title: 'Move around', text: ['Arrows: back and forward.', 'Click the month to jump anywhere.', 'Today brings you back.'] },
+      { el: () => $('#page-notes').parentElement, title: 'Notes', text: ['Folders, notes and stickies.', 'Press Q for a quick sticky.'] },
       { el: '#settings-btn', title: 'Settings', text: 'Account, theme, holidays, tags and colors.' },
       { el: '#shortcuts-btn', title: 'Shortcuts', text: 'Press ? to see every keyboard shortcut.' },
       { el: ['#save-status', '#sync-status', '#backup-status'], title: 'Saved, synced, backed up', text: 'Point at an icon for details.' },
       {
         title: 'You’re all set',
-        text: ['Open this link on your phone and add it to your Home Screen',
-          ...(state.settings.buddy !== false ? ['Click the little buddy, or toss it around'] : [])],
+        text: ['Open this link on your phone and add it to your Home Screen.',
+          ...(state.settings.buddy !== false ? ['Click the little buddy, or toss it around.'] : [])],
       },
     ];
   }
