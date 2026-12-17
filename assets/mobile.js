@@ -70,10 +70,13 @@
   }
 
   // ---------- Look ----------
+  // The phone can have its own theme (Settings); otherwise it follows Tally's.
+  const PHONE_THEME = 'tally.phoneTheme';
   function applyTheme() {
-    const t = state.settings.theme || 'system';
+    const t = localStorage.getItem(PHONE_THEME) || state.settings.theme || 'system';
     const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t.endsWith('dark');
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#111214' : '#f2f2f4';
     const colors = Array.isArray(state.settings.monthColors) && state.settings.monthColors.length === 12 ? state.settings.monthColors : MONTH_COLORS;
     document.documentElement.style.setProperty('--month', colors[parseKey(day).getMonth()]);
   }
@@ -108,22 +111,99 @@
     // Timed tasks in time order first, then the rest as they were added.
     const order = items.map((it, i) => ({ it, i })).sort((a, b) =>
       (a.it.time ? 0 : 1) - (b.it.time ? 0 : 1) || (a.it.time || '').localeCompare(b.it.time || '') || a.i - b.i);
+    openRow = null;
     $('#day-list').replaceChildren(...order.map(({ it }) => {
       const tag = tagById(it.tag);
+      // Swipe left on a task for these (see "Swiping a task").
+      const actions = it.kind === 'rec'
+        ? [el('button', { type: 'button', class: 'act-del', onclick: () => deleteItem(it) }, 'Skip')]
+        : [el('button', { type: 'button', class: 'act-move', onclick: () => moveItem(it) }, day === todayKey() ? 'Tomorrow' : 'Next day'),
+          el('button', { type: 'button', class: 'act-del', onclick: () => deleteItem(it) }, 'Delete')];
       return el('li', { class: 'item' + (it.done ? ' done' : '') },
-        checkBox(it),
-        el('button', { type: 'button', class: 'item-body', onclick: () => openTask(it) },
-          el('span', { class: 'item-text' }, it.text || '(untitled)'),
-          el('span', { class: 'item-meta' },
-            it.kind === 'rec' ? el('span', { class: 'rep', title: 'Repeats' }, '↻') : null,
-            it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
-            tag ? el('span', { class: 'tag-dot', style: `background:${tag.color}`, title: tag.name }) : null)));
+        el('div', { class: 'item-actions' }, actions),
+        el('div', { class: 'item-row' },
+          checkBox(it),
+          el('button', { type: 'button', class: 'item-body', onclick: () => { if (!closeRow()) openTask(it); } },
+            el('span', { class: 'item-text' }, it.text || '(untitled)'),
+            el('span', { class: 'item-meta' },
+              it.kind === 'rec' ? el('span', { class: 'rep', title: 'Repeats' }, '↻') : null,
+              it.time ? el('span', { class: 'time' }, fmtTime(it.time)) : null,
+              tag ? el('span', { class: 'tag-dot', style: `background:${tag.color}`, title: tag.name }) : null))));
     }));
     $('#day-empty').hidden = items.length > 0;
   }
 
+  // ---------- Swiping a task ----------
+  // Left reveals Tomorrow / Delete (Skip for repeating tasks). A right swipe on
+  // a closed task still goes back a day, like swiping the empty part of the list.
+  let openRow = null, rowSwipe = null, rowSwiped = false;
+  const actionsWidth = (row) => row.previousElementSibling.offsetWidth;
+  /** Closes an open task; true if there was one. */
+  function closeRow() {
+    if (!openRow) return false;
+    openRow.style.transform = '';
+    openRow = null;
+    return true;
+  }
+  const dayList = $('#day-list');
+  dayList.addEventListener('touchstart', (e) => {
+    const row = e.target.closest('.item-row');
+    if (openRow && row !== openRow) closeRow();
+    if (!row) { rowSwipe = null; return; }
+    const p = e.touches[0];
+    rowSwipe = { row, x: p.clientX, y: p.clientY, dx: 0, dir: null, base: row === openRow ? -actionsWidth(row) : 0 };
+  }, { passive: true });
+  dayList.addEventListener('touchmove', (e) => {
+    const s = rowSwipe;
+    if (!s) return;
+    const p = e.touches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+    if (!s.dir && Math.hypot(dx, dy) > 8) s.dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (s.dir !== 'x') return;
+    s.dx = dx;
+    if (s.base === 0 && dx > 0) return; // going back a day instead
+    const w = actionsWidth(s.row);
+    s.row.style.transition = 'none';
+    s.row.style.transform = `translateX(${Math.min(0, Math.max(-w * 1.25, s.base + dx))}px)`;
+  }, { passive: true });
+  dayList.addEventListener('touchend', () => {
+    const s = rowSwipe;
+    rowSwipe = null;
+    if (!s || s.dir !== 'x') return;
+    if (s.base === 0 && s.dx > 0) return; // let the day swipe have it
+    rowSwiped = true;
+    s.row.style.transition = '';
+    const w = actionsWidth(s.row);
+    if (s.base + s.dx < -w / 2) { s.row.style.transform = `translateX(${-w}px)`; openRow = s.row; }
+    else { s.row.style.transform = ''; if (openRow === s.row) openRow = null; }
+  });
+  document.addEventListener('touchstart', (e) => { if (openRow && !e.target.closest('.item')) closeRow(); }, { passive: true });
+
+  function deleteItem(it) {
+    mutate(() => {
+      if (it.kind === 'rec') {
+        const r = state.recurring.find((x) => x.id === it.id);
+        if (r) { r.skip = r.skip || {}; r.skip[day] = true; if (r.done) delete r.done[day]; }
+      } else {
+        state.tasks[day] = (state.tasks[day] || []).filter((x) => x.id !== it.id);
+        if (!state.tasks[day].length) delete state.tasks[day];
+      }
+    }, { undo: true });
+    toast(it.kind === 'rec' ? 'Skipped for this day' : 'Task deleted', true);
+  }
+  function moveItem(it) {
+    const to = addDays(day, 1), label = day === todayKey() ? 'tomorrow' : 'the next day';
+    mutate(() => {
+      const list = state.tasks[day] || [], t = list.find((x) => x.id === it.id);
+      if (!t) return;
+      state.tasks[day] = list.filter((x) => x !== t);
+      if (!state.tasks[day].length) delete state.tasks[day];
+      (state.tasks[to] = state.tasks[to] || []).push(t);
+    }, { undo: true });
+    toast(`Moved to ${label}`, true);
+  }
+
   function checkBox(it) {
-    const b = el('button', { type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(it.done), 'aria-label': 'Done', onclick: () => toggle(it) });
+    const b = el('button', { type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(it.done), 'aria-label': 'Done', onclick: () => { if (!closeRow()) toggle(it); } });
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>';
     return b;
   }
@@ -204,17 +284,7 @@
   $('#task-delete').addEventListener('click', () => {
     const it = editing;
     $('#task-sheet').close();
-    if (!it) return;
-    mutate(() => {
-      if (it.kind === 'rec') {
-        const r = state.recurring.find((x) => x.id === it.id);
-        if (r) { r.skip = r.skip || {}; r.skip[day] = true; if (r.done) delete r.done[day]; }
-      } else {
-        state.tasks[day] = (state.tasks[day] || []).filter((x) => x.id !== it.id);
-        if (!state.tasks[day].length) delete state.tasks[day];
-      }
-    }, { undo: true });
-    toast(it.kind === 'rec' ? 'Skipped for this day' : 'Task deleted', true);
+    if (it) deleteItem(it);
   });
   $('#task-sheet').addEventListener('close', () => { editing = null; });
   // Tap above a sheet to close it.
@@ -331,7 +401,53 @@
     render();
   }
   for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
-  $('#today-btn').addEventListener('click', () => { if (tab === 'day') goDay(todayKey()); });
+  $('#today-btn').addEventListener('click', () => { if (tab === 'day') openCal(); });
+
+  // ---------- Jump to a date ----------
+  const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  let calY = 0, calM = 0;
+  function openCal() {
+    const d = parseKey(day);
+    calY = d.getFullYear(); calM = d.getMonth();
+    renderCal();
+    $('#date-sheet').showModal();
+  }
+  function calStep(n) {
+    const d = new Date(calY, calM + n, 1);
+    calY = d.getFullYear(); calM = d.getMonth();
+    renderCal();
+  }
+  function renderCal() {
+    const t = todayKey(), first = new Date(calY, calM, 1);
+    const days = new Date(calY, calM + 1, 0).getDate(), weeks = Math.ceil((first.getDay() + days) / 7);
+    const start = addDays(dateKey(first), -first.getDay());
+    $('#cal-title').textContent = `${MONTHS_LONG[calM]} ${calY}`;
+    $('#cal-grid').replaceChildren(
+      ...WEEKDAYS.map((w) => el('span', { class: 'cal-wd' }, w[0])),
+      ...Array.from({ length: weeks * 7 }, (_, i) => {
+        const k = addDays(start, i), kd = parseKey(k);
+        const open = itemsFor(state, k).some((x) => !x.done);
+        return el('button', {
+          type: 'button', class: 'cal-day' + (kd.getMonth() !== calM ? ' out' : '') + (k === t ? ' today' : '') + (k === day ? ' on' : ''),
+          'aria-label': `${WEEKDAYS[kd.getDay()]} ${MONTHS[kd.getMonth()]} ${kd.getDate()}`,
+          onclick: () => { $('#date-sheet').close(); goDay(k); },
+        }, el('span', { class: 'n' }, kd.getDate()), el('span', { class: 'd' + (open ? ' has' : '') }));
+      }));
+  }
+  $('#cal-prev').addEventListener('click', () => calStep(-1));
+  $('#cal-next').addEventListener('click', () => calStep(1));
+  $('#cal-today').addEventListener('click', () => { $('#date-sheet').close(); goDay(todayKey()); });
+  { // swipe the month grid to change month
+    let s = null;
+    const g = $('#cal-grid');
+    g.addEventListener('touchstart', (e) => { const p = e.touches[0]; s = { x: p.clientX, y: p.clientY }; }, { passive: true });
+    g.addEventListener('touchend', (e) => {
+      if (!s) return;
+      const p = e.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+      s = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) calStep(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
   $('#add-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const inp = $('#add-input');
@@ -345,6 +461,7 @@
   for (const area of [dayView, week]) {
     area.addEventListener('touchstart', (e) => { const p = e.touches[0]; touchStart = { x: p.clientX, y: p.clientY, at: Date.now() }; }, { passive: true });
     area.addEventListener('touchend', (e) => {
+      if (rowSwiped) { rowSwiped = false; touchStart = null; return; } // that swipe was for a task
       if (!touchStart) return;
       const p = e.changedTouches[0], dx = p.clientX - touchStart.x, dy = p.clientY - touchStart.y;
       const fast = Date.now() - touchStart.at < 600;
@@ -366,15 +483,96 @@
       const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       document.documentElement.style.setProperty('--kb', `${kb}px`);
       document.documentElement.classList.toggle('kb-up', kb > 80);
+      updateBuddy();
     };
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
   }
 
+  // ---------- Pull down to sync ----------
+  {
+    const ptr = $('#ptr'), mainEl = document.querySelector('main');
+    let pull = null, busy = false;
+    const PULL = 64;
+    const headerBottom = () => $('.top').getBoundingClientRect().bottom;
+    const show = (d) => {
+      mainEl.style.transform = d ? `translateY(${d}px)` : '';
+      ptr.style.opacity = String(Math.min(1, d / PULL));
+      ptr.style.transform = `translateY(${headerBottom() + d - 44}px) rotate(${d * 4}deg)`;
+    };
+    document.addEventListener('touchstart', (e) => {
+      if (busy || window.scrollY > 0 || document.querySelector('dialog[open]') || e.target.closest('.bottom, .buddy')) { pull = null; return; }
+      const p = e.touches[0];
+      pull = { x: p.clientX, y: p.clientY, d: 0, dir: null };
+      mainEl.classList.remove('ptr-back');
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!pull || document.documentElement.classList.contains('buddy-held')) return;
+      const p = e.touches[0], dx = p.clientX - pull.x, dy = p.clientY - pull.y;
+      if (!pull.dir && Math.hypot(dx, dy) > 8) pull.dir = dy > 0 && dy > Math.abs(dx) ? 'down' : 'other';
+      if (pull.dir !== 'down') return;
+      pull.d = Math.min(PULL * 1.4, Math.max(0, dy * 0.5));
+      show(pull.d);
+    }, { passive: true });
+    document.addEventListener('touchend', async () => {
+      const p = pull;
+      pull = null;
+      if (!p || p.dir !== 'down') return;
+      mainEl.classList.add('ptr-back');
+      if (p.d < PULL) { show(0); return; }
+      // Far enough: sync now (or offer to sign in), spinning while it runs.
+      if (!sync) { show(0); if (cloud) openSettings(); else toast('Sign in to sync your tasks'); return; }
+      busy = true;
+      show(PULL * 0.75);
+      ptr.style.opacity = '1';
+      ptr.classList.add('spin');
+      const minSpin = new Promise((r) => setTimeout(r, 700));
+      try { await sync.syncNow(); } catch { /* the status button shows problems */ }
+      await minSpin;
+      ptr.classList.remove('spin');
+      show(0);
+      busy = false;
+    });
+  }
+
+  // ---------- Buddy (on the empty screens) ----------
+  // The same little character as on the PC, standing on the add bar while
+  // there's nothing in the list. Tap empty space and it walks over; tap it to
+  // make it hop; pick it up, swing it, throw it.
+  const BUDDY_PLAYED = 'tally.buddyPlayed', PHONE_BUDDY = 'tally.phoneBuddy';
+  const buddyOn = () => { const v = localStorage.getItem(PHONE_BUDDY); return v ? v === '1' : state.settings.buddy !== false; };
+  window.TallyBuddyHost = {
+    floor: () => $('.bottom').getBoundingClientRect().top,
+    home: () => window.innerWidth / 2,
+    page: () => (tab === 'notes' ? 'notes' : 'calendar'),
+  };
+  function emptyView() { return tab === 'day' ? !$('#day-empty').hidden : !$('#notes-empty').hidden; }
+  function updateBuddy() {
+    if (!window.TallyBuddy) return;
+    const on = buddyOn() && emptyView() && !document.documentElement.classList.contains('kb-up');
+    TallyBuddy.setEnabled(on);
+    TallyBuddy.setMonth(parseKey(day).getMonth());
+    const hint = on && !localStorage.getItem(BUDDY_PLAYED);
+    for (const h of document.querySelectorAll('.buddy-hint')) h.hidden = !hint;
+  }
+  for (const v of [$('#view-day'), $('#view-notes')]) {
+    v.addEventListener('click', (e) => {
+      if (!window.TallyBuddy || !emptyView() || e.target.closest('button, input, a, .item')) return;
+      if (TallyBuddy.walkTo(e.clientX)) markPlayed();
+    });
+  }
+  function markPlayed() {
+    if (localStorage.getItem(BUDDY_PLAYED)) return;
+    localStorage.setItem(BUDDY_PLAYED, '1');
+    for (const h of document.querySelectorAll('.buddy-hint')) h.hidden = true;
+  }
+  addEventListener('pointerup', () => { if (window.TallyBuddy && TallyBuddy.played()) markPlayed(); });
+
   // ---------- Render ----------
   function render() {
     renderHeader();
     if (tab === 'day') renderDay(); else renderNotes();
+    updateBuddy();
   }
 
   // ---------- Sync ----------
@@ -382,35 +580,37 @@
   // helper on the PC does, if this page came from it.
   const cloud = window.TallyCloud && TallyCloud.available ? TallyCloud : null;
   let mode = 'none'; // 'cloud' | 'helper' | 'none'
+  // The gear (top right) gets a dot when something isn't synced right; the
+  // details are in Settings.
+  let syncState = 'idle', lastSynced = null;
   function renderSync(st, at) {
-    const btn = $('#sync-btn');
-    if (mode === 'none') {
-      btn.hidden = !cloud;
-      btn.dataset.state = 'signin';
-      $('#sync-text').textContent = 'Sign in';
-      btn.title = '';
-      return;
-    }
-    btn.hidden = false;
-    btn.dataset.state = st;
-    const words = {
-      syncing: 'Syncing',
-      synced: at ? `Synced ${fmtTime(`${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`)}` : 'Synced',
-      offline: 'Offline',
-      error: mode === 'cloud' ? 'Not synced' : 'Can’t reach PC',
-      waiting: 'Waiting for PC',
-    };
-    $('#sync-text').textContent = words[st] || '';
-    btn.title = st !== 'error' ? ''
-      : mode === 'cloud' ? 'Couldn’t reach your account. Changes are kept here and sync when it’s back.'
-        : 'Couldn’t reach the PC. Changes are kept here and sync when it’s back.';
+    syncState = st;
+    if (st === 'synced' && at) lastSynced = at;
+    const bad = mode !== 'none' && ['error', 'offline', 'waiting'].includes(st);
+    $('#gear-dot').hidden = !bad;
+    $('#gear-dot').classList.toggle('warn', st !== 'error');
+    $('#settings-btn').setAttribute('aria-label', bad ? 'Settings (not synced)' : 'Settings');
+    if ($('#settings-sheet').open) renderSettings();
+  }
+  function syncWords() {
+    const clock = (d) => fmtTime(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`);
+    const where = mode === 'cloud' ? 'your account' : 'the PC';
+    return {
+      idle: lastSynced ? `Synced ${clock(lastSynced)}` : 'Not synced yet',
+      syncing: 'Syncing…',
+      synced: lastSynced ? `Synced ${clock(lastSynced)}` : 'Synced',
+      offline: 'Offline. Changes are kept here and sync when you’re back online.',
+      error: `Couldn’t reach ${where}. Changes are kept here and sync when it’s back.`,
+      waiting: 'Waiting for the PC to sync first.',
+    }[syncState] || '';
   }
   const syncOpts = {
     getState: () => state,
     setState: (s) => { state = normalize(s); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); undoSnap = null; applyTheme(); render(); },
     isBusy: () => {
       const a = document.activeElement;
-      return !!(a && a.matches && a.matches('input, textarea')) || !!document.querySelector('dialog[open]');
+      // Settings and the date picker don't edit tasks, so syncing can go on under them.
+      return !!(a && a.matches && a.matches('input, textarea')) || !!document.querySelector('dialog[open]:not(#settings-sheet):not(#date-sheet)');
     },
     onStatus: renderSync,
   };
@@ -437,20 +637,43 @@
 
   // ---------- Account ----------
   const SIGNIN_PROMPT_OFF = 'tally.signinPromptOff';
+  /** First visit: offer to sign in. */
   function openAccount() {
-    const u = cloud.user();
-    $('#account-text').textContent = u
-      ? `Signed in as ${u.email}. Your tasks and notes sync with every device you sign in on.`
-      : 'Sign in to keep track of your tasks and notes on all your devices.';
-    $('#account-in').hidden = !!u;
-    $('#account-skip').hidden = !!u;
-    $('#account-out').hidden = !u;
-    $('#account-sync').hidden = !u;
+    $('#account-text').textContent = 'Sign in to keep track of your tasks and notes on all your devices.';
     $('#account-sheet').showModal();
   }
-  $('#sync-btn').addEventListener('click', () => { if (cloud) openAccount(); else if (sync) sync.syncNow(); });
-  // Tap above the sheet to close it (e.g. opened by accident).
-  for (const id of ['#account-sheet', '#install-sheet']) {
+
+  // ---------- Settings ----------
+  function openSettings() {
+    renderSettings();
+    $('#settings-sheet').showModal();
+  }
+  function renderSettings() {
+    const u = cloud && cloud.user();
+    $('#set-account').hidden = !cloud && mode === 'none';
+    $('#set-account-text').textContent = u ? `Signed in as ${u.email}`
+      : cloud ? 'Sign in to keep track of your tasks and notes on all your devices.' : 'Syncing with the PC.';
+    $('#set-sync-line').hidden = mode === 'none';
+    $('#set-sync-line').dataset.state = syncState;
+    $('#set-sync-text').textContent = syncWords();
+    $('#set-signin').hidden = !cloud || !!u;
+    $('#set-signout').hidden = !u;
+    $('#set-sync').hidden = mode === 'none';
+    const theme = localStorage.getItem(PHONE_THEME) || ((state.settings.theme || 'system') === 'system' ? 'system'
+      : String(state.settings.theme).endsWith('dark') ? 'dark' : 'light');
+    for (const b of document.querySelectorAll('#set-theme button')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
+    $('#set-buddy').checked = buddyOn();
+    $('#set-install-sec').hidden = standalone;
+  }
+  $('#settings-btn').addEventListener('click', openSettings);
+  for (const b of document.querySelectorAll('#set-theme button')) {
+    b.addEventListener('click', () => { localStorage.setItem(PHONE_THEME, b.dataset.v); applyTheme(); renderSettings(); });
+  }
+  $('#set-buddy').addEventListener('change', (e) => { localStorage.setItem(PHONE_BUDDY, e.target.checked ? '1' : '0'); updateBuddy(); });
+  $('#set-sync').addEventListener('click', () => { if (sync) sync.syncNow(); });
+  $('#set-install').addEventListener('click', () => { $('#settings-sheet').close(); askInstall(); });
+  // Tap above a sheet to close it (e.g. opened by accident).
+  for (const id of ['#account-sheet', '#install-sheet', '#settings-sheet', '#date-sheet']) {
     $(id).addEventListener('click', (e) => {
       if (e.target === e.currentTarget && e.clientY < e.currentTarget.getBoundingClientRect().top) e.currentTarget.close();
     });
@@ -460,14 +683,15 @@
       await startSync();
       if (u) toast(`Signed in as ${u.email}`);
     });
-    $('#account-in').addEventListener('click', async () => {
+    const signIn = async () => {
       const { error } = await cloud.signInWithGoogle();
       if (error) toast('Couldn’t start the Google sign-in. Try again.');
-    });
-    $('#account-sync').addEventListener('click', () => { $('#account-sheet').close(); if (sync) sync.syncNow(); });
-    $('#account-out').addEventListener('click', async () => {
+    };
+    $('#account-in').addEventListener('click', signIn);
+    $('#set-signin').addEventListener('click', signIn);
+    $('#set-signout').addEventListener('click', async () => {
       if (!confirm('Sign out on this phone? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
-      $('#account-sheet').close();
+      $('#settings-sheet').close();
       if (sync) await sync.syncNow(); // send the last changes up first
       await cloud.signOut();
       toast('Signed out');

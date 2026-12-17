@@ -39,7 +39,10 @@ No accounts, no cloud, and nothing to install beyond Python. Your tasks and note
 
 ### iPhone app (optional)
 - Shows today's list with large checkboxes; swipe between days or weeks.
-- Add tasks, edit them, or skip a repeating task for one day.
+- Add tasks, edit them, or skip a repeating task for one day. Swipe a task left to move it to tomorrow or delete it.
+- Tap the date to jump to any day on a month calendar; pull down to sync.
+- The gear in the top right has the account, sync status, this phone's theme and the buddy switch; it shows a dot when something isn't synced.
+- On empty days the little buddy hangs out on the add bar: tap to call it over, or pick it up and toss it.
 - Jot and edit stickies.
 - Syncs both ways, merging changes made on both sides, and works offline: through your account when signed in, or through the PC helper.
 

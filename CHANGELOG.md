@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.35.0
+Phone app:
+- A settings gear in the top right replaces the Sign in / Synced button. It shows a small dot when something isn't synced right (red when sync fails, amber when offline). Settings has the account (sign in, sign out, sync status, Sync now), a Theme for this phone (System, Light or Dark), a switch for the little buddy, and Add to Home Screen
+- Tap the date at the top to jump to any day: a month calendar with dots on days that have tasks left, arrows or a swipe to change month, and a Today button
+- Swipe a task left for **Tomorrow** (or **Next day**) and **Delete**; repeating tasks get **Skip**. Both can be undone from the message
+- Pull down on the list to sync right away (or to sign in, when not signed in)
+- The little buddy from the PC now lives on the empty screens (no tasks for the day, no notes), standing on the add bar. Tap empty space and it walks over, tap it to make it hop, or pick it up, swing it and toss it. It keeps its night cap, coffee and sticky note like on the PC and follows the Buddy setting
+
 ## 1.34.2
 - Phone: tap above the sign-in or Add to Home Screen sheet to close it, like the task sheet
 

@@ -246,7 +246,7 @@
   let squash = 0, squashV = 0, flail = 0, t = 0, groundT = 0;
   let accX = 0, accY = 0;                             // smoothed acceleration (for limbs)
   const limb = [0, 0, 0, 0], limbV = [0, 0, 0, 0];    // arm L, arm R, leg L, leg R
-  let grab = null;
+  let grab = null, played = false;
   let face = 'normal', faceUntil = 0, shownFace = null, blinkAt = 2, dizzy = 0, charUntil = 0;
   let lookX = 0, lookY = 0, mouseX = -1, mouseY = -1;
   // Calm life on the bar: a plan of small steps (walk, pause, wave, sit…).
@@ -282,7 +282,12 @@
   const idleSecs = () => (performance.now() - lastActive) / 1000;
   const base = () => floor;   // what it's standing on: the bar
 
+  // A page can give it somewhere else to stand (the phone page does):
+  // window.TallyBuddyHost = { floor() -> y, home() -> x, page() -> 'notes' | 'calendar' }.
+  const host = () => window.TallyBuddyHost || null;
   function measure() {
+    const h = host();
+    if (h) { floor = h.floor(); homeX = h.home(); return floor > 0; }
     const bar = document.querySelector('.statusbar'), ver = document.getElementById('app-version');
     if (!bar || !ver) return false;
     floor = bar.getBoundingClientRect().top;
@@ -294,7 +299,7 @@
   /** Stretches of the bar with no buttons under them, so sitting there blocks nothing. */
   function freeSpans() {
     const bar = document.querySelector('.statusbar'), W = window.innerWidth;
-    const blocks = [...bar.querySelectorAll('button, input, select, a')]
+    const blocks = host() ? [] : [...bar.querySelectorAll('button, input, select, a')]
       .map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0)
       .map((r) => [r.left - 26, r.right + 26]);
     blocks.push([-1e9, 30], [W - 30, 1e9]);
@@ -351,7 +356,7 @@
   }
   function chooseProps() {
     let time = propOverride !== undefined ? propOverride : timeProp();
-    const notes = document.body.dataset.page === 'notes' || time === 'sticky';
+    const notes = (host() ? host().page() : document.body.dataset.page) === 'notes' || time === 'sticky';
     if (time === 'sticky') time = null;
     capOn = time === 'cap';
     prop = notes ? 'sticky' : time === 'mug' ? 'mug' : null;
@@ -968,6 +973,7 @@
     grab = null;
     document.documentElement.classList.remove('buddy-held');
     mode = 'air';
+    played = true;
     if (click) { vx = 0; vy = -380; w = 0; setFace('happy', 1.2); flail = 0.5; return; }
     const sp = Math.hypot(vx, vy), max = 2800;
     if (sp > max) { vx *= max / sp; vy *= max / sp; }
@@ -1035,5 +1041,21 @@
     play: (name, extra = {}) => { if (mode === 'calm') { plan = [sitFor()]; begin({ do: name, ...extra }); } },
     /** For trying things out: pretend it's another time (prop: 'mug' | 'cap' | 'sticky' | null). */
     setProp: (p) => { propOverride = p; chooseProps(); },
+    /** Walk over to x (clamped to the screen) if it's free to. */
+    walkTo: (tx) => {
+      if (!ready || !enabled || mode !== 'calm') return false;
+      plan = [{ do: 'walk', x: Math.min(Math.max(tx, 24), window.innerWidth - 24) }, sitFor()];
+      advance();
+      return true;
+    },
+    /** Something to do right now, picked from its usual tricks. */
+    trick: () => {
+      if (!ready || !enabled || mode !== 'calm') return false;
+      plan = [sitFor()];
+      begin({ do: pick(['wave', 'stretch', 'scratch', 'cheer', ...(ch.special || [])]) });
+      return true;
+    },
+    /** Moved, thrown or poked since the page loaded? */
+    played: () => played,
   };
 })();
