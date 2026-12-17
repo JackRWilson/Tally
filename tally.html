@@ -279,7 +279,7 @@
       <section id="account-section" class="settings-section" hidden>
         <h3>Account</h3>
         <p id="account-info" class="note"></p>
-        <button type="button" id="account-signin" class="btn btn-primary">Sign in with Google</button>
+        <button type="button" id="account-signin" class="btn btn-primary">Sign in</button>
         <button type="button" id="account-signout" class="btn">Sign out</button>
       </section>
 
@@ -606,11 +606,30 @@
   <!-- Sign in (shown once on first visit when the cloud is set up) -->
   <dialog id="signin-dialog" class="dialog signin-dialog">
     <form method="dialog">
-      <h2>Welcome to Tally</h2>
+      <h2 id="signin-title">Welcome to Tally</h2>
       <p class="note">Sign in to keep track of your tasks and notes on all your devices.</p>
+      <div class="signin-main">
+        <button type="button" id="signin-google" class="btn btn-primary signin-wide">Continue with Google</button>
+        <div class="signin-or"><span>or use your email</span></div>
+        <input id="signin-email" class="signin-input" type="email" placeholder="Email" autocomplete="email" autocapitalize="off">
+        <input id="signin-password" class="signin-input" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+      </div>
+      <div class="signin-code">
+        <p class="signin-code-text"></p>
+        <input id="signin-code" class="signin-input code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code">
+      </div>
+      <p id="signin-msg" class="signin-msg" role="status" hidden></p>
+      <div class="signin-email-btns signin-main">
+        <button type="button" id="signin-email-btn" class="btn">Sign in</button>
+        <button type="button" id="signup-email-btn" class="btn">Create account</button>
+      </div>
+      <div class="signin-email-btns signin-code">
+        <button type="button" data-code="verify" class="btn btn-primary">Verify</button>
+        <button type="button" data-code="resend" class="btn">Send a new code</button>
+      </div>
+      <button type="button" data-code="back" class="btn btn-quiet signin-code signin-back">Use a different account</button>
       <div class="dialog-actions">
-        <button type="button" id="signin-google" class="btn btn-primary">Sign in with Google</button>
-        <div class="right"><button class="btn" value="skip">Use without an account</button></div>
+        <div class="right"><button id="signin-skip" class="btn btn-quiet" value="skip">Use without an account</button></div>
       </div>
     </form>
   </dialog>

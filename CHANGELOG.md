@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.0
+- Two-step sign-in for email accounts: after the password, Tally emails a sign-in code and you type it in to finish (**Send a new code** and **Use a different account** are there too). Until the code is entered the account doesn't sync, and the database refuses a password-only sign-in. Google sign-ins skip this; Google has its own two-step
+- If you close Tally halfway, it asks for the code again next time
+
+## 1.37.0
+- Sign in with an email and password as well as Google. The sign-in window (and the phone's sign-in sheet) has **Continue with Google**, then email and password boxes with **Sign in** and **Create account**. Settings > Sign in opens the same window
+- Clear messages for a wrong password, an email that already has an account, or one that still needs confirming
+
 ## 1.36.4
 Phone fixes:
 - Tasks have a Description box when you edit them (same descriptions as on the PC). Tasks with one show three small bars next to their tag
