@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.35.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.36.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2162,9 +2162,49 @@
       toast('Signed out');
     });
     $('#signin-dialog').addEventListener('close', () => {
-      if ($('#signin-dialog').returnValue === 'skip') localStorage.setItem(SIGNIN_PROMPT_OFF, '1');
+      if ($('#signin-dialog').returnValue === 'skip') { localStorage.setItem(SIGNIN_PROMPT_OFF, '1'); maybeTour(); }
     });
   }
+
+  // ---------- Tour ----------
+  // A quick look around, once: after the first sign-in (or "Use without an
+  // account"). Settings > Help > Take the tour shows it again.
+  const TOUR_DONE = 'tally.tourDone';
+  function tourSteps() {
+    return [
+      { title: 'Welcome to Tally', text: 'Your to-do list on a calendar, with notes alongside. Here’s a quick look around; it takes about a minute.' },
+      {
+        el: '#calendar .day.today', before: () => { setPage('calendar'); goToday(); },
+        title: 'Add a task',
+        text: ['Click an empty row in a day, type, and press Enter. Times like “3pm” are picked up automatically.',
+          'Click the box to check a task off, double-click a task to edit it, or drag it to another day.'],
+      },
+      { el: '.seg.cal-only', title: 'Week, month or year', text: 'Switch views here. Week view shows each task’s notes in full.' },
+      { el: '.title-wrap', title: 'Move around', text: 'The arrows go back and forward. Click the month name to jump to any month or year, and Today brings you back.' },
+      { el: () => $('#page-notes').parentElement, title: 'Notes', text: 'Folders, full notes and sticky notes live here. Press Q anywhere for a quick sticky.' },
+      { el: '#settings-btn', title: 'Settings', text: 'Your account and sync, theme, holidays, tags and month colors.' },
+      { el: '#shortcuts-btn', title: 'Keyboard shortcuts', text: 'Tally is quick from the keyboard. Press ? any time to see every shortcut.' },
+      {
+        el: ['#save-status', '#sync-status', '#backup-status'], title: 'Saved, synced and backed up',
+        text: 'These show that your changes are saved, synced and backed up. Point at one for details.',
+      },
+      {
+        title: 'You’re all set',
+        text: ['Open the same address on your phone and add it to your Home Screen to take Tally with you.',
+          ...(state.settings.buddy !== false ? ['And say hi to the little buddy by the version number: click it, or pick it up and toss it.'] : [])],
+      },
+    ];
+  }
+  function startTour() {
+    if (!window.TallyTour) return;
+    TallyTour.start(tourSteps(), { doneLabel: 'Start using Tally', onEnd: () => localStorage.setItem(TOUR_DONE, '1') });
+  }
+  function maybeTour() {
+    if (localStorage.getItem(TOUR_DONE) || document.querySelector('dialog[open]')) return;
+    setTimeout(startTour, 400);
+  }
+  $('#take-tour').addEventListener('click', () => { $('#settings-dialog').close(); startTour(); });
+  $('#open-shortcuts').addEventListener('click', () => { $('#settings-dialog').close(); $('#shortcuts-btn').click(); });
 
   // Refresh today's backup a few seconds after each change.
   let quietTimer = null;
@@ -4051,5 +4091,6 @@
     startSync();
     // First visit with the cloud set up: offer to sign in (once).
     if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) $('#signin-dialog').showModal();
+    else maybeTour();
   })();
 })();

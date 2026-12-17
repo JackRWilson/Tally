@@ -663,7 +663,7 @@
       : String(state.settings.theme).endsWith('dark') ? 'dark' : 'light');
     for (const b of document.querySelectorAll('#set-theme button')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
     $('#set-buddy').checked = buddyOn();
-    $('#set-install-sec').hidden = standalone;
+    $('#set-install').hidden = standalone;
   }
   $('#settings-btn').addEventListener('click', openSettings);
   for (const b of document.querySelectorAll('#set-theme button')) {
@@ -672,6 +672,44 @@
   $('#set-buddy').addEventListener('change', (e) => { localStorage.setItem(PHONE_BUDDY, e.target.checked ? '1' : '0'); updateBuddy(); });
   $('#set-sync').addEventListener('click', () => { if (sync) sync.syncNow(); });
   $('#set-install').addEventListener('click', () => { $('#settings-sheet').close(); askInstall(); });
+  $('#set-tour').addEventListener('click', () => { $('#settings-sheet').close(); startTour(); });
+
+  // ---------- Tour ----------
+  // A quick look around, once: after the first sign-in (or "Not now").
+  // Settings > Take the tour shows it again.
+  const TOUR_DONE = 'tally.tourDone';
+  function tourSteps() {
+    return [
+      { title: 'Welcome to Tally', text: 'Your to-do list and notes, on your phone and your computer. Here’s a quick look around.' },
+      {
+        el: '#add-form', before: () => { if (tab !== 'day') setTab('day'); if (day !== todayKey()) goDay(todayKey()); },
+        title: 'Add a task', text: 'Type here and tap +. Times like “3pm” are picked up automatically.',
+      },
+      {
+        el: () => $('#day-list .item') || $('#day-empty'), title: 'Check off and edit',
+        text: 'Tap the circle to check a task off, and tap a task to edit it. Swipe a task left to move it to tomorrow or delete it.',
+      },
+      { el: '#week', title: 'Your week', text: 'Tap a day to see it, or swipe the list left or right to change days.' },
+      { el: '#today-btn', title: 'Jump to any day', text: 'Tap the date for a month calendar. Dots mark days with tasks left.' },
+      { el: '.tab[data-tab="notes"]', title: 'Notes', text: 'Sticky notes for anything else, synced with your computer too.' },
+      {
+        el: '#settings-btn', title: 'Settings',
+        text: ['Your account, sync and theme. A dot here means something isn’t synced.', 'Pull down on the list to sync any time.'],
+      },
+      {
+        title: 'You’re all set',
+        text: buddyOn() ? ['On empty days the little buddy hangs out on the add bar. Tap it, or pick it up and toss it.'] : 'Enjoy Tally!',
+      },
+    ];
+  }
+  function startTour() {
+    if (!window.TallyTour) return;
+    TallyTour.start(tourSteps(), { doneLabel: 'Start using Tally', onEnd: () => localStorage.setItem(TOUR_DONE, '1') });
+  }
+  function maybeTour() {
+    if (localStorage.getItem(TOUR_DONE) || document.querySelector('dialog[open]')) return;
+    setTimeout(startTour, 400);
+  }
   // Tap above a sheet to close it (e.g. opened by accident).
   for (const id of ['#account-sheet', '#install-sheet', '#settings-sheet', '#date-sheet']) {
     $(id).addEventListener('click', (e) => {
@@ -697,7 +735,7 @@
       toast('Signed out');
     });
     $('#account-sheet').addEventListener('close', () => {
-      if ($('#account-sheet').returnValue === 'skip') localStorage.setItem(SIGNIN_PROMPT_OFF, '1');
+      if ($('#account-sheet').returnValue === 'skip') { localStorage.setItem(SIGNIN_PROMPT_OFF, '1'); maybeTour(); }
     });
   }
 
@@ -760,5 +798,6 @@
     }
     // First visit with the cloud set up: offer to sign in (once).
     if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) openAccount();
+    else maybeTour();
   })();
 })();

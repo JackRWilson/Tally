@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.36.0
+- A quick tour the first time someone uses Tally (after signing in, or choosing to go without an account). It dims the page and lights up one thing at a time: adding and checking off tasks, views, moving around, Notes, Settings, shortcuts and the save/sync/backup icons on the PC; adding, swiping, the week, the date picker, Notes and the gear on the phone. Next, Back, Skip, or the arrow keys and Esc
+- Take it again from Settings (Help > Take the tour on the PC, Take the tour on the phone). The PC's Settings also got a Keyboard shortcuts button
+- README rewritten around using Tally from its link; hosting your own copy and the local Windows helper are now optional sections
+
 ## 1.35.0
 Phone app:
 - A settings gear in the top right replaces the Sign in / Synced button. It shows a small dot when something isn't synced right (red when sync fails, amber when offline). Settings has the account (sign in, sign out, sync status, Sync now), a Theme for this phone (System, Light or Dark), a switch for the little buddy, and Add to Home Screen
