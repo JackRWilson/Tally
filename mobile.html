@@ -127,7 +127,7 @@
         <p id="set-account-text" class="set-text"></p>
         <p id="set-sync-line" class="set-sync"><span class="dot"></span><span id="set-sync-text"></span></p>
         <div class="set-btns">
-          <button type="button" id="set-signin" class="primary">Sign in</button>
+          <button type="button" id="set-signin" class="primary">Sign in with Google</button>
           <button type="button" id="set-sync">Sync now</button>
           <button type="button" id="set-signout" class="danger">Sign out</button>
         </div>
@@ -154,31 +154,12 @@
   <dialog id="account-sheet" class="sheet">
     <form method="dialog">
       <div class="sheet-grip"></div>
-      <h2 id="account-title" class="sheet-title">Tally</h2>
+      <h2 class="sheet-title">Tally</h2>
       <p id="account-text" class="hint"></p>
-      <div class="signin-main">
-        <div class="sheet-actions">
-          <button type="button" id="account-in" class="primary">Continue with Google</button>
-        </div>
-        <div class="signin-or"><span>or use your email</span></div>
-        <input id="acc-email" class="signin-input" type="email" placeholder="Email" autocomplete="email" autocapitalize="off" enterkeyhint="next">
-        <input id="acc-password" class="signin-input" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" enterkeyhint="go">
+      <div class="sheet-actions">
+        <button value="skip" id="account-skip">Not now</button>
+        <button type="button" id="account-in" class="primary">Sign in with Google</button>
       </div>
-      <div class="signin-code">
-        <p class="signin-code-text hint"></p>
-        <input id="acc-code" class="signin-input code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code" enterkeyhint="go">
-      </div>
-      <p id="acc-msg" class="signin-msg" role="status" hidden></p>
-      <div class="sheet-actions signin-email-btns signin-main">
-        <button type="button" id="acc-signin">Sign in</button>
-        <button type="button" id="acc-signup">Create account</button>
-      </div>
-      <div class="sheet-actions signin-email-btns signin-code">
-        <button type="button" data-code="verify" class="primary">Verify</button>
-        <button type="button" data-code="resend">Send a new code</button>
-        <button type="button" data-code="back" class="link">Use a different account</button>
-      </div>
-      <button value="skip" id="account-skip" class="link skip-link">Not now</button>
     </form>
   </dialog>
 

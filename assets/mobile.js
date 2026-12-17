@@ -649,21 +649,11 @@
 
   // ---------- Account ----------
   const SIGNIN_PROMPT_OFF = 'tally.signinPromptOff';
-  /** The sign-in sheet: first visit, or Settings > Sign in. */
-  function openAccount(fromSettings = false) {
-    $('#account-title').textContent = fromSettings ? 'Sign in' : 'Tally';
+  /** First visit: offer to sign in. */
+  function openAccount() {
     $('#account-text').textContent = 'Sign in to keep track of your tasks and notes on all your devices.';
-    $('#account-skip').textContent = fromSettings ? 'Cancel' : 'Not now';
-    $('#account-skip').value = fromSettings ? 'cancel' : 'skip';
-    if (emailForm) emailForm.reset();
     $('#account-sheet').showModal();
-    document.activeElement.blur(); // no keyboard until they tap a box
   }
-  const emailForm = cloud && cloud.bindEmailForm({
-    root: $('#account-sheet'), email: $('#acc-email'), password: $('#acc-password'), msg: $('#acc-msg'),
-    signIn: $('#acc-signin'), signUp: $('#acc-signup'),
-    onDone: () => { $('#account-sheet').close(); maybeTour(); },
-  });
 
   // ---------- Settings ----------
   function openSettings() {
@@ -742,7 +732,7 @@
       if (error) toast('Couldn’t start the Google sign-in. Try again.');
     };
     $('#account-in').addEventListener('click', signIn);
-    $('#set-signin').addEventListener('click', () => { $('#settings-sheet').close(); openAccount(true); });
+    $('#set-signin').addEventListener('click', signIn);
     $('#set-signout').addEventListener('click', async () => {
       if (!confirm('Sign out on this phone? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
       $('#settings-sheet').close();
@@ -813,8 +803,7 @@
       if (await askInstall() === 'installed') return;
     }
     // First visit with the cloud set up: offer to sign in (once).
-    if (cloud && cloud.pendingEmail()) openAccount(true); // still owes the emailed code
-    else if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) openAccount();
+    if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) openAccount();
     else maybeTour();
   })();
 })();

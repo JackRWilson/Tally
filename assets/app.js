@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.38.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.38.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2153,21 +2153,7 @@
       renderBackupStatus();
       if (u) toast(`Signed in as ${u.email}`);
     });
-    // The sign-in window: first visit ("Welcome"), or from Settings ("Sign in").
-    const openSignin = (fromSettings) => {
-      $('#signin-title').textContent = fromSettings ? 'Sign in' : 'Welcome to Tally';
-      $('#signin-skip').textContent = fromSettings ? 'Cancel' : 'Use without an account';
-      $('#signin-skip').value = fromSettings ? 'cancel' : 'skip';
-      emailForm.reset();
-      $('#signin-dialog').showModal();
-    };
-    window.TallyOpenSignin = openSignin;
-    const emailForm = cloud.bindEmailForm({
-      root: $('#signin-dialog'), email: $('#signin-email'), password: $('#signin-password'), msg: $('#signin-msg'),
-      signIn: $('#signin-email-btn'), signUp: $('#signup-email-btn'),
-      onDone: () => { $('#signin-dialog').close(); $('#settings-dialog').close(); maybeTour(); },
-    });
-    $('#account-signin').addEventListener('click', () => openSignin(true));
+    $('#account-signin').addEventListener('click', signIn);
     $('#signin-google').addEventListener('click', signIn);
     $('#account-signout').addEventListener('click', async () => {
       if (!confirm('Sign out on this device? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
@@ -4100,8 +4086,7 @@
     renderBackupStatus();
     startSync();
     // First visit with the cloud set up: offer to sign in (once).
-    if (cloud && cloud.pendingEmail()) window.TallyOpenSignin(true); // still owes the emailed code
-    else if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) window.TallyOpenSignin(false);
+    if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) $('#signin-dialog').showModal();
     else maybeTour();
   })();
 })();

@@ -104,16 +104,10 @@ Without step 2 below, Tally runs with no accounts: each person's tasks stay in t
    -- Lets the daily GitHub Action keep the free project from pausing.
    create function public.keepalive() returns text language sql stable as $$ select 'ok' $$;
    grant execute on function public.keepalive() to anon;
-
-   -- Email + password sign-ins also need the emailed code before they can touch the data.
-   create policy "email code after password" on public.tally_data as restrictive for all to authenticated
-     using (exists (select 1 from jsonb_array_elements(coalesce(auth.jwt()->'amr', '[]'::jsonb)) m where m->>'method' <> 'password'))
-     with check (exists (select 1 from jsonb_array_elements(coalesce(auth.jwt()->'amr', '[]'::jsonb)) m where m->>'method' <> 'password'));
    ```
 2. In [Google Cloud](https://console.cloud.google.com), create an OAuth client (Web application) with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, and publish the consent screen. Put its client ID and secret into Supabase under **Authentication → Sign In / Providers → Google**.
 3. In Supabase **Authentication → URL Configuration**, set the Site URL to your Pages address and add `https://<your-username>.github.io/Tally/**` to the redirect URLs.
-4. For email accounts: under **Authentication → Sign In / Providers → Email**, turn off **Confirm email** (the sign-in code proves the address). Under **Authentication → Emails**, set up custom SMTP (Supabase's own mailer only sends to your team), and add `{{ .Token }}` to the **Magic Link** template so the email shows the code.
-5. Put your project URL and **publishable key** (Project Settings → API Keys) at the top of `assets/cloud.js`. The publishable key is meant to be public; the table's security rules protect the data.
+4. Put your project URL and **publishable key** (Project Settings → API Keys) at the top of `assets/cloud.js`. The publishable key is meant to be public; the table's security rules protect the data.
 
 **Keeping it awake:** Supabase's free plan pauses a project after about a week without use. The **Keep Supabase awake** GitHub Action (`.github/workflows/keep-supabase-awake.yml`) calls `keepalive()` once a day and re-enables itself each run, so GitHub's 60-day limit on scheduled workflows doesn't stop it.
 

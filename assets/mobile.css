@@ -237,13 +237,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 .danger { color: var(--danger); }
 .sheet-title { margin: 0; font-size: 19px; }
 #account-text { font-size: 15px; line-height: 1.4; }
-.signin-or { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; font-size: 13px; color: var(--dim); }
-.signin-or::before, .signin-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.signin-input { display: block; width: 100%; margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--bg); outline: none; }
-.signin-msg { margin: 2px 0 0; font-size: 14px; color: var(--danger); }
-.signin-msg.ok { color: var(--dim); }
-.signin-email-btns { margin-top: 8px; }
-.skip-link { display: block; margin: 12px auto 0; font-size: 16px; color: var(--dim); font-weight: 500; }
 .install-head { display: flex; gap: 14px; align-items: flex-start; }
 .install-icon { width: 56px; height: 56px; border-radius: 13px; flex: none; }
 .install-head .hint { margin-top: 6px; font-size: 14px; line-height: 1.4; }
@@ -286,11 +279,3 @@ dialog.sheet.full[open] { display: flex; }
   background: #2a2b2f; color: #f1f1f3; box-shadow: var(--shadow); font-size: 15px;
 }
 .toast button { margin-left: auto; color: oklch(from var(--month) 0.82 0.12 h); font-weight: 700; }
-/* Emailed code step after an email + password sign-in */
-#account-sheet .signin-code, #account-sheet.code-mode .signin-main, #account-sheet.code-mode #account-text { display: none; }
-#account-sheet.code-mode .signin-code { display: block; }
-#account-sheet.code-mode .sheet-actions.signin-code { display: flex; }
-.code-input { font-size: 22px; letter-spacing: 6px; text-align: center; }
-#account-sheet.code-mode .sheet-actions.signin-code { flex-wrap: wrap; }
-#account-sheet .signin-code [data-code=back] { flex-basis: 100%; }
-.code-input::placeholder { letter-spacing: normal; }

@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.1
+- Removed email and password sign-in (and its emailed code) from 1.37.0 and 1.38.0. Sign-in is Google only again, as in 1.36.4
+
 ## 1.38.0
 - Two-step sign-in for email accounts: after the password, Tally emails a sign-in code and you type it in to finish (**Send a new code** and **Use a different account** are there too). Until the code is entered the account doesn't sync, and the database refuses a password-only sign-in. Google sign-ins skip this; Google has its own two-step
 - If you close Tally halfway, it asks for the code again next time

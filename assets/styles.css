@@ -1233,25 +1233,3 @@ html.buddy-held, html.buddy-held * { cursor: grabbing !important; user-select: n
 .buddy-fx { color: var(--text-dim); }
 .buddy-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; pointer-events: none; overflow: visible; }
 @media print { .buddy, .buddy-fx { display: none; } }
-
-/* ---------- Sign-in window ---------- */
-.signin-dialog .signin-wide { display: block; width: 100%; margin-top: 6px; padding: 9px 12px; }
-.signin-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 10px; font-size: 12px; color: var(--text-dim); }
-.signin-or::before, .signin-or::after { content: ''; flex: 1; height: 1px; background: var(--day-border); }
-.signin-input {
-  display: block; width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px;
-  border: 1px solid var(--day-border); background: var(--cell); color: var(--text); font: inherit; outline: none;
-}
-.signin-input:focus { border-color: var(--accent); }
-.signin-msg { margin: 2px 0 8px; font-size: 12.5px; color: var(--danger, #c5221f); }
-.signin-msg.ok { color: var(--text-dim); }
-.signin-email-btns { display: flex; gap: 8px; }
-.signin-email-btns .btn { flex: 1; }
-/* Emailed code step after an email + password sign-in */
-.signin-dialog .signin-code, .signin-dialog.code-mode .signin-main, .signin-dialog.code-mode .note { display: none; }
-.signin-dialog.code-mode .signin-code { display: block; }
-.signin-dialog.code-mode .signin-email-btns.signin-code { display: flex; }
-.signin-code-text { margin: 4px 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
-.code-input { font-size: 20px; letter-spacing: 6px; text-align: center; }
-.signin-back { display: block; margin: 10px auto 0; }
-.code-input::placeholder { letter-spacing: normal; }
