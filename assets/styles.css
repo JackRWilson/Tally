@@ -697,7 +697,7 @@ mark.find-mark { background: color-mix(in srgb, #f2c94c 55%, transparent); color
   content: attr(data-tip); position: absolute; left: -10px; bottom: calc(100% + 8px);
   width: max-content; max-width: 260px; padding: 7px 10px; border-radius: 8px; z-index: 30;
   background: var(--text); color: var(--surface); box-shadow: var(--shadow);
-  font: 400 12px/1.4 var(--font); text-align: left; white-space: pre-line;
+  font: 400 12px/1.6 var(--font); text-align: left; white-space: pre-line;
   opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none;
 }
 .info:hover::after, .info:focus-visible::after { opacity: 1; visibility: visible; }

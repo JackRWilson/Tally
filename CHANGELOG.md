@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.36.2
+- Tour cards and "i" bubbles: short lines with a little space between them instead of bullets; real bullets only for lists of options (Holidays, Show notes as)
+
 ## 1.36.1
 - Shorter tour: a line or a few bullets per step
 - Shorter Settings labels (e.g. "Continuous scroll", "Rows per day", "Little buddy", "Month colors"), with the details moved into the "i" bubbles as short bullets. Same for Notes settings and the phone's Settings
