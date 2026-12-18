@@ -3,6 +3,15 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.4
+More fixes and some crashes for the little buddy:
+- Tricks that cross the bar can end in a crash: it hits the wall or the floor at full speed, spins, and lies there dizzy, with the same physics as throwing it. Surfing (the wave carries on without it), skating, skiing, the kite, the boat, the bee, the broomstick and sledding
+- The lightning bolt blows it sky high, and the jack-in-the-box knocks it flying
+- After crossing the bar it wanders off to a different spot each time, not always the same one
+- The March jig no longer jumps sideways at the start and end
+- The thundercloud stops while it throws a bolt, so the bolt isn't left hanging
+- The May flower has a stem, so it isn't a floating head when its petals are off
+
 ## 1.38.3
 Polish for the little buddy's monthly tricks:
 - New for January: hat on, goggles down, and it skis the length of the bar with skis and poles, bumps, flags and a backflip

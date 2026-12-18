@@ -70,7 +70,7 @@
     },
     { // May: flower
       name: 'Flower', face: [0, -3, 0.82], shoulders: 13, shoulderY: 0, hips: 3, limb: '#4f8a46', special: ['butterfly', 'bee', 'water', 'petals'],
-      body: `${petals(0, -3, 6, 9, 6, '#f3a6c8', '#d77fa6')}<circle cx="0" cy="-3" r="7.5" fill="#f6d55c" stroke="#d9b43a"/>`,
+      body: `<g class="bd-stem"><path d="M0 0 V13" stroke="#4f8a46" stroke-width="2.6" stroke-linecap="round"/><path d="M0 11 q5 -1 6 -5 q-5 0 -6 5z" fill="#62a857" stroke="#4f8a46" stroke-width=".6"/></g>${petals(0, -3, 6, 9, 6, '#f3a6c8', '#d77fa6')}<circle cx="0" cy="-3" r="7.5" fill="#f6d55c" stroke="#d9b43a"/>`,
     },
     { // June: beach ball
       name: 'Beach ball', face: [0, 0, 0.95], shoulders: 12.5, shoulderY: 1, hips: 4.5, special: ['shades', 'surf', 'leak', 'castle'],
@@ -283,9 +283,12 @@
   const toWorld = (lx, ly) => [x + lx * Math.cos(a) - ly * Math.sin(a), y + lx * Math.sin(a) + ly * Math.cos(a)];
   /** Arm angle that points from a shoulder at (sx, sy) toward (px, py). */
   const aim = (sx, sy, px, py) => Math.atan2(-(px - sx), py - sy);
+  /** Shoulders and hips; they tuck in to the stem when the flower loses its petals. */
+  const shoulderX = () => ch.shoulders + (1.5 - ch.shoulders) * pose.tuck, shoulderY = () => ch.shoulderY + (7.5 - ch.shoulderY) * pose.tuck;
+  const hipX = () => ch.hips * (1 - 0.55 * pose.tuck);
   /** The right hand, in page coordinates. */
-  const rightHand = () => toWorld(ch.shoulders - Math.sin(limb[1]) * ARM, ch.shoulderY + Math.cos(limb[1]) * ARM);
-  const leftHand = () => toWorld(-ch.shoulders - Math.sin(limb[0]) * ARM, ch.shoulderY + Math.cos(limb[0]) * ARM);
+  const rightHand = () => toWorld(shoulderX() - Math.sin(limb[1]) * ARM, shoulderY() + Math.cos(limb[1]) * ARM);
+  const leftHand = () => toWorld(-shoulderX() - Math.sin(limb[0]) * ARM, shoulderY() + Math.cos(limb[0]) * ARM);
   /** Height of hops at time tt for a list of [start, duration, height]. */
   const hops = (tt, list) => { for (const [s, d, h] of list) if (tt >= s && tt < s + d) { const p = (tt - s) / d; return 4 * h * p * (1 - p); } return 0; };
   const hour = () => new Date().getHours();
@@ -344,6 +347,13 @@
       if (Math.abs(f - c) < 2 && Math.abs(f - from) > 40) return f;
     }
     return nearestFree(from + rand(-300, 300));
+  }
+
+  /** A free spot well away from here, a different one each time. */
+  function elsewhere() {
+    const least = Math.min(160, window.innerWidth * 0.25);
+    for (let i = 0; i < 20; i++) { const f = randomFree(); if (Math.abs(f - x) > least) return f; }
+    return nearestFree(x);
   }
 
   // Extents of the rotated character, relative to its centre.
@@ -469,9 +479,10 @@
   // pose.s is its size: one number, so it always keeps its proportions.
   // S is the trick's own notebook, emptied each time.
   let trick = null, dir = 1, originX = 0, K = {}, S = {};
+  let loose = false, tumble = 0;             // crashed out of its own trick (the scenery plays on); 1: flying, 2: has hit something
   let far = 0, rear = 0, tall = 0, D = 0;   // px to the far end, px behind it, height of the sky, length of the trick
   const pose = {};
-  const resetPose = () => Object.assign(pose, { x: 0, r: 0, s: 1, tint: '' });
+  const resetPose = () => Object.assign(pose, { x: 0, r: 0, s: 1, tint: '', tuck: 0 });
   resetPose();
   const TAU = Math.PI * 2, HALF = Math.PI / 2;
   const span = (T, p, q) => Math.min(1, Math.max(0, (T - p) / (q - p)));            // 0 to 1 between two times
@@ -497,6 +508,29 @@
     const u = T - p, L = q - p, v = 1 / (L - r);
     return u <= 0 ? 0 : u >= L ? 1 : u < r ? v * u * u / (2 * r) : u > L - r ? 1 - v * (L - u) ** 2 / (2 * r) : v * (u - r / 2);
   };
+  /** Like glide, but it never slows down: past q it just keeps going (above 1). S.v is its speed in px/s. */
+  const dash = (T, p, q, r = 0.5) => {
+    const u = T - p, v = 1 / (q - p - r / 2);
+    S.v = far * v;
+    return u <= 0 ? 0 : u < r ? v * u * u / (2 * r) : v * (u - r / 2);
+  };
+  /** Lose control: from here on it's thrown, like when you let go of it (vx ahead, up, spin forwards). */
+  const crash = (cvx, up, spin) => { S.crash = [cvx, up, spin]; };
+  function letGo() {
+    const [cvx, up, spin] = S.crash;
+    S.crash = null; loose = true; tumble = 1; mode = 'air';
+    x = originX + dir * pose.x; y = base() - 20 - hopY; a = wrap(dir * pose.r);
+    vx = dir * cvx; vy = -up; w = dir * spin;
+    sit = 0; lean = 0; tailGoal = 0; flail = 1; setFace('normal');
+    resetPose(); hopY = 0; twirl = 0;
+  }
+  /** The first thing it hits (side: -1 left wall, 1 right wall, 0 the floor) sends it spinning. */
+  function slam(side) {
+    tumble = 2; dizzy = 2.6; flail = 1; squashV -= 9;
+    puff(x + side * 14, y + (side ? 0 : 16), 8, '#b9b2a6');
+    for (let i = 0; i < 12; i++) emit(x + side * 14, y, rand(-190, 190) - side * 90, rand(-260, -40), rand(0.5, 0.9), rand(1, 1.8), pick(GOLD));
+    if (side) { vx = -side * Math.max(210, Math.abs(vx) * 0.55); vy = Math.min(vy, -rand(230, 340)); w = -side * rand(10, 15); }
+  }
   /** A smooth path through some points: at(0 to 1) moves along it at an even speed. */
   function flight(pts) {
     const pt = (i) => pts[Math.min(pts.length - 1, Math.max(0, i))], out = [[...pts[0], 0]];
@@ -566,24 +600,25 @@
       arms: (T, to) => T < 1.2 ? [to.L(3, 6) + Math.sin(T * 18) * 0.25, to.R(5, 6) - Math.sin(T * 18) * 0.25] : T < 1.9 ? [2.6, -2.7] : [0.5, -0.5],
       gaze: (T) => T < 1.3 ? [0.2, 1] : [0, -1.2],
     },
-    // January: skates the length of the bar, with a jump on the way and a spin at the end
+    // January: skates the length of the bar, with a jump and a spin, and no idea how to stop
     skate: {
       run: true, back: '<path data-k="ice" stroke="#bfe0f5" stroke-width="5" stroke-linecap="round" fill="none"/>',
       wear: '<path d="M-8.5 21.5 h7 M1.5 21.5 h7" stroke="#8b97a6" stroke-width="1.4" stroke-linecap="round"/>',
-      d() { S.q = 0.6 + trip(300, 2, 5.5); return S.q + 2.2; },
+      d() { S.q = 0.6 + trip(320, 2.2, 5.2); return S.q + 1.6; },
       go(T, dt, once) {
-        const q = S.q, px = far * glide(T, 0.6, q), on = ease(T, 0, 0.5), mid = 0.6 + (q - 0.6) * 0.5, moving = T > 0.6 && T < q;
+        const q = S.q, px = far * Math.min(1, dash(T, 0.6, q)), on = ease(T, 0, 0.5), mid = 0.6 + (q - 0.6) * 0.3, tw = 0.6 + (q - 0.6) * 0.66, moving = T > 0.6 && T < q;
         K.ice.setAttribute('d', `M${(-28 * on).toFixed(1)} 2.5 H${(px + 30 * on).toFixed(1)}`);
-        K.ice.setAttribute('opacity', (0.85 * (1 - ease(T, q + 1.3, q + 2))).toFixed(2));
+        K.ice.setAttribute('opacity', (0.85 * (1 - ease(T, q + 0.8, q + 1.4))).toFixed(2));
         hopY = hops(T, [[mid, 0.75, 52]]);
         pose.x = px; pose.r = moving && !hopY ? 0.14 * Math.sin(T * 5) : 0;
-        const jump = span(T, mid, mid + 0.75), s = span(T, q, q + 1.1);
-        twirl = jump > 0 && jump < 1 ? (2 * jump) % 1 : s > 0 && s < 1 ? (4 * s) % 1 : 0;
+        const jump = span(T, mid, mid + 0.75), s = span(T, tw, tw + 0.8);
+        twirl = jump > 0 && jump < 1 ? (2 * jump) % 1 : s > 0 && s < 1 ? (3 * s) % 1 : 0;
         if (moving && !hopY && every(dt, 30)) fx(px - 8, -1, rand(-70, 0), rand(-60, -10), 0.4, rand(0.6, 1.1), pick(SNOW));
         if (once(mid)) setFace('happy', 1.4);
         if (once(mid + 0.75)) { squashV -= 5; burst(px, -2, 10, SNOW, 'spark', 70, 1.1); }
-        if (T > q && T < q + 1.1 && every(dt, 12)) fx(px + rand(-22, 22), rand(-44, -4), 0, 0, 0.6, rand(0.8, 1.4), '#8cc4ea', 'twinkle');
-        if (once(q + 1.1)) setFace('happy', 1);
+        if (T > tw && T < tw + 0.8 && every(dt, 12)) fx(px + rand(-22, 22), rand(-44, -4), 0, 0, 0.6, rand(0.8, 1.4), '#8cc4ea', 'twinkle');
+        if (once(q - 0.45)) setFace('surprised', 1); // no brakes
+        if (once(q)) crash(Math.max(S.v, 360), 120, 8);
       },
       arms: (T) => twirl > 0 ? [2.9, -2.9, 0, -0.4] : T < S.q ? [1.5, -1.5, Math.max(0, Math.sin(T * 5)) * 0.8, Math.min(0, Math.sin(T * 5)) * 0.8] : [2.2, -2.2],
       gaze: () => [1.1, 0],
@@ -600,22 +635,22 @@
         const bump = far * 0.1, n = far > 600 ? 3 : 1;
         S.h = (s) => (s > bump && s < bump + n * 64 ? 5 * (1 - Math.cos((s - bump) / 64 * TAU)) : 0) + ramp(s);
         K.snow.setAttribute('d', land(S.h, -40, far + 60));
-        return S.q + 1.9;
+        return S.q + 1.6;
       },
       go(T, dt, once) {
-        const q = S.q, on = ease(T, 0.2, 1) * (1 - ease(T, q + 1.2, q + 1.8));
+        const q = S.q, on = ease(T, 0.2, 1) * (1 - ease(T, q + 0.9, q + 1.5));
         put(K.snow, 0, 1, 0, 1, on, Math.max(0.01, on));
         [0.2, 0.36, 0.8].forEach((p, i) => put(K['flag' + i], far * p, -S.h(far * p) * on, Math.sin(T * 6 + i) * 3, 1, on, Math.max(0.01, on)));
         put(K.skis, 0, 0, 0, dir, 1, 1);
         put(K.goggles, 0, -19 + 8.4 * ease(T, 0.6, 1));
-        const px = far * glide(T, 1.5, q, 0.6);
+        const px = far * Math.min(1, dash(T, 1.5, q, 0.6));
         ride(dt, px);
-        const stop = span(T, q - 0.35, q + 0.25);
-        pose.x = px; hopY = S.y * on; pose.r = S.tilt - (S.air ? TAU * ease(S.airP, 0.05, 0.95) : 0) - 0.4 * Math.sin(stop * Math.PI); // a backflip off the ramp
+        pose.x = px; hopY = S.y * on; pose.r = S.tilt - (S.air ? TAU * ease(S.airP, 0.05, 0.95) : 0); // a backflip off the ramp
         if (T > 1.6 && T < q && !S.air && every(dt, 45)) fx(px - 18, -S.y - 2, rand(-110, -20), rand(-80, -20), 0.5, rand(0.7, 1.4), pick(SNOW));
         if (S.landed) { S.landed = false; squashV -= 8; burst(px, -3, 16, SNOW, 'spark', 110, 1.4); }
-        if (T > q - 0.35 && T < q && every(dt, 150)) fx(px + 14, -2, rand(60, 240), rand(-190, -60), 0.6, rand(0.9, 1.9), pick(SNOW)); // a proper hockey stop
-        if (once(1)) setFace('happy', D);
+        if (once(q - 0.4)) setFace('surprised', 1);
+        if (once(q)) { crash(Math.max(S.v, 420), 170, 9); burst(far, -8, 30, SNOW, 'spark', 200, 1.8); }
+        if (once(1)) setFace('happy', q - 1.4);
       },
       arms: (T, to) => {
         if (T < 1.1) return [to.L(-6, -13), to.R(6, -13)];
@@ -735,7 +770,7 @@
         const on = span(T, 0.5, 0.7) * (1 - span(T, 4.3, 4.5));
         hopY = Math.abs(Math.sin(T * 9.5)) * 8 * on;
         pose.r = Math.sin(T * 4.75) * 0.12 * on;
-        pose.x = Math.sin(T * 1.6) * Math.min(90, rear) * on;
+        pose.x = Math.sin(span(T, 0.5, 4.5) * TAU) * ease(T, 0.5, 1.1) * Math.min(90, rear);
         for (const s of [0.7, 1.5, 2.3, 3.1, 3.9]) if (once(s)) say(pick(['♪', '♫']), rand(-24, 24), -44, '#43894b', 1.6);
       },
       arms: (T, to) => { const s = Math.sin(T * 9.5); return T > 4.4 ? [2.2, -2.2] : [to.L(-9, 9), to.R(9, 9), s > 0 ? 0.95 : 0, s < 0 ? -0.95 : 0]; },
@@ -745,12 +780,12 @@
       run: true, front: '<path data-k="line" fill="none" stroke="#9a948a" stroke-width=".8"/><g data-k="kite"><path data-k="tail" fill="none" stroke="#d9434f" stroke-width="1.4"/><path d="M0 -15 L10 -2 L0 13 L-10 -2Z" fill="#f6d55c" stroke="#b98d1d"/><path d="M0 -15 L10 -2 L0 -2Z M0 13 L-10 -2 L0 -2Z" fill="#e0524f"/><path d="M0 -15 V13 M-10 -2 H10" stroke="#b98d1d" stroke-width=".7"/></g>',
       d() {
         const h = Math.min(tall - 110, 300);
-        S.path = flight([[0, 0], [0.12, 0.45], [0.32, 0.95], [0.5, 0.6], [0.7, 1], [0.9, 0.5], [1, 0.12]].map(([u, v]) => [u * far, v * h]));
-        S.q = 2.2 + Math.min(7, Math.max(2.8, S.path.len / 300)); S.drop = S.path.at(1)[1]; return S.q + 1.6;
+        S.path = flight([[0, 0], [0.12, 0.45], [0.32, 0.95], [0.5, 0.6], [0.7, 1], [0.9, 0.7], [1, 0.8]].map(([u, v]) => [u * far, v * h]));
+        S.q = 2.2 + Math.min(7, Math.max(2.8, S.path.len / 300)); return S.q + 1.5;
       },
       go(T, dt, once) {
-        const q = S.q, up = ease(T, 0.2, 1.8), [px, py] = S.path.at(glide(T, 2.2, q, 0.8)), off = ease(T, q, q + 1.4), fall = span(T, q, q + 0.3);
-        pose.x = px; hopY = T < q ? py : S.drop * (1 - fall * fall);
+        const q = S.q, up = ease(T, 0.2, 1.8), [px, py] = S.path.at(Math.min(1, dash(T, 2.2, q, 0.8))), off = ease(T, q, q + 1.4);
+        pose.x = px; hopY = py;
         pose.r = T > 2.2 && T < q ? Math.sin(T * 4) * 0.35 * span(T, 2.2, 2.8) : 0;
         const kx = px + 20 + 38 * up + Math.sin(T * 2.3) * 12 * up + 60 * off, ky = -py - 24 - 80 * up + Math.sin(T * 3.1) * 7 * up - 160 * off, sw = Math.sin(T * 5);
         const [hx, hy] = handSpot();
@@ -762,7 +797,7 @@
         if (once(2.2)) setFace('surprised', 1.6);
         if (once(3.9)) setFace('happy', Math.max(0.1, q - 3.9));
         if (T > 2.4 && T < q) flail = Math.max(flail, 0.12);
-        if (once(q + 0.3)) { squashV -= 8; puff(...at(px, -2), 5, '#c9c2b6'); setFace('happy', 1.2); }
+        if (once(q)) crash(Math.max(S.path.len / (q - 2.6), 380), 60, 7); // the kite clears the wall
       },
       arms: (T) => T < S.q ? [0.6, -2.6] : [0.4, -2.5 + Math.sin(T * 12) * 0.35], gaze: () => [0.8, -1],
     },
@@ -786,23 +821,24 @@
     boat: {
       run: true, back: '<g data-k="sail"><path d="M0 0 V-50" stroke="#8a5a35" stroke-width="1.6"/><path d="M1 -50 L17 -44 L1 -38Z" fill="#e0524f"/></g>',
       front: '<g data-k="boat"><path d="M-25 -15 L-14 -11 H14 L25 -15 L16 1 H-16Z" fill="#fbf8f0" stroke="#aaa294"/><path d="M-14 -11 L0 1 L14 -11" fill="none" stroke="#cfc8ba" stroke-width=".8"/></g><path data-k="water" fill="#7cb8e8" stroke="#4f8fc4" stroke-width=".8"/>',
-      d() { S.q = 1 + trip(190, 3.6, 8); S.tilt = 0; return S.q + 1.4; },
+      d() { S.q = 1 + trip(190, 3.6, 8); S.tilt = 0; return S.q + 1.7; },
       go(T, dt, once) {
-        const q = S.q, on = ease(T, 0.1, 0.9) * (1 - ease(T, q + 0.3, q + 1.1)), px = far * glide(T, 1, q, 0.8), amp = Math.min(46, 20 + far * 0.04);
+        const q = S.q, on = ease(T, 0.1, 0.9) * (1 - ease(T, q + 0.8, q + 1.5)), px = far * Math.min(1, dash(T, 1, q, 0.8)), amp = Math.min(46, 20 + far * 0.04);
         const big = far * (1.35 - 1.7 * span(T, 1, q)); // the wave comes the other way
         const h = (s) => on * (5 + 2.5 * Math.sin(s / 17 - T * 3) + amp * Math.exp(-(((s - big) / 62) ** 2)));
         const lift = h(px), slope = -Math.atan((h(px + 12) - h(px - 12)) / 24);
         S.tilt += (slope - S.tilt) * Math.min(1, dt * 10);
         pose.x = px; hopY = lift; pose.r = S.tilt + Math.sin(T * 3.2) * 0.06 * on;
-        const ox = px - Math.sin(pose.r) * 18, oy = -20 - hopY + Math.cos(pose.r) * 18;
-        put(K.boat, ox, oy, pose.r * 57.3, 1.15 * on, on); put(K.sail, ox - Math.cos(pose.r) * 19, oy - 8 - Math.sin(pose.r) * 19, pose.r * 57.3, on, on);
+        const sunk = ease(T, q + 0.1, q + 1.2), list = pose.r - 0.9 * sunk; // shipwrecked
+        const ox = px - Math.sin(pose.r) * 18, oy = -20 - hopY + Math.cos(pose.r) * 18 + 22 * sunk;
+        put(K.boat, ox, oy, list * 57.3, 1.15 * Math.min(1, on * 1.5), on * (1 - ease(T, q + 0.7, q + 1.2))); put(K.sail, ox - Math.cos(list) * 19, oy - 8 - Math.sin(list) * 19, list * 57.3, on, on * (1 - ease(T, q + 0.7, q + 1.2)));
         K.water.setAttribute('d', land((s) => h(s) - 2, -60, far + 70, 12)); K.water.setAttribute('opacity', (0.8 * on).toFixed(2));
         if (T > 1 && T < q && every(dt, 12)) fx(px + 26, -lift - 2, rand(0, 70), rand(-110, -50), 0.45, rand(0.8, 1.4), '#7cb8e8', 'drop');
         if (once(0.8)) setFace('happy', 30);
         const close = big - px;
         if (!S.seen && close < 190) { S.seen = true; setFace('surprised', 30); }
         if (!S.over && close < -20) { S.over = true; setFace('happy', 30); burst(px + 20, -lift, 18, ['#7cb8e8', '#cfeaf7'], 'drop', 130, 1.4); }
-        if (once(q + 0.4)) setFace('happy', 0.8);
+        if (once(q)) { crash(Math.max(S.v, 320), 300, 9); burst(far + 10, -lift - 8, 34, ['#7cb8e8', '#cfeaf7'], 'drop', 190, 1.6); }
       },
       arms: (T, to) => S.seen && !S.over ? [2.5, -2.5] : T < 3 ? [0.8, to.R(6, -4)] : [0.8, -2.5 + Math.sin(T * 10) * 0.3],
       gaze: () => [1.2, 0],
@@ -810,30 +846,30 @@
     // April: runs from a thundercloud that keeps missing, until it doesn't
     zap: {
       run: true, back: `<path data-k="strike" d="M4 -104 L-11 -56 H0 L-9 0 L13 -64 H3 L11 -104Z" fill="#ffd34d" stroke="#e0a020"/><path data-k="bolt" d="M4 -92 L-7 -66 H1 L-5 -40 L11 -71 H3 L10 -92Z" fill="#ffd34d" stroke="#e0a020"/>${cloud('#5d6673')}`,
-      d() { S.q = 1.1 + trip(250, 2.6, 5.5); S.z = S.q + 1.3; S.bx = 0; return S.z + 3.6; },
+      d() { S.q = 1.1 + trip(250, 2.6, 5.5); S.z = S.q + 1.3; S.bx = 0; S.cx = -90; return S.z + 2; },
       go(T, dt, once) {
         const { q, z } = S, run = (v) => far * glide(v, 1.1, q, 0.4), running = T > 1.1 && T < q, px = run(T);
         pose.x = px; pose.r = running ? 0.16 : 0;
         hopY = running ? Math.abs(Math.sin(T * 14)) * 5 : hops(T, [[0.9, 0.2, 8]]);
-        const cx = -90 * (1 - ease(T, 0, 0.9)) + run(T - 0.3);
-        put(K.cloud, cx, -104 + Math.sin(T * 2) * 1.5 - 60 * ease(T, z + 2, z + 3), 0, 1.25, 1 - ease(T, z + 2.4, z + 3));
         let on = 0;
         for (const p of [0.22, 0.5, 0.78]) {
           const s = 1.1 + (q - 1.1) * p, v = T - s;
-          if (once(s)) { S.bx = cx - 6; burst(S.bx, -2, 12, SPARK, 'spark', 130, 1.3); puff(...at(S.bx, -2), 4, '#8d8d8d'); emit(...at(S.bx, -6), 0, 0, 0.18, 4, '#fff7b0', 'flash'); setFace('surprised', 1.6); flail = 0.5; }
+          if (once(s)) { S.bx = S.cx - 6; burst(S.bx, -2, 12, SPARK, 'spark', 130, 1.3); puff(...at(S.bx, -2), 4, '#8d8d8d'); emit(...at(S.bx, -6), 0, 0, 0.18, 4, '#fff7b0', 'flash'); setFace('surprised', 1.6); flail = 0.5; }
           if ((v > 0 && v < 0.1) || (v > 0.15 && v < 0.3)) on = 1;
+          if (v >= 0 && v < 0.34) S.hold = T + 0.02;
         }
+        // The cloud stops to throw each bolt, then hurries to catch up.
+        if (T < z && !(S.hold > T)) S.cx += (px - S.cx) * Math.min(1, dt * 5.5);
+        put(K.cloud, S.cx, -104 + (T < z ? Math.sin(T * 2) * 1.5 : 0) - 60 * ease(T, z + 0.8, z + 1.8), 0, 1.25, 1 - ease(T, z + 1.2, z + 1.8));
         put(K.strike, S.bx, 0, 0, 1, on);
-        put(K.bolt, px, 0, 0, 1, (T > z && T < z + 0.15) || (T > z + 0.22 && T < z + 0.45) ? 1 : 0);
+        put(K.bolt, far, 0, 0, 1, (T > z && T < z + 0.15) || (T > z + 0.22 && T < z + 0.45) ? 1 : 0);
         if (once(0.8)) setFace('surprised', 2);
         if (once(q + 0.2)) setFace('happy', 1); // phew
         if (once(z)) {
-          emit(...at(px, -38), 0, 0, 0.25, 8, '#fff7b0', 'flash'); charUntil = t + 3.4; dizzy = 1.5; squashV -= 9; flail = 0.9;
+          emit(...at(px, -38), 0, 0, 0.25, 8, '#fff7b0', 'flash'); charUntil = t + 3.4; crash(-rand(90, 200), 640, -rand(12, 17)); // blown sky high
           burst(px, -38, 18, SPARK, 'spark', 220, 1.4);
         }
-        if (T > z + 0.3 && T < z + 2.1 && every(dt, 9)) puff(...at(px + rand(-6, 6), -40), 1, '#6d6d6d');
-        if (once(z + 1.6)) setFace('sad', 1.2);
-        if (once(z + 2.8)) setFace('happy', 0.8);
+        if (T > z + 0.3 && T < z + 2.1 && every(dt, 9)) puff(x + rand(-6, 6), y - 16, 1, '#6d6d6d');
       },
       arms: (T, to) => T > 1.1 && T < S.q ? panic(T) : T < S.z ? T > S.q + 0.2 ? [0.4, to.R(4, -9)] : [0.5, -0.5] : T < S.z + 0.9 ? [1.6, -1.6] : [0.35, -0.35],
       gaze: (T) => T > 1.1 && T < S.q ? [-1.1, -0.8] : T < S.z ? [0.6, 0.3] : [0, -1.2],
@@ -842,19 +878,20 @@
     // May: chased down the bar by a bee who only wanted the flower
     bee: {
       run: true, front: '<g data-k="bee"><ellipse data-k="w1" cx="-1" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse data-k="w2" cx="3" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse rx="7" ry="4.6" fill="#f6c945" stroke="#5b431a" stroke-width=".7"/><path d="M-2.6 -4.2 V4.2 M1 -4.5 V4.5" stroke="#3b2a1e" stroke-width="1.8"/><circle cx="5" cy="-1" r=".9" fill="#2a2420"/><path d="M-7 0 l-3 .4" stroke="#3b2a1e" stroke-width="1"/></g>',
-      d() { S.q = 1 + trip(280, 2.6, 5.5); return S.q + 2.8; },
+      d() { S.q = 1 + trip(280, 2.6, 5.5); return S.q + 2.4; },
       go(T, dt, once) {
-        const q = S.q, mid = 1 + (q - 1) * 0.45, px = far * glide(T, 1, q, 0.4), running = T > 1 && T < q, land = ease(T, q + 0.4, q + 1.3);
+        const q = S.q, mid = 1 + (q - 1) * 0.45, px = far * Math.min(1, dash(T, 1, q, 0.4)), running = T > 1 && T < q, land = ease(T, q + 0.3, q + 1.2), [tx, ty] = loose ? [(x - originX) * dir, y - base()] : [px, -20];
         const leap = hops(T, [[mid, 0.7, 62]]), dive = Math.sin(span(T, mid - 0.2, mid + 0.8) * Math.PI); // it jumps, the bee goes under
         pose.x = px; pose.r = running ? leap ? 0 : 0.16 : 0;
         hopY = leap || (running ? Math.abs(Math.sin(T * 14)) * 5 : 0);
         const behind = -54 + Math.sin(T * 2.6) * 12 + 78 * ease(T, mid, mid + 0.6) - 78 * ease(T, mid + 0.8, mid + 1.5);
-        const bx = -110 * (1 - ease(T, 0, 0.9)) + px + behind * (1 - land), by = (-46 + Math.sin(T * 8) * 9) * (1 - land) - 46 * land + 34 * dive;
+        const bx = -110 * (1 - ease(T, 0, 0.9)) + px * (1 - land) + tx * land + behind * (1 - land), by = (-46 + Math.sin(T * 8) * 9) * (1 - land) + (ty - 26) * land + 34 * dive;
         K.bee.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${(Math.sin(T * 8) * 8 * (1 - land)).toFixed(1)}) scale(1.15)`);
         for (const n of [K.w1, K.w2]) n.setAttribute('transform', `scale(1 ${(land < 1 ? 0.5 + 0.5 * Math.abs(Math.sin(T * 60)) : 0.8).toFixed(2)})`);
         if (running && every(dt, 9)) puff(...at(px - 8, -2), 1, '#c9c2b6');
         if (once(0.7)) setFace('surprised', q - 0.1);
-        if (once(q + 1.3)) { setFace('happy', 1.5); burst(px, -46, 9, PINK, 'heart', 40, 2.2); }
+        if (once(q)) crash(Math.max(S.v, 380), 140, 8); // it was looking behind it
+        if (once(q + 1.4)) burst(tx, ty - 30, 9, PINK, 'heart', 40, 2.2);
       },
       arms: (T) => T > 1 && T < S.q ? panic(T) : T < S.q + 1.2 && T > 1 ? [2.4, -2.4] : [0.4, -0.4],
       gaze: (T) => T > S.q ? [0, -1.2] : [-1, -0.6],
@@ -880,9 +917,10 @@
     petals: {
       d: 7.8,
       go(T, dt, once) {
+        pose.tuck = span(T, 0.8, 4.6) * (1 - Math.min(1, pop(T, 6.4))); // arms and legs close in on the stem
         for (let i = 0; i < 6; i++) if (once(0.8 + i * 0.75)) {
           const an = i / 6 * TAU, me = i % 2 === 0;
-          bodyG.children[i].style.display = 'none';
+          bodyG.children[i + 1].style.display = 'none';
           emit(...toWorld(Math.cos(an) * 9, -3 + Math.sin(an) * 9), rand(-40, 40), -50, 1.5, 2.4, '#f3a6c8', 'leaf');
           setFace(me ? 'love' : 'sad', 0.75);
           if (me) burst(0, -40, 5, PINK, 'heart', 40, 2); else fx(6, -24, 14, -20, 0.5, 1.5, '#5fa3dc', 'drop');
@@ -902,19 +940,22 @@
     surf: {
       run: true, back: '<path data-k="wave" d="M-62 2 Q-34 0 -18 -16 Q2 -46 34 -40 Q52 -35 48 -24 Q38 -34 28 -24 Q20 -12 42 2Z" fill="#5fb3df" stroke="#3d8fbd"/>',
       front: '<path data-k="swell" d="M-70 2 Q-40 -9 -14 -7 T26 -6 T56 2Z" fill="#8fd0ee" stroke="#5fa9d0" stroke-width=".6"/><g data-k="board"><path d="M-25 -2 Q0 4 28 -5 Q4 8 -22 2Z" fill="#f0913a" stroke="#c46a1c"/><path d="M-14 1 Q4 3 18 -1" stroke="#fff3d6" stroke-width="1.2" fill="none"/></g>',
-      d() { S.q = 1.1 + trip(320, 3.2, 6); return S.q + 1.4; },
+      d() { S.q = 1.1 + trip(320, 3.2, 6); return S.q + 1.3; },
       go(T, dt, once) {
         if (once(0.1)) { shadesGoal = 1; shadesUntil = t + 18; }
-        const q = S.q, mid = 1.1 + (q - 1.1) * 0.5, on = ease(T, 0.3, 1.2) * (1 - ease(T, q, q + 0.5)), px = far * glide(T, 0.9, q, 0.8), air = span(T, mid, mid + 0.9);
+        const q = S.q, mid = 1.1 + (q - 1.1) * 0.5, on = ease(T, 0.3, 1.2) , px = far * dash(T, 0.9, q, 0.8), air = span(T, mid, mid + 0.9);
         const jump = hops(T, [[mid, 0.9, 70]]);
         pose.x = px; hopY = (24 + Math.sin(T * 3.5) * 7) * on + jump;
         pose.r = (Math.sin(T * 2.6) * 0.16 - 0.1) * on + (air > 0 && air < 1 ? -TAU * ease(air, 0.05, 0.95) : 0); // a full turn off the lip
         put(K.wave, px - 34, 2, 0, 1.9 * on, 0.85 * on); put(K.swell, px, 2, 0, 1.25 * on, 0.9 * on);
-        put(K.board, px - Math.sin(pose.r) * 21, -20 - hopY + Math.cos(pose.r) * 21, pose.r * 57.3, on, on);
+        const b = span(T, q, q + 0.8); // the board flips off backwards
+        if (b > 0) put(K.board, far - 90 * b, -4 - 260 * b * (1 - b), -540 * b, 1, 1 - ease(T, q + 0.7, q + 1.1));
+        else put(K.board, px - Math.sin(pose.r) * 21, -20 - hopY + Math.cos(pose.r) * 21, pose.r * 57.3, on, on);
         if (on > 0.6 && every(dt, 45)) fx(px + rand(-80, 30), -10, rand(-120, 20), rand(-190, -60), 0.5, rand(0.8, 1.7), pick(['#8fd0ee', '#cfeaf7']), 'drop');
         if (once(1.2)) setFace('happy', q);
         if (once(mid + 0.9)) { squashV -= 6; burst(px, -20, 18, ['#8fd0ee', '#cfeaf7'], 'drop', 140, 1.4); }
-        if (once(q)) burst(px, -14, 36, ['#8fd0ee', '#cfeaf7', '#5fb3df'], 'drop', 190, 1.7);
+        if (once(q)) crash(Math.max(S.v, 340), 160, 7); // the wave keeps going; it doesn't
+        if (once(q + 0.06)) burst(px, -24, 44, ['#8fd0ee', '#cfeaf7', '#5fb3df'], 'drop', 190, 1.7);
       },
       arms: (T) => [1.6 + Math.sin(T * 4) * 0.35, -1.6 + Math.sin(T * 4) * 0.35, 0.35, -0.35],
     },
@@ -929,7 +970,7 @@
       go(T, dt, once) {
         shadesGoal = 0;
         const q = S.q, u = span(T, 1, q), [px, py] = S.path.at(u);
-        pose.x = px; hopY = py; pose.r = u > 0 && u < 1 ? TAU * S.turns * u : T < 1 ? Math.sin(T * 50) * 0.06 * span(T, 0.4, 1) : 0;
+        pose.x = px; hopY = py + hops(T, [[q, 0.42, 34], [q + 0.42, 0.28, 12]]); pose.r = u > 0 && u < 1 ? TAU * S.turns * u : T >= q ? TAU * span(T, q, q + 0.42) : T < 1 ? Math.sin(T * 50) * 0.06 * span(T, 0.4, 1) : 0;
         const beats = [q + 1.2, q + 1.8, q + 2.4], pumps = beats.reduce((n, s) => n + pop(T, s + 0.15), 0) / 3;
         pose.s = 1 - 0.62 * u * (1 - pumps) + (T > q + 2.55 ? 0.25 * Math.exp(-4 * (T - q - 2.55)) : 0);
         const push = beats.reduce((n, s) => n + Math.sin(span(T, s - 0.15, s + 0.3) * Math.PI), 0), top = -36 + 13 * push, shown = ease(T, q + 0.5, q + 0.8) * (1 - ease(T, q + 3, q + 3.4));
@@ -937,7 +978,7 @@
         K.rod.setAttribute('d', `M0 -18 V${top.toFixed(1)}`); K.grip.setAttribute('d', `M-7 ${top.toFixed(1)} H7`);
         if (once(0.4)) setFace('surprised', q + 0.2);
         if (T > 0.4 && T < q) { if (T > 1) flail = Math.max(flail, 0.5); if (every(dt, 55)) puff(...toWorld(12 * pose.s, 4), 1, '#b9c6d0'); }
-        if (once(q)) { squashV -= 8; puff(...at(px, -2), 6, '#c9c2b6'); setFace('sad', 1.4); }
+        if (once(q)) { squashV -= 8; puff(...at(px, -2), 6, '#c9c2b6'); dizzy = 1.1; setFace('sad', 2.4); }
         if (once(q + 2.5)) { setFace('happy', 1.5); burst(px, -22, 8, GOLD, 'twinkle', 60, 1.5); }
       },
       arms: (T) => T > S.q + 2.5 ? [2.2, -2.2] : [0.5, -0.5],
@@ -1160,7 +1201,7 @@
       front: '<g data-k="broom"><path d="M-18 0 H32" stroke="#8a5a35" stroke-width="2.4" stroke-linecap="round"/><path d="M-17 0 Q-24 -7 -36 -7 L-34 -3 L-38 0 L-34 3 L-36 7 Q-24 7 -17 0Z" fill="#d9a441" stroke="#a5752a" stroke-width=".7"/><path d="M-19 -3 V3" stroke="#a5752a" stroke-width="1.6"/></g>',
       d() {
         S.path = flight([[0, 0.02], [0.12, 0.12], [0.5, 0.45], [0.88, 0.8], [0.97, 0.97], [0.8, 1], [0.45, 0.82], [0.12, 0.96], [0.02, 0.76], [0.14, 0.52], [0.42, 0.62], [0.7, 0.5], [0.9, 0.3], [1, 0]].map(([u, v]) => [u * far, v * tall]));
-        S.q = 1 + Math.min(9, Math.max(4.6, S.path.len / 520)); S.way = 1; S.tilt = 0; return S.q + 3;
+        S.q = 1 + Math.min(9, Math.max(4.6, S.path.len / 520)); S.way = 1; S.tilt = 0; return S.q + 1.9;
       },
       go(T, dt, once) {
         const q = S.q, v = span(T, 1, q), u = v < 0.15 ? v * v / 0.3 / 0.925 : (v - 0.075) / 0.925; // gets up to speed, and never slows down
@@ -1173,12 +1214,11 @@
         pose.x = px; hopY = fly || T <= 1 ? py + up : hops(T, [[q, 0.4, 22], [q + 0.4, 0.25, 8]]); pose.r = fly ? S.tilt : T > q && T < q + 0.4 ? TAU * span(T, q, q + 0.4) : 0;
         const ca = Math.cos(pose.r), sa = Math.sin(pose.r);
         if (T < q) put(K.broom, pose.x - sa * 15, -20 - hopY + ca * 15, pose.r * 57.3, Math.abs(S.way) < 0.12 ? 0.12 : S.way, ease(T, 0.2, 0.5), 1);
-        else { const b = span(T, q, q + 0.9); put(K.broom, px - 90 * b, -6 - 190 * b * (1 - b), -540 * b, 1, 1 - ease(T, q + 1.4, q + 2)); }
+        else { const b = span(T, q, q + 0.9); put(K.broom, px - 90 * b, -6 - 190 * b * (1 - b), -540 * b, 1, 1 - ease(T, q + 1.1, q + 1.7)); }
         if (fly && every(dt, 70)) fx(px - 34 * S.way * ca, -5 - hopY - 34 * S.way * sa, rand(-10, 10), 0, rand(0.6, 1.4), rand(1, 1.9), pick(['#b48ae0', '#f0913a', '#ffd34d']), 'twinkle');
         if (once(0.8)) setFace('happy', S.q - 1.7);
         if (once(q - 0.8)) setFace('surprised', 0.8);
-        if (once(q)) { dizzy = 1.7; squashV -= 12; puff(...at(px, -6), 16, '#b9b2a6'); burst(px, -10, 22, ['#d9a441', '#b48ae0', '#f0913a'], 'spark', 190, 1.5); }
-        if (once(q + 1.8)) setFace('happy', 1.1);
+        if (once(q)) { crash(420, -820, 9); puff(...at(px, -6), 16, '#b9b2a6'); burst(px, -10, 22, ['#d9a441', '#b48ae0', '#f0913a'], 'spark', 190, 1.5); }
       },
       arms: (T, to) => T < S.q ? [to.L(-5, 13), to.R(9, 13), 0.5, 0.5] : T < S.q + 1.7 ? [1.2, -1.2] : [0.4, -2.4],
       gaze: (T) => T < S.q ? [S.way * 1.2, 0] : [0, 0],
@@ -1276,22 +1316,20 @@
     },
     // December: opens one early
     gift: {
-      d: 6.4, front: '<g data-k="jack"><path data-k="coil" fill="none" stroke="#8793a3" stroke-width="1.6"/><g data-k="head"><circle cy="-7" r="8" fill="#f4f6fa" stroke="#b9c6d6"/><circle cx="-2.6" cy="-8.4" r="1.1" fill="#2a2420"/><circle cx="2.6" cy="-8.4" r="1.1" fill="#2a2420"/><path d="M0 -6.8 l5 1.2 l-5 1z" fill="#f0913a"/><path d="M-3 -3.2 q3 2.2 6 0" fill="none" stroke="#2a2420" stroke-width=".9"/><path d="M-5 -14 L0 -25 L5 -14Z" fill="#4f8fd6" stroke="#3a74b5" stroke-width=".7"/><circle cy="-25" r="1.9" fill="#f6d55c"/></g></g><g data-k="box"><rect x="-13" y="-19" width="26" height="19" rx="1" fill="#d9434f" stroke="#a92f3a"/><rect x="-2.6" y="-19" width="5.2" height="19" fill="#f6d55c"/></g><g data-k="lid"><rect x="-15" y="-5" width="30" height="5.6" rx="1" fill="#e2606a" stroke="#a92f3a"/><rect x="-2.6" y="-5" width="5.2" height="5.6" fill="#f6d55c"/><path d="M0 -5 q-9 -8 -9 -2 q1 3 9 2 q9 -8 9 -2 q-1 3 -9 2z" fill="#f6d55c" stroke="#d9a52a" stroke-width=".7"/></g>',
+      d: 4.6, front: '<g data-k="jack"><path data-k="coil" fill="none" stroke="#8793a3" stroke-width="1.6"/><g data-k="head"><circle cy="-7" r="8" fill="#f4f6fa" stroke="#b9c6d6"/><circle cx="-2.6" cy="-8.4" r="1.1" fill="#2a2420"/><circle cx="2.6" cy="-8.4" r="1.1" fill="#2a2420"/><path d="M0 -6.8 l5 1.2 l-5 1z" fill="#f0913a"/><path d="M-3 -3.2 q3 2.2 6 0" fill="none" stroke="#2a2420" stroke-width=".9"/><path d="M-5 -14 L0 -25 L5 -14Z" fill="#4f8fd6" stroke="#3a74b5" stroke-width=".7"/><circle cy="-25" r="1.9" fill="#f6d55c"/></g></g><g data-k="box"><rect x="-13" y="-19" width="26" height="19" rx="1" fill="#d9434f" stroke="#a92f3a"/><rect x="-2.6" y="-19" width="5.2" height="19" fill="#f6d55c"/></g><g data-k="lid"><rect x="-15" y="-5" width="30" height="5.6" rx="1" fill="#e2606a" stroke="#a92f3a"/><rect x="-2.6" y="-5" width="5.2" height="5.6" fill="#f6d55c"/><path d="M0 -5 q-9 -8 -9 -2 q1 3 9 2 q9 -8 9 -2 q-1 3 -9 2z" fill="#f6d55c" stroke="#d9a52a" stroke-width=".7"/></g>',
       go(T, dt, once) {
         const drop = pop(T, 0.1), shake = T > 1 && T < 2.2 ? Math.sin(T * 40) * 2.4 * span(T, 1, 2.2) : 0, f = span(T, 2.3, 3.5);
         put(K.box, 42, 0, shake, drop);
-        put(K.lid, 42 + 34 * f, -19 - 230 * f * (1 - f) + 18 * f, shake + 360 * f, drop, 1 - ease(T, 3.6, 4));
+        put(K.lid, 42 + 34 * f, -19 - 230 * f * (1 - f) + 18 * f, shake + 360 * f, drop, 1 - ease(T, 3.4, 3.9));
         const h = 26 * pop(T, 2.3) + Math.sin(T * 12) * 2 * span(T, 2.6, 3) * (1 - span(T, 3, 5.4)), sway = Math.sin(T * 5) * 7 * span(T, 2.3, 2.8);
         K.jack.setAttribute('opacity', T > 2.3 ? 1 : 0); put(K.head, 42 + sway, -16 - h, sway);
         let z = 'M42 -14';
         for (let i = 1; i <= 8; i++) z += ` L${(42 + sway * i / 8 + (i % 2 ? 5 : -5)).toFixed(1)} ${(-14 - h * i / 8).toFixed(1)}`;
         K.coil.setAttribute('d', z);
         if (once(0.9)) setFace('love', 1.3);
-        if (once(2.3)) { setFace('surprised', 1.2); confetti(...at(42, -22), 34); flail = 0.8; }
-        hopY = hops(T, [[2.35, 0.55, 26], [4.1, 0.4, 10], [4.6, 0.4, 10]]); pose.x = -12 * ease(T, 2.35, 2.9) * (1 - ease(T, 5, 5.8));
-        if (once(3.6)) setFace('happy', 2.6);
+        if (once(2.3)) { confetti(...at(42, -22), 34); crash(-480, 430, -11); } // knocked flying
       },
-      arms: (T) => T < 2.2 ? [0.5, -1.4 + Math.sin(T * 14) * 0.15] : T < 4.1 ? [2, -2] : [2.4 + Math.sin(T * 14) * 0.3, -2.4 - Math.sin(T * 14) * 0.3],
+      arms: (T) => [0.5, -1.4 + Math.sin(T * 14) * 0.15],
       gaze: (T) => [1.2, T > 2.3 ? -0.5 : 0.4],
     },
     // December: sleds from a hill at one end to a snowbank at the other
@@ -1304,26 +1342,24 @@
         const top = Math.min(110, far * 0.22, tall * 0.4), run = Math.min(460, far * 0.42), roll = (v) => v * v * (3 - 2 * v);
         S.h = (s) => (s < -70 || s > run ? 0 : s < 0 ? top * roll((s + 70) / 70) : top * (1 - roll(s / run))) + ramp(s);
         K.snow.setAttribute('d', land(S.h, -80, far + 70));
-        return S.q + 3.1;
+        return S.q + 1.8;
       },
       go(T, dt, once) {
-        const q = S.q, on = ease(T, 0.2, 1.3) * (1 - ease(T, q + 2.2, q + 2.9)), seat = 8 * ease(T, 0.2, 0.7) * (1 - ease(T, q, q + 0.1));
+        const q = S.q, on = ease(T, 0.2, 1.3) * (1 - ease(T, q + 1.1, q + 1.7)), seat = 8 * ease(T, 0.2, 0.7) * (1 - ease(T, q, q + 0.1));
         put(K.snow, 0, 1, 0, 1, on, Math.max(0.01, on));
         const go = span(T, 1.9, q), px = far * (0.45 * go * go + 0.55 * go) * (go > 0 ? Math.min(1, go * 5 + 0.1) : 0);
         ride(dt, px);
         const spin = S.air ? Math.sin(S.airP * Math.PI) * -0.5 : 0;
         pose.x = px; hopY = S.y * on + seat; pose.r = T < q ? S.tilt + spin : 0;
         if (T < q) put(K.sled, px - Math.sin(pose.r) * 28, -20 - hopY + Math.cos(pose.r) * 28, pose.r * 57.3, 1, ease(T, 0.2, 0.7));
-        else { const b = span(T, q, q + 0.8); put(K.sled, far - 70 * b, -150 * b * (1 - b), -360 * b, 1, 1 - ease(T, q + 1.8, q + 2.4)); }
+        else { const b = span(T, q, q + 0.8); put(K.sled, far - 70 * b, -150 * b * (1 - b), -360 * b, 1, 1 - ease(T, q + 1, q + 1.5)); }
         put(K.bank, far + 6, 1, 0, T < q ? on : on * (1 + 0.15 * Math.exp(-6 * (T - q))));
-        put(K.cap, 0, -15, 0, 1, T > q && T < q + 1.6 ? 1 : 0);
+        put(K.cap, 0, -15, 0, 1, T > q ? 1 : 0);
         if (go > 0.05 && T < q && !S.air && every(dt, 60)) fx(px - 20, -S.y - 3, rand(-130, -20), rand(-90, -20), 0.5, rand(0.8, 1.6), pick(SNOW));
         if (S.landed) { S.landed = false; squashV -= 8; burst(px, -4, 18, SNOW, 'spark', 120, 1.5); setFace('happy', 3); }
         if (once(1.8)) setFace('happy', 4);
         if (once(q - 0.35)) setFace('surprised', 0.5);
-        if (once(q)) { burst(far, -18, 50, SNOW, 'spark', 220, 2); squashV -= 12; dizzy = 0.8; }
-        if (T > q + 1.3 && T < q + 1.6) pose.x += Math.sin(T * 60) * 1.5; // shakes it off
-        if (once(q + 1.6)) { burst(far, -44, 18, SNOW, 'spark', 120, 1.4); setFace('happy', 1.5); }
+        if (once(q)) { burst(far, -18, 50, SNOW, 'spark', 220, 2); crash(330, 560, 12); } // the sled stops, it doesn't
       },
       arms: (T) => T > 1.9 && T < S.q ? [2.6 + Math.sin(T * 12) * 0.15, -2.6 + Math.sin(T * 12) * 0.15, -0.8, -0.8] : T > S.q + 1.5 ? [2.3, -2.3] : T > S.q ? [1.3, -1.3] : [0.9, -0.9, -0.5, -0.5],
       gaze: () => [1.2, 0],
@@ -1333,6 +1369,7 @@
   function dress(name) {
     if (trick) for (const n of bodyG.children) n.style.display = ''; // plucked petals, a stolen cherry
     const had = !!trick;
+    loose = false;
     trick = TRICKS[name] || null;
     resetPose();
     if (!trick && !had) return;
@@ -1352,7 +1389,7 @@
   }
   /** Arms and legs for the current trick, mirrored when the scene is. */
   function trickLimbs(usual) {
-    const sh = ch.shoulders, sy = ch.shoulderY;
+    const sh = shoulderX(), sy = shoulderY();
     const want = trick.arms(actT, { L: (px, py) => aim(-sh, sy, px, py), R: (px, py) => aim(sh, sy, px, py) });
     const mine = dir > 0 ? want : [want[1], want[0], want[3], want[2]].map((v) => v === undefined ? v : -v);
     return usual.map((v, i) => mine[i] ?? v);
@@ -1445,8 +1482,9 @@
   /** After a tumble: get off any buttons (or head home now and then), then sit. */
   function settle() {
     mode = 'calm'; sit = 0; lean = 0; walking = false;
-    const to = Math.abs(x - homeX) > 300 && Math.random() < 0.5 ? homeX : nearestFree(x);
+    const to = tumble ? elsewhere() : Math.abs(x - homeX) > 300 && Math.random() < 0.5 ? homeX : nearestFree(x);
     plan = Math.abs(to - x) > 2 ? [{ do: 'walk', x: to }, sitFor()] : [sitFor()];
+    tumble = 0;
     advance();
   }
   function wake() {
@@ -1462,10 +1500,10 @@
     const once = (at) => actT >= at && actT - dt < at; // true on the step that passes time `at`
     if (trick) {
       trick.go(actT, dt, once);
+      if (S.crash) { letGo(); return; }
       x = Math.min(Math.max(originX + dir * pose.x, 16), window.innerWidth - 16);
       if (actT > actDur) {
-        const free = nearestFree(x); // not left standing on a button
-        if (trick.run && Math.abs(free - x) > 2) plan.unshift({ do: 'walk', x: free });
+        if (trick.run) plan.unshift({ do: 'pause', d: rand(0.4, 1.2) }, { do: 'walk', x: elsewhere() });
         advance();
       }
     } else switch (act) {
@@ -1670,6 +1708,13 @@
   function step(dt) {
     t += dt;
     const pvx = vx, pvy = vy;
+    if (loose && trick) { // the rest of the scene, without it
+      const was = actT;
+      actT += dt;
+      trick.go(actT, dt, (at) => actT >= at && was < at);
+      resetPose(); hopY = 0; twirl = 0;
+      if (actT > actDur) dress();
+    }
     if (mode === 'held') {
       // Follow the cursor smoothly (mouse events arrive unevenly), then hang from it
       // like a pendulum: gravity pulls the body, the grab point holds it. Swing
@@ -1716,7 +1761,7 @@
       x += vx * dt; y += vy * dt; a += w * dt;
       vx *= 0.9995; w *= 0.999;
       const e = extents();
-      const W = window.innerWidth;
+      const W = tumble ? document.documentElement.clientWidth : window.innerWidth;
       const fl = base();
       let onFloor = false;
       if (y + e.maxY >= fl) {
@@ -1728,9 +1773,12 @@
           w = w * 0.5 + vx / 30;
           squashV -= Math.min(9, hitV / 260);
           flail = 1;
+          if (tumble === 1 && hitV > 380) { slam(0); w += (vx < 0 ? -1 : 1) * rand(7, 11); }
           if (hitV > 900 && face !== 'dizzy') setFace('oof', 0.8);
         } else vy = 0;
       }
+      if (tumble === 1 && x + e.minX < 0) { x = -e.minX; slam(-1); }
+      if (tumble === 1 && x + e.maxX > W) { x = W - e.maxX; slam(1); }
       if (x + e.minX < 0) { x = -e.minX; vx = Math.abs(vx) * 0.5; w *= -0.6; flail = Math.max(flail, 0.6); }
       if (x + e.maxX > W) { x = W - e.maxX; vx = -Math.abs(vx) * 0.5; w *= -0.6; flail = Math.max(flail, 0.6); }
       if (y + e.minY < 0) { y = -e.minY; vy = Math.abs(vy) * 0.4; }
@@ -1859,10 +1907,10 @@
       for (const g of [sceneBack, sceneFront, wearG, holdG, holdG2, trickHat]) g.setAttribute('opacity', shown);
     }
     const deg = (v) => (v * 180 / Math.PI).toFixed(1);
-    arms[0].setAttribute('transform', `translate(${-ch.shoulders} ${ch.shoulderY}) rotate(${deg(limb[0])})`);
-    arms[1].setAttribute('transform', `translate(${ch.shoulders} ${ch.shoulderY}) rotate(${deg(limb[1])})`);
-    legs[0].setAttribute('transform', `translate(${-ch.hips} ${HIP_Y}) rotate(${deg(limb[2])})`);
-    legs[1].setAttribute('transform', `translate(${ch.hips} ${HIP_Y}) rotate(${deg(limb[3])})`);
+    arms[0].setAttribute('transform', `translate(${-shoulderX()} ${shoulderY()}) rotate(${deg(limb[0])})`);
+    arms[1].setAttribute('transform', `translate(${shoulderX()} ${shoulderY()}) rotate(${deg(limb[1])})`);
+    legs[0].setAttribute('transform', `translate(${-hipX()} ${HIP_Y}) rotate(${deg(limb[2])})`);
+    legs[1].setAttribute('transform', `translate(${hipX()} ${HIP_Y}) rotate(${deg(limb[3])})`);
     // Swinging legs come toward you and back: shorten them in turn.
     for (let i = 0; i < 2; i++) {
       const s = swing > 0.01 ? 1 - 0.4 * swing * (0.5 + 0.5 * Math.sin(swingPhase + i * Math.PI)) : 1;
@@ -1893,7 +1941,7 @@
     e.preventDefault(); e.stopPropagation();
     hit.setPointerCapture(e.pointerId);
     turn = 0; twirl = 0; walking = false; plan = []; hopY = 0;
-    dress();
+    dress(); tumble = 0;
     svg.classList.remove('bd-glow', 'bd-twinkle');
     // Where on the body it was grabbed, in the body's own coordinates.
     const dx = e.clientX - x, dy = e.clientY - y, c = Math.cos(-a), s = Math.sin(-a);
