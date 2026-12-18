@@ -3,6 +3,14 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.41.1
+- Alt+` switches between the calendar and notes while typing. Ctrl+` is taken by Opera, for its own tabs
+
+Quick Sticky (Ctrl+Alt+N):
+- Save and Discard work again after signing in. Signing in happens in a window of its own now, so this one can still close itself
+- It shows which account you're signed in as, with a Sign out button, and you can sign back in (with the same account or another) in the same window
+- Bullets ("- ") and checkboxes ("[] ") format themselves, as in Tally's notes. Click a box to tick it
+
 ## 1.41.0
 - Press ` (the key above Tab) to switch between the calendar and notes. Ctrl+` does it even while typing
 - The account (sign in, sign out) is in the Notes settings too

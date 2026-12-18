@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.41.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.41.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2633,11 +2633,12 @@
   }
 
   // ---------- Keyboard ----------
-  // ` switches between the calendar and the notes; Ctrl+` does it even while typing.
+  // ` switches between the calendar and the notes; Alt+` does it even while typing
+  // (Ctrl+` never gets here in Opera: it switches browser tabs).
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Backquote' || e.altKey || e.shiftKey || e.isComposing || document.querySelector('dialog[open]')) return;
+    if (e.code !== 'Backquote' || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || document.querySelector('dialog[open]')) return;
     const typing = e.target instanceof Element && e.target.matches('input, select, textarea, [contenteditable]');
-    if (typing && !e.ctrlKey && !e.metaKey) return;
+    if (typing && !e.altKey) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat) return;

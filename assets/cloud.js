@@ -25,12 +25,17 @@
       const { data } = await client.auth.getSession();
       user = data.session ? data.session.user : null;
     } catch (e) { user = null; }
-    client.auth.onAuthStateChange((event, session) => {
+    const changed = (session) => {
       const next = session ? session.user : null;
       if ((next && next.id) === (user && user.id)) { user = next; return; }
       user = next;
       // Let supabase finish its own work before anyone reacts.
       setTimeout(() => listeners.forEach((fn) => fn(user)), 0);
+    };
+    client.auth.onAuthStateChange((event, session) => changed(session));
+    // Signed in or out in another window of this browser.
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'tally.auth') setTimeout(() => client.auth.getSession().then(({ data }) => changed(data.session)).catch(() => {}), 50);
     });
     // Tidy the address bar after coming back from Google.
     if (/access_token=|error_description=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
@@ -42,6 +47,30 @@
       provider: 'google',
       options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } },
     });
+  }
+
+  /** The same in a small window of its own, so the page asking stays as it is.
+      False if the browser wouldn't open one. The page it comes back to closes itself (signInReturn). */
+  async function signInInPopup() {
+    const w = window.open('', '_blank', 'popup,width=520,height=680');
+    if (!w) return false;
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' }, skipBrowserRedirect: true },
+    });
+    if (error || !data.url) { w.close(); throw error || new Error('no sign-in address'); }
+    localStorage.setItem(POPUP, String(Date.now()));
+    w.location.href = data.url;
+    return true;
+  }
+  const POPUP = 'tally.signinPopup';
+  /** Is this page the end of a sign-in started by signInInPopup? (Ask before init.) */
+  function signInReturn() {
+    const back = /access_token=|error_description=/.test(location.hash) || /[?&](code|error)=/.test(location.search);
+    const at = Number(localStorage.getItem(POPUP) || 0);
+    if (!back || Date.now() - at > 15 * 60000) return false;
+    localStorage.removeItem(POPUP);
+    return true;
   }
 
   async function signOut() {
@@ -105,6 +134,8 @@
     user: () => user,
     onChange: (fn) => listeners.push(fn),
     signInWithGoogle,
+    signInInPopup,
+    signInReturn,
     signOut,
     startSync,
     // For automated tests only (password accounts made in the Supabase dashboard).
