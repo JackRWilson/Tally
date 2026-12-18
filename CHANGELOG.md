@@ -3,6 +3,22 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.2
+The little buddy has 36 new tricks, three for every month on top of what it already did:
+- January: a snowball that comes back down, ice skating, melting in the sun
+- February: playing Cupid, one very big heartbeat, fainting over a love letter
+- March: a rainbow with a pot of gold, a jig, a kite that flies it
+- April: an umbrella, a paper boat, its own thundercloud
+- May: a bee chase, watering itself, loves me / loves me not
+- June: surfing, springing a leak, a sandcastle and the tide
+- July: a sparkler, flipping burgers, a one-firework parade
+- August: brain freeze, extra sprinkles, a seagull after its cherry
+- September: studying, a leaf pile, a field goal
+- October: a ghost, a broomstick ride, trick or treat
+- November: a disguise, too much pie, chased by the cutlery
+- December: Santa, a jack-in-the-box, sledding
+- It does its monthly tricks a bit more often, and never the same one twice in a row
+
 ## 1.38.1
 - Removed email and password sign-in (and its emailed code) from 1.37.0 and 1.38.0. Sign-in is Google only again, as in 1.36.4
 
