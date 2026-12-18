@@ -36,7 +36,7 @@ Tally then opens full screen like an app, works offline, and syncs whenever it's
 ### Calendar
 - **Month, week and year views**, with a seasonal color for each month. The week view is the roomy one, with each task's notes shown in full.
 - **Tags:** Urgent, Normal and Relaxed, shown as colored pills. Rename them and change their colors in Settings.
-- **Times:** type "Dentist 1pm" and Tally sets the time to 1:00pm and keeps "Dentist".
+- **Times:** type "Dentist 1pm" (or just "1p") and Tally sets the time to 1:00pm and keeps "Dentist".
 - **Repeating tasks:** daily, weekly on chosen days, every N days, or monthly. Editing one changes it from that day on and leaves earlier days alone.
 - **Drag and drop:** move a task to another day or reorder it within a day.
 - **Keyboard-first:** arrow keys move around, start typing to fill a row, Enter goes to the next one. Press `?` to see every shortcut.
