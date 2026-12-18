@@ -37,7 +37,7 @@
 
   const CHARACTERS = [
     { // January: snowman
-      name: 'Snowman', face: [0, -10, 0.8], shoulders: 9, shoulderY: -1, hips: 5, limb: '#7a5536', special: ['sneeze', 'snowball', 'skate', 'thaw'],
+      name: 'Snowman', face: [0, -10, 0.8], shoulders: 9, shoulderY: -1, hips: 5, limb: '#7a5536', special: ['sneeze', 'snowball', 'skate', 'ski', 'thaw'],
       hat: `<rect x="-6.5" y="-18.5" width="13" height="2.2" rx="1" fill="#2c2c30"/>
         <rect x="-4.3" y="-25" width="8.6" height="7" rx="1.2" fill="#2c2c30"/>
         <rect x="-4.3" y="-20.4" width="8.6" height="1.5" fill="#d0675f"/>`,
@@ -201,7 +201,7 @@
   const arms = [...svg.querySelectorAll('.bd-arm')], legs = [...svg.querySelectorAll('.bd-leg')];
   // For the month tricks: scenery behind and in front, things worn, held and on its head.
   const sceneBack = $('.bd-scene-back'), sceneFront = $('.bd-scene-front'), wearG = $('.bd-wear'), trickHat = $('.bd-trick-hat');
-  const holdG = document.createElementNS(NS, 'g');
+  const holdG = document.createElementNS(NS, 'g'), holdG2 = document.createElementNS(NS, 'g');
   const legsIn = [...svg.querySelectorAll('.bd-leg-in')];
   // Sparks, smoke, hearts, puddles and butterflies live on their own layer over the page.
   const fxLayer = document.createElementNS(NS, 'svg');
@@ -458,15 +458,20 @@
   // Scenery is drawn from the spot where it stands: 0,0 is the floor under it, its
   // middle is at 0,-20, and +x is the side with more room (everything is mirrored,
   // arms included, when that's the left). A scene can have:
-  //   d     how long it lasts            sit    stay sitting (otherwise it stands)
+  //   d     how long it lasts (or a function that works it out, after setting up S)
+  //   run   true: it ends up at the far end of the bar; a number: that many px along
+  //   sit   stay sitting (otherwise it stands)
   //   back, front   scenery behind / in front of it
-  //   wear  on its body (body coordinates)   hold  in its hand   hat  on its head
+  //   wear  on its body (body coordinates)   hold, hold2  in its hands   hat  on its head
   //   go(T, dt, once)  moves things: `pose` for the body, K.name for [data-k=name]
   //   arms(T, to)      [left arm, right arm, left leg, right leg]; gaps stay as they are
-  //   gaze(T)          where it looks; room: 'right' = don't mirror (it has text)
-  let trick = null, dir = 1, originX = 0, K = {};
+  //   gaze(T)          where it looks
+  // pose.s is its size: one number, so it always keeps its proportions.
+  // S is the trick's own notebook, emptied each time.
+  let trick = null, dir = 1, originX = 0, K = {}, S = {};
+  let far = 0, rear = 0, tall = 0, D = 0;   // px to the far end, px behind it, height of the sky, length of the trick
   const pose = {};
-  const resetPose = () => Object.assign(pose, { x: 0, r: 0, sx: 1, sy: 1, tint: '' });
+  const resetPose = () => Object.assign(pose, { x: 0, r: 0, s: 1, tint: '' });
   resetPose();
   const TAU = Math.PI * 2, HALF = Math.PI / 2;
   const span = (T, p, q) => Math.min(1, Math.max(0, (T - p) / (q - p)));            // 0 to 1 between two times
@@ -486,6 +491,56 @@
     for (let i = 0; i < n; i++) fx(sx, sy, rand(-speed, speed), rand(-speed * 1.6, -speed * 0.3), rand(0.7, 1.3), rand(r * 0.7, r * 1.2), pick(colors), kind);
   };
   const handSpot = () => { const [hx, hy] = dir > 0 ? rightHand() : leftHand(); return [(hx - originX) * dir, hy - base()]; };
+  const trip = (speed, least, most) => Math.min(most, Math.max(least, far / speed));   // seconds to cross the bar
+  /** 0 to 1 between two times at a steady pace, with r seconds of speeding up and slowing down. */
+  const glide = (T, p, q, r = 0.5) => {
+    const u = T - p, L = q - p, v = 1 / (L - r);
+    return u <= 0 ? 0 : u >= L ? 1 : u < r ? v * u * u / (2 * r) : u > L - r ? 1 - v * (L - u) ** 2 / (2 * r) : v * (u - r / 2);
+  };
+  /** A smooth path through some points: at(0 to 1) moves along it at an even speed. */
+  function flight(pts) {
+    const pt = (i) => pts[Math.min(pts.length - 1, Math.max(0, i))], out = [[...pts[0], 0]];
+    for (let i = 0; i < pts.length - 1; i++) for (let k = 1; k <= 24; k++) {
+      const u = k / 24, c = [0, 1].map((n) => { const [p0, p1, p2, p3] = [pt(i - 1)[n], pt(i)[n], pt(i + 1)[n], pt(i + 2)[n]]; return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u ** 3); });
+      c[1] = Math.max(0, c[1]);
+      const l = out[out.length - 1];
+      out.push([...c, l[2] + Math.hypot(c[0] - l[0], c[1] - l[1])]);
+    }
+    const len = out[out.length - 1][2];
+    return { len, at(u) {
+      const want = u * len; let lo = 0, hi = out.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (out[m][2] <= want) lo = m; else hi = m; }
+      const [p, q] = [out[lo], out[hi]], f = Math.min(1, Math.max(0, (want - p[2]) / (q[2] - p[2] || 1)));
+      return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    } };
+  }
+  /** Outline of some ground, snow or water with heights h(x), from x0 to x1. */
+  const land = (h, x0, x1, by = 6) => {
+    let z = `M${x0.toFixed(0)} 3`;
+    for (let s = x0; s < x1; s += by) z += `L${s.toFixed(0)} ${(-h(s)).toFixed(1)}`;
+    return `${z}L${x1.toFixed(0)} ${(-h(x1)).toFixed(1)}V3Z`;
+  };
+  /** The take-off ramp: S.lip high, its edge at S.ramp. */
+  const ramp = (s) => s > S.ramp - 80 && s <= S.ramp ? S.lip * ((s - S.ramp + 80) / 80) ** 2 : 0;
+  /** Slide over the ground S.h to px: sets S.y, S.tilt and, off the ramp, S.air and S.airP (0 to 1). */
+  function ride(dt, px) {
+    S.px ??= px; S.tilt ??= 0; S.y ??= 0;
+    const g = S.h(px), G2 = 620;
+    if (!S.air && S.px <= S.ramp && px > S.ramp) { S.air = true; S.airT = 0; S.y = S.lip; S.vy = S.jump; }
+    if (S.air) {
+      S.airT += dt; S.vy -= G2 * dt; S.y += S.vy * dt;
+      S.airP = Math.min(1, S.airT / ((S.jump + Math.sqrt(S.jump ** 2 + 2 * G2 * S.lip)) / G2));
+      if (S.y <= g && S.vy < 0) { S.air = false; S.landed = true; }
+    }
+    if (!S.air) S.y = g;
+    const lip = px > S.ramp - 90 && px < S.ramp + 10; // (look back on the ramp, not over its edge)
+    const to = S.air ? 0 : lip ? -Math.atan((g - S.h(px - 8)) / 8) : -Math.atan((S.h(px + 6) - S.h(px - 6)) / 12);
+    S.tilt += (to - S.tilt) * Math.min(1, dt * 14);
+    S.px = px;
+  }
+  /** Running away, arms in the air. */
+  const panic = (T) => { const s = Math.sin(T * 14); return [2.5 + s * 0.4, -2.5 + s * 0.4, s * 0.7, -s * 0.7]; };
+  const POLE = '<path d="M1 -3 L-10 14" stroke="#4a4d55" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="-8" cy="11" rx="2.6" ry="1.1" fill="#23252b" transform="rotate(30 -8 11)"/><path d="M1.4 -3.6 L-.6 -.4" stroke="#d9434f" stroke-width="2.2" stroke-linecap="round"/>';
   const SNOW = ['#dfe8f3', '#c9d8ea', '#eef4fb'], PINK = ['#e8708a', '#f29bb0', '#d9435f'], FALL = ['#e8873a', '#c4661f', '#d9a441', '#b5442a'];
   const GOLD = ['#ffd34d', '#f1b92e', '#fff3b0'], CANDY = ['#d9434f', '#8f5fc4', '#f0913a', '#4fa65a', '#4f8fd6'];
   const cloud = (c) => `<g data-k="cloud"><ellipse cx="0" cy="0" rx="24" ry="8" fill="${c}"/><circle cx="-9" cy="-5" r="8" fill="${c}"/><circle cx="5" cy="-7" r="10" fill="${c}"/><circle cx="15" cy="-2" r="6" fill="${c}"/></g>`;
@@ -501,7 +556,7 @@
       wear: '<path data-k="pile" d="M-8 0 Q-6 -5 -2 -5 Q1 -8 4 -5 Q8 -4 8 0Z" fill="#f4f6fa" stroke="#b9c6d6"/>',
       go(T, dt, once) {
         const p = span(T, 1.4, 2.8);
-        put(K.ball, 4 * (1 - p), p > 0 ? -18 - 30 * p - 300 * p * (1 - p) : -15, T * 300, 0.35 + 0.65 * span(T, 0.2, 1.2), T < 2.8 ? 1 : 0);
+        put(K.ball, 4 * (1 - p), p > 0 ? -18 - 30 * p - Math.min(900, tall * 3) * p * (1 - p) : -15, T * 300, 0.35 + 0.65 * span(T, 0.2, 1.2), T < 2.8 ? 1 : 0);
         put(K.pile, 0, -24, 0, pop(T, 2.8), T < 4 ? 1 : 0);
         if (once(1.4)) setFace('happy', 1.1);
         if (once(2.8)) { squashV -= 11; setFace('oof', 1.2); burst(0, -46, 14, SNOW, 'spark'); }
@@ -511,66 +566,117 @@
       arms: (T, to) => T < 1.2 ? [to.L(3, 6) + Math.sin(T * 18) * 0.25, to.R(5, 6) - Math.sin(T * 18) * 0.25] : T < 1.9 ? [2.6, -2.7] : [0.5, -0.5],
       gaze: (T) => T < 1.3 ? [0.2, 1] : [0, -1.2],
     },
-    // January: ice skating, with a spin
+    // January: skates the length of the bar, with a jump on the way and a spin at the end
     skate: {
-      d: 5.4, back: '<ellipse data-k="ice" cx="0" cy="1" rx="66" ry="3.4" fill="#bfe0f5" stroke="#9cc8e4" stroke-width=".6"/>',
+      run: true, back: '<path data-k="ice" stroke="#bfe0f5" stroke-width="5" stroke-linecap="round" fill="none"/>',
       wear: '<path d="M-8.5 21.5 h7 M1.5 21.5 h7" stroke="#8b97a6" stroke-width="1.4" stroke-linecap="round"/>',
+      d() { S.q = 0.6 + trip(300, 2, 5.5); return S.q + 2.2; },
       go(T, dt, once) {
-        put(K.ice, 0, 0, 0, ease(T, 0, 0.5), 0.8);
-        const u = span(T, 0.6, 3.1) * TAU;
-        pose.x = 46 * Math.sin(u); pose.r = 0.16 * Math.cos(u) * span(T, 0.6, 0.9) * (1 - span(T, 2.9, 3.1));
-        if (T > 0.7 && T < 3 && every(dt, 25)) fx(pose.x, -1, rand(-20, 20), rand(-50, -10), 0.4, rand(0.6, 1.1), pick(SNOW));
-        const s = span(T, 3.2, 4.5);
-        twirl = s > 0 && s < 1 ? (4 * s) % 1 : 0;
-        if (T > 3.2 && T < 4.5 && every(dt, 10)) fx(rand(-22, 22), rand(-44, -4), 0, 0, 0.6, rand(0.8, 1.4), '#8cc4ea', 'twinkle');
-        if (once(4.5)) { setFace('happy', 0.9); say('ta-da!', 0, -50); }
+        const q = S.q, px = far * glide(T, 0.6, q), on = ease(T, 0, 0.5), mid = 0.6 + (q - 0.6) * 0.5, moving = T > 0.6 && T < q;
+        K.ice.setAttribute('d', `M${(-28 * on).toFixed(1)} 2.5 H${(px + 30 * on).toFixed(1)}`);
+        K.ice.setAttribute('opacity', (0.85 * (1 - ease(T, q + 1.3, q + 2))).toFixed(2));
+        hopY = hops(T, [[mid, 0.75, 52]]);
+        pose.x = px; pose.r = moving && !hopY ? 0.14 * Math.sin(T * 5) : 0;
+        const jump = span(T, mid, mid + 0.75), s = span(T, q, q + 1.1);
+        twirl = jump > 0 && jump < 1 ? (2 * jump) % 1 : s > 0 && s < 1 ? (4 * s) % 1 : 0;
+        if (moving && !hopY && every(dt, 30)) fx(px - 8, -1, rand(-70, 0), rand(-60, -10), 0.4, rand(0.6, 1.1), pick(SNOW));
+        if (once(mid)) setFace('happy', 1.4);
+        if (once(mid + 0.75)) { squashV -= 5; burst(px, -2, 10, SNOW, 'spark', 70, 1.1); }
+        if (T > q && T < q + 1.1 && every(dt, 12)) fx(px + rand(-22, 22), rand(-44, -4), 0, 0, 0.6, rand(0.8, 1.4), '#8cc4ea', 'twinkle');
+        if (once(q + 1.1)) setFace('happy', 1);
       },
-      arms: (T) => T < 3.1 ? [1.5, -1.5, 0.1, -0.75] : T < 4.5 ? [2.9, -2.9, 0, -0.5] : [2.2, -2.2],
+      arms: (T) => twirl > 0 ? [2.9, -2.9, 0, -0.4] : T < S.q ? [1.5, -1.5, Math.max(0, Math.sin(T * 5)) * 0.8, Math.min(0, Math.sin(T * 5)) * 0.8] : [2.2, -2.2],
+      gaze: () => [1.1, 0],
     },
-    // January: the sun comes out, and it melts
-    thaw: {
-      d: 6.6, back: `<g data-k="sun">${rays(0, 0, 10, 17, 10, '#f6b93b')}<circle r="10" fill="#ffd34d" stroke="#f0b429"/></g>`,
-      front: '<ellipse data-k="pud" cx="0" cy="0" rx="28" ry="3.6" fill="#a9d4f0" stroke="#84b9dd" stroke-width=".5"/>',
+    // January: hat on, goggles down, and off down the piste
+    ski: {
+      run: true,
+      back: `${[0.2, 0.36, 0.8].map((p, i) => `<g data-k="flag${i}"><path d="M0 0 V-34" stroke="#8793a3" stroke-width="1.4"/><path d="M0 -34 l13 4.5 l-13 4.5z" fill="${i % 2 ? '#4f8fd6' : '#d9434f'}"/></g>`).join('')}<path data-k="snow" fill="#eef4fb" stroke="#b9c9dc"/>`,
+      hat: '<path d="M-7.6 0 Q-8 -11 0 -11.5 Q8 -11 7.6 0Z" fill="#2f7fc4" stroke="#225f94" stroke-width=".6"/><path d="M-7.4 -5 L-4.6 -7.4 L-1.8 -5 L1 -7.4 L3.8 -5 L6.8 -7" fill="none" stroke="#fdfcf8" stroke-width="1.2"/><rect x="-8.2" y="-2" width="16.4" height="3.6" rx="1.7" fill="#d9434f" stroke="#a92f3a" stroke-width=".5"/><circle cx="0" cy="-12.5" r="2.8" fill="#fdfcf8" stroke="#d5d0c4" stroke-width=".5"/>',
+      wear: '<g data-k="skis"><path d="M-17 19.6 H18 Q23 19.6 24.5 15.5" fill="none" stroke="#a92f3a" stroke-width="2" stroke-linecap="round"/><path d="M-20 21.6 H15 Q20 21.6 21.5 17.5" fill="none" stroke="#e0524f" stroke-width="2.2" stroke-linecap="round"/></g><g data-k="goggles"><path d="M-7.4 0 H7.4" stroke="#23252b" stroke-width="2"/><rect x="-6.2" y="-3" width="12.4" height="6" rx="2.8" fill="#f0913a" stroke="#23252b" stroke-width="1.1"/><path d="M-3.8 -1.2 h3.4" stroke="#fff3d6" stroke-width="1.1" stroke-linecap="round"/></g>',
+      hold: POLE, hold2: POLE,
+      d() {
+        S.q = 1.5 + trip(430, 2.6, 5.5); S.ramp = far * 0.5; S.lip = 24; S.jump = 265;
+        const bump = far * 0.1, n = far > 600 ? 3 : 1;
+        S.h = (s) => (s > bump && s < bump + n * 64 ? 5 * (1 - Math.cos((s - bump) / 64 * TAU)) : 0) + ramp(s);
+        K.snow.setAttribute('d', land(S.h, -40, far + 60));
+        return S.q + 1.9;
+      },
       go(T, dt, once) {
-        put(K.sun, 34, -78 - 26 * (1 - ease(T, 0, 0.8)) - 40 * ease(T, 4, 4.6), T * 30, 1, 1 - ease(T, 4, 4.6));
-        const m = ease(T, 1, 3.2), again = pop(T, 4.7);
-        pose.sy = (1 - 0.62 * m) * (1 - again) + again; pose.sx = (1 + 0.55 * m) * (1 - again) + again;
+        const q = S.q, on = ease(T, 0.2, 1) * (1 - ease(T, q + 1.2, q + 1.8));
+        put(K.snow, 0, 1, 0, 1, on, Math.max(0.01, on));
+        [0.2, 0.36, 0.8].forEach((p, i) => put(K['flag' + i], far * p, -S.h(far * p) * on, Math.sin(T * 6 + i) * 3, 1, on, Math.max(0.01, on)));
+        put(K.skis, 0, 0, 0, dir, 1, 1);
+        put(K.goggles, 0, -19 + 8.4 * ease(T, 0.6, 1));
+        const px = far * glide(T, 1.5, q, 0.6);
+        ride(dt, px);
+        const stop = span(T, q - 0.35, q + 0.25);
+        pose.x = px; hopY = S.y * on; pose.r = S.tilt - (S.air ? TAU * ease(S.airP, 0.05, 0.95) : 0) - 0.4 * Math.sin(stop * Math.PI); // a backflip off the ramp
+        if (T > 1.6 && T < q && !S.air && every(dt, 45)) fx(px - 18, -S.y - 2, rand(-110, -20), rand(-80, -20), 0.5, rand(0.7, 1.4), pick(SNOW));
+        if (S.landed) { S.landed = false; squashV -= 8; burst(px, -3, 16, SNOW, 'spark', 110, 1.4); }
+        if (T > q - 0.35 && T < q && every(dt, 150)) fx(px + 14, -2, rand(60, 240), rand(-190, -60), 0.6, rand(0.9, 1.9), pick(SNOW)); // a proper hockey stop
+        if (once(1)) setFace('happy', D);
+      },
+      arms: (T, to) => {
+        if (T < 1.1) return [to.L(-6, -13), to.R(6, -13)];
+        if (T > S.q + 0.2) return [2.5 + Math.sin(T * 12) * 0.25, -2.5 - Math.sin(T * 12) * 0.25];
+        if (S.air) return [1.9, -1.9, 0.2, -0.2];
+        const s = -0.5 + Math.sin(T * 7) * 0.65; // both poles together
+        return [s, s, -0.15, -0.15];
+      },
+    },
+    // January: the sun comes out, and there's less and less of it
+    thaw: {
+      d: 6.8, back: `<g data-k="sun">${rays(0, 0, 10, 17, 10, '#f6b93b')}<circle r="10" fill="#ffd34d" stroke="#f0b429"/></g>`,
+      front: '<ellipse data-k="pud" cx="0" cy="0" rx="34" ry="4" fill="#a9d4f0" stroke="#84b9dd" stroke-width=".5"/>',
+      go(T, dt, once) {
+        put(K.sun, 34, -86 - 60 * (1 - ease(T, 0, 0.8)) - 60 * ease(T, 4, 4.6), T * 30, 1.3, 1 - ease(T, 4, 4.6));
+        const m = ease(T, 1, 3.4), again = pop(T, 4.7);
+        pose.s = (1 - 0.66 * m) * (1 - again) + again; // melts down to a very small snowman
         put(K.pud, 0, 0.5, 0, m * (1 - ease(T, 4.6, 5)), 0.8);
-        if (T > 1 && T < 3 && every(dt, 8)) fx(rand(-9, 9), -34 * pose.sy, 0, 10, 0.5, rand(0.8, 1.3), '#a9d4f0', 'drop');
+        if (T > 1 && T < 3.4 && every(dt, 9)) fx(rand(-9, 9) * pose.s, -32 * pose.s, 0, 10, 0.5, rand(0.8, 1.3), '#a9d4f0', 'drop');
         if (once(0.9)) setFace('surprised', 1.3);
         if (once(2.2)) setFace('sad', 2.5);
-        if (once(4.7)) { setFace('happy', 1.6); burst(0, -20, 14, SNOW, 'spark'); say('brr!', 0, -52); }
+        if (once(4.7)) { setFace('happy', 1.8); burst(0, -20, 22, SNOW, 'spark'); }
       },
-      arms: (T) => T > 1 && T < 4.7 ? [1.1, -1.1] : [0.3, -0.3],
+      arms: (T) => T > 1 && T < 4.7 ? [1.1, -1.1] : T > 4.7 ? [2.3, -2.3] : [0.3, -0.3],
       gaze: (T) => T < 2.2 ? [0.9, -1] : [0, 0.4],
     },
 
-    // February: Cupid
+    // February: Cupid takes the long shot
     cupid: {
-      d: 4.4, back: '<path d="M-8 -24 Q-24 -42 -31 -30 Q-27 -27 -28 -23 Q-23 -22 -23 -18 Q-15 -14 -8 -18Z M8 -24 Q24 -42 31 -30 Q27 -27 28 -23 Q23 -22 23 -18 Q15 -14 8 -18Z" fill="#fdfaf3" stroke="#cfc6b4"/>',
+      back: '<g data-k="wings"><path d="M-8 -24 Q-24 -42 -31 -30 Q-27 -27 -28 -23 Q-23 -22 -23 -18 Q-15 -14 -8 -18Z M8 -24 Q24 -42 31 -30 Q27 -27 28 -23 Q23 -22 23 -18 Q15 -14 8 -18Z" fill="#fdfaf3" stroke="#cfc6b4"/></g>',
       hold: '<path d="M-3 -13 Q10 0 -3 13" fill="none" stroke="#a5703a" stroke-width="2" stroke-linecap="round"/><path data-k="string" d="M-3 -13 L-3 13" stroke="#b9b2a6" stroke-width=".7" fill="none"/>',
       front: '<g data-k="arrow"><path d="M-11 0 H9" stroke="#8a5a35" stroke-width="1.4"/><path d="M-11 0 l-3 -3 M-8 0 l-3 -3 M-11 0 l-3 3 M-8 0 l-3 3" stroke="#e8708a" stroke-width="1.1"/><path d="M15 0 l-6 -4 q-2 2 0 4 q-2 2 0 4z" fill="#d9435f"/></g>',
+      d() { S.hit = 2.2 + trip(650, 0.7, 1.7); S.up = Math.min(120, tall * 0.3); return S.hit + 2.6; },
       go(T, dt, once) {
-        const pull = T < 1.6 ? 6 * ease(T, 0.6, 1.4) : 0, p = span(T, 1.6, 2.4), [hx, hy] = handSpot();
+        const up = ease(T, 0.2, 1.2) * (1 - ease(T, D - 1, D - 0.2));
+        hopY = up * (44 + Math.sin(T * 5) * 5);
+        put(K.wings, 0, -hopY, 0, 1 - 0.3 * Math.abs(Math.sin(T * 11)) * up, 1, 1);
+        const pull = T < 2.2 ? 6 * ease(T, 1.2, 2) : 0, p = span(T, 2.2, S.hit), [hx, hy] = handSpot();
         K.string.setAttribute('d', `M-3 -13 L${(-3 - pull).toFixed(1)} 0 L-3 13`);
-        if (p > 0) put(K.arrow, 28 + 82 * p, -24 - 50 * p, -31, 1, p < 1 ? 1 : 0); else put(K.arrow, hx + 2 - pull, hy, 0);
-        if (p > 0 && p < 1 && every(dt, 30)) fx(28 + 82 * p, -24 - 50 * p, 0, 0, 0.6, 1, '#f29bb0', 'twinkle');
-        if (once(0.5)) setFace('wink', 1.1);
-        if (once(2.4)) { burst(110, -74, 14, PINK, 'heart', 60, 2.4); setFace('happy', 1.9); }
-        if (T > 2.4 && T < 3.6 && every(dt, 8)) fx(110 + rand(-24, 24), -74 + rand(-16, 16), 0, rand(-30, -10), 1.1, rand(1.4, 2.6), pick(PINK), 'heart');
+        if (p > 0) { // a long arc to the other end
+          S.from ||= [hx, hy];
+          const w = far - S.from[0], ax = S.from[0] + w * p, ay = S.from[1] - 4 * S.up * p * (1 - p);
+          put(K.arrow, ax, ay, Math.atan2(-4 * S.up * (1 - 2 * p), w) * 57.3, 1.2, p < 1 ? 1 : 0);
+          if (p < 1 && every(dt, 60)) fx(ax - 12, ay, 0, 0, 0.8, rand(0.9, 1.5), pick(PINK), 'twinkle');
+          if (once(S.hit)) { emit(...at(far, S.from[1]), 0, 0, 0.25, 8, '#f29bb0', 'flash'); burst(far, S.from[1], 34, PINK, 'heart', 130, 2.8); setFace('happy', 2.2); }
+          if (T > S.hit && T < S.hit + 1.4 && every(dt, 16)) fx(far + rand(-60, 30), S.from[1] + rand(-40, 30), 0, rand(-50, -15), 1.3, rand(1.6, 3.2), pick(PINK), 'heart');
+        } else put(K.arrow, hx + 2 - pull, hy, 0, 1.2);
+        if (once(1.1)) setFace('wink', 1.1);
       },
-      arms: (T, to) => T < 2 ? [to.L(6 - 5 * ease(T, 0.6, 1.4), -3), -HALF] : [2.2, -2.2],
+      arms: (T, to) => T < 2.6 ? [to.L(6 - 5 * ease(T, 1.2, 2), -3), -HALF] : [2.2, -2.2],
       gaze: () => [1.1, -0.2],
     },
-    // February: one very big heartbeat
+    // February: a heartbeat that gets bigger every time
     beat: {
-      d: 4,
+      d: 4.4,
       go(T, dt, once) {
         let b = 0;
-        for (const s of [0.5, 0.8, 1.5, 1.8, 2.5, 2.8]) { const v = T - s; if (v > 0) b += Math.exp(-9 * v) * Math.sin(Math.min(v * 16, Math.PI)) * 0.9; }
-        pose.sx = pose.sy = 1 + b;
-        for (const s of [0.5, 1.5, 2.5]) if (once(s)) { say('ba-dum', 30, -44, '#d9435f'); burst(0, -22, 5, PINK, 'heart', 40, 2); }
-        if (once(0.4)) setFace('love', 3);
+        for (const [s, h] of [[0.5, 0.5], [0.8, 0.4], [1.5, 0.9], [1.8, 0.7], [2.6, 1.6], [2.9, 1.3]]) { const v = T - s; if (v > 0) b += Math.exp(-7 * v) * Math.sin(Math.min(v * 13, Math.PI)) * h; }
+        pose.s = 1 + b;
+        [0.5, 1.5, 2.6].forEach((s, i) => { if (once(s)) burst(0, -22, 6 + i * 8, PINK, 'heart', 60 + i * 50, 2 + i * 0.5); });
+        if (once(0.4)) setFace('love', 3.2);
       },
       arms: (T, to) => [to.L(-2, 1), to.R(2, 1)],
     },
@@ -590,19 +696,35 @@
       gaze: (T) => [0.5, T < 1.8 ? 0.9 + Math.sin(T * 9) * 0.2 : 0],
     },
 
-    // March: a rainbow, and what's at the end of it
+    // March: climbs a rainbow, slides down the far side, and lands in the pot of gold
     rainbow: {
-      d: 5.6, back: ['#e0524f', '#f0913a', '#f6d55c', '#5fb56a', '#4f8fd6', '#8f5fc4'].map((c, i) => `<path data-k="r${i}" d="M${4 + i * 3.5} 0 A${52 - i * 3.5} ${62 - i * 3.5} 0 0 1 ${108 - i * 3.5} 0" pathLength="1" stroke-dasharray="1 1.1" fill="none" stroke="${c}" stroke-width="3.6"/>`).join(''),
+      run: true, back: ['#e0524f', '#f0913a', '#f6d55c', '#5fb56a', '#4f8fd6', '#8f5fc4'].map((c, i) => `<path data-k="r${i}" pathLength="1" stroke-dasharray="1 1.1" fill="none" stroke="${c}"/>`).join(''),
       front: '<g data-k="pot"><ellipse cx="0" cy="-17" rx="10" ry="5" fill="#ffd34d" stroke="#d9a52a"/><path d="M-11 -16 H11 Q16 -2 7 0 H-7 Q-16 -2 -11 -16Z" fill="#3a3a42" stroke="#222"/><rect x="-12.5" y="-18" width="25" height="3.4" rx="1.6" fill="#4b4b55"/></g>',
-      go(T, dt, once) {
-        for (let i = 0; i < 6; i++) K['r' + i].setAttribute('stroke-dashoffset', (1.02 * (1 - ease(T, 0.3, 1.5))).toFixed(3));
-        put(K.pot, 99, 0, 0, pop(T, 1.5));
-        if (once(1.6)) { setFace('love', 1); say('gold!', 99, -66, '#c9921a', 1.4); }
-        if (T > 1.7 && T < 4.6 && every(dt, 11)) fx(99 + rand(-6, 6), -19, rand(-50, 50), rand(-210, -130), 0.75, rand(1.4, 2), pick(GOLD), 'drop');
-        hopY = hops(T, [[1.9, 0.45, 16], [2.45, 0.45, 16], [3, 0.45, 16], [3.55, 0.45, 16]]);
-        if (once(2.6)) setFace('happy', 2.6);
+      d() {
+        S.top = Math.min(tall * 0.75, far * 0.42, 320);
+        const w = far > 700 ? 6 : 4.5, r = far / 2;
+        for (let i = 0; i < 6; i++) {
+          const n = K['r' + i], o = (i + 0.5) * w;
+          n.setAttribute('d', `M${o} 2 A${r - o} ${S.top - o} 0 0 1 ${far - o} 2`); n.setAttribute('stroke-width', w + 0.4);
+        }
+        S.p = 1.5 + trip(260, 1.4, 2.8); S.q = S.p + trip(480, 1.1, 2); return S.q + 2.4;
       },
-      arms: (T) => T > 1.7 && T < 4.2 ? [2.5 + Math.sin(T * 16) * 0.3, -2.5 - Math.sin(T * 16) * 0.3] : [0.4, -0.4],
+      go(T, dt, once) {
+        const { p, q, top } = S;
+        for (let i = 0; i < 6; i++) { K['r' + i].setAttribute('stroke-dashoffset', (1.02 * (1 - ease(T, 0.2, 1.5))).toFixed(3)); K['r' + i].setAttribute('opacity', (0.9 * (1 - ease(T, q + 0.6, q + 1.5))).toFixed(2)); }
+        put(K.pot, far, 1, 0, 1.5 * pop(T, 1.2));
+        // Along the outside of the arch, standing square to it (upright near the ends).
+        const th = HALF * ease(T, 1.4, p) + HALF * span(T, p, q) ** 1.7, r = far / 2;
+        let nx = -Math.cos(th) / r, ny = Math.sin(th) / top; const n = Math.hypot(nx, ny), b = Math.min(1, Math.sin(th) * 2.2);
+        nx = nx / n * b; ny = ny / n * b + 1 - b;
+        pose.x = r - r * Math.cos(th) + nx * 20; hopY = Math.max(0, top * Math.sin(th) + ny * 20 - 20); pose.r = Math.atan2(nx, ny);
+        if (T > p && T < q && every(dt, 40)) fx(pose.x - 8, -hopY, rand(-40, 0), rand(-40, 0), 0.6, rand(1, 1.7), pick(CANDY), 'twinkle');
+        if (once(p)) setFace('happy', q - p + 0.1);
+        if (once(q)) { setFace('love', 2); squashV -= 8; burst(far, -24, 40, GOLD, 'drop', 170, 1.9); }
+        if (T > q && T < q + 1.6) { hopY = 4 + hops(T, [[q + 0.4, 0.4, 14], [q + 0.9, 0.4, 14]]); if (every(dt, 26)) fx(far + rand(-8, 8), -26, rand(-90, 90), rand(-240, -120), 0.9, rand(1.4, 2.1), pick(GOLD), 'drop'); }
+        else if (T > q) hopY = 4 * (1 - ease(T, q + 1.6, q + 2.2));
+      },
+      arms: (T) => { const s = Math.sin(T * 15); return T < 1.4 ? [0.4, -0.4] : T < S.p ? [0.4 + s * 0.6, -0.4 + s * 0.6, s * 0.6, -s * 0.6] : T < S.q ? [2.6, -2.6, -0.7, -0.7] : [2.5 + Math.sin(T * 16) * 0.3, -2.5 - Math.sin(T * 16) * 0.3]; },
       gaze: (T) => T < 1.5 ? [0.8, -0.9] : [1.2, 0],
     },
     // March: a jig in a leprechaun hat
@@ -613,28 +735,36 @@
         const on = span(T, 0.5, 0.7) * (1 - span(T, 4.3, 4.5));
         hopY = Math.abs(Math.sin(T * 9.5)) * 8 * on;
         pose.r = Math.sin(T * 4.75) * 0.12 * on;
-        pose.x = Math.sin(T * 2.4) * 10 * on;
+        pose.x = Math.sin(T * 1.6) * Math.min(90, rear) * on;
         for (const s of [0.7, 1.5, 2.3, 3.1, 3.9]) if (once(s)) say(pick(['♪', '♫']), rand(-24, 24), -44, '#43894b', 1.6);
       },
       arms: (T, to) => { const s = Math.sin(T * 9.5); return T > 4.4 ? [2.2, -2.2] : [to.L(-9, 9), to.R(9, 9), s > 0 ? 0.95 : 0, s < 0 ? -0.95 : 0]; },
     },
-    // March: flies a kite, until the kite flies it
+    // March: flies a kite, until the kite flies it (all the way to the other end)
     kite: {
-      d: 6.6, front: '<path data-k="line" fill="none" stroke="#9a948a" stroke-width=".8"/><g data-k="kite"><path data-k="tail" fill="none" stroke="#d9434f" stroke-width="1.4"/><path d="M0 -15 L10 -2 L0 13 L-10 -2Z" fill="#f6d55c" stroke="#b98d1d"/><path d="M0 -15 L10 -2 L0 -2Z M0 13 L-10 -2 L0 -2Z" fill="#e0524f"/><path d="M0 -15 V13 M-10 -2 H10" stroke="#b98d1d" stroke-width=".7"/></g>',
-      go(T, dt, once) {
-        const up = ease(T, 0.2, 1.6), tug = ease(T, 3.6, 4.2) * (1 - ease(T, 5.2, 5.7));
-        hopY = tug * (30 + Math.sin(T * 7) * 4); pose.x = tug * 14; pose.r = tug * 0.25;
-        const kx = 20 + 46 * up + Math.sin(T * 2.3) * 10 * up + tug * 16, ky = -24 - 84 * up + Math.sin(T * 3.1) * 7 * up - tug * 12, sw = Math.sin(T * 5);
-        const [hx, hy] = handSpot();
-        put(K.kite, kx, ky, 24 + Math.sin(T * 2.7) * 12);
-        K.tail.setAttribute('d', `M0 13 q${(5 * sw).toFixed(1)} 5 0 10 t0 10`);
-        K.line.setAttribute('d', `M${hx.toFixed(1)} ${hy.toFixed(1)} Q${((hx + kx) / 2 + 6).toFixed(1)} ${((hy + ky) / 2 + 14 * (1 - tug)).toFixed(1)} ${kx.toFixed(1)} ${ky.toFixed(1)}`);
-        if (once(0.4)) setFace('happy', 3.1);
-        if (once(3.7)) { setFace('surprised', 1.8); say('whoa!', -10, -72); }
-        if (tug > 0.5) flail = Math.max(flail, 0.15);
-        if (once(5.7)) { squashV -= 6; setFace('happy', 0.9); }
+      run: true, front: '<path data-k="line" fill="none" stroke="#9a948a" stroke-width=".8"/><g data-k="kite"><path data-k="tail" fill="none" stroke="#d9434f" stroke-width="1.4"/><path d="M0 -15 L10 -2 L0 13 L-10 -2Z" fill="#f6d55c" stroke="#b98d1d"/><path d="M0 -15 L10 -2 L0 -2Z M0 13 L-10 -2 L0 -2Z" fill="#e0524f"/><path d="M0 -15 V13 M-10 -2 H10" stroke="#b98d1d" stroke-width=".7"/></g>',
+      d() {
+        const h = Math.min(tall - 110, 300);
+        S.path = flight([[0, 0], [0.12, 0.45], [0.32, 0.95], [0.5, 0.6], [0.7, 1], [0.9, 0.5], [1, 0.12]].map(([u, v]) => [u * far, v * h]));
+        S.q = 2.2 + Math.min(7, Math.max(2.8, S.path.len / 300)); S.drop = S.path.at(1)[1]; return S.q + 1.6;
       },
-      arms: () => [0.6, -2.5], gaze: () => [0.8, -1],
+      go(T, dt, once) {
+        const q = S.q, up = ease(T, 0.2, 1.8), [px, py] = S.path.at(glide(T, 2.2, q, 0.8)), off = ease(T, q, q + 1.4), fall = span(T, q, q + 0.3);
+        pose.x = px; hopY = T < q ? py : S.drop * (1 - fall * fall);
+        pose.r = T > 2.2 && T < q ? Math.sin(T * 4) * 0.35 * span(T, 2.2, 2.8) : 0;
+        const kx = px + 20 + 38 * up + Math.sin(T * 2.3) * 12 * up + 60 * off, ky = -py - 24 - 80 * up + Math.sin(T * 3.1) * 7 * up - 160 * off, sw = Math.sin(T * 5);
+        const [hx, hy] = handSpot();
+        put(K.kite, kx, ky, 24 + Math.sin(T * 2.7) * 12, 1.25, 1 - off);
+        K.tail.setAttribute('d', `M0 13 q${(5 * sw).toFixed(1)} 5 0 10 t0 10 t0 10`);
+        K.line.setAttribute('d', `M${hx.toFixed(1)} ${hy.toFixed(1)} Q${((hx + kx) / 2 + 6).toFixed(1)} ${((hy + ky) / 2 + (T < 2.2 ? 14 : 2)).toFixed(1)} ${kx.toFixed(1)} ${ky.toFixed(1)}`);
+        K.line.setAttribute('opacity', T < q ? 1 : 0);
+        if (once(0.4)) setFace('happy', 1.8);
+        if (once(2.2)) setFace('surprised', 1.6);
+        if (once(3.9)) setFace('happy', Math.max(0.1, q - 3.9));
+        if (T > 2.4 && T < q) flail = Math.max(flail, 0.12);
+        if (once(q + 0.3)) { squashV -= 8; puff(...at(px, -2), 5, '#c9c2b6'); setFace('happy', 1.2); }
+      },
+      arms: (T) => T < S.q ? [0.6, -2.6] : [0.4, -2.5 + Math.sin(T * 12) * 0.35], gaze: () => [0.8, -1],
     },
 
     // April: it's a raindrop, and it doesn't like the rain
@@ -652,74 +782,101 @@
       arms: (T, to) => T < 2 ? [to.L(-3, -12), to.R(3, -12)] : [0.5, -2.7],
       gaze: () => [0, -1],
     },
-    // April: sets sail in a paper boat
+    // April: sails the whole bar in a paper boat, over one very big wave
     boat: {
-      d: 6, back: '<g data-k="sail"><path d="M0 0 V-50" stroke="#8a5a35" stroke-width="1.6"/><path d="M1 -50 L15 -45 L1 -40Z" fill="#e0524f"/></g>',
-      front: '<path data-k="water" d="M-70 2 Q-62 -5 -54 -1 T-36 -1 T-18 -1 T0 -1 T18 -1 T36 -1 T54 -1 Q64 -3 70 2Z" fill="#7cb8e8" stroke="#4f8fc4" stroke-width=".6"/><g data-k="boat"><path d="M-25 -15 L-14 -11 H14 L25 -15 L16 1 H-16Z" fill="#fbf8f0" stroke="#aaa294"/><path d="M-14 -11 L0 1 L14 -11" fill="none" stroke="#cfc8ba" stroke-width=".8"/></g>',
+      run: true, back: '<g data-k="sail"><path d="M0 0 V-50" stroke="#8a5a35" stroke-width="1.6"/><path d="M1 -50 L17 -44 L1 -38Z" fill="#e0524f"/></g>',
+      front: '<g data-k="boat"><path d="M-25 -15 L-14 -11 H14 L25 -15 L16 1 H-16Z" fill="#fbf8f0" stroke="#aaa294"/><path d="M-14 -11 L0 1 L14 -11" fill="none" stroke="#cfc8ba" stroke-width=".8"/></g><path data-k="water" fill="#7cb8e8" stroke="#4f8fc4" stroke-width=".8"/>',
+      d() { S.q = 1 + trip(190, 3.6, 8); S.tilt = 0; return S.q + 1.4; },
       go(T, dt, once) {
-        const on = ease(T, 0.2, 0.8) * (1 - ease(T, 5.2, 5.8));
-        pose.x = Math.sin(span(T, 0.8, 5.2) * TAU) * 36; pose.r = Math.sin(T * 3.2) * 0.12 * on; hopY = (5 + Math.sin(T * 4) * 1.5) * on;
-        put(K.boat, pose.x, -hopY + 4, pose.r * 57.3, on, on); put(K.sail, pose.x - 18, -hopY - 6, pose.r * 57.3, on, on);
-        put(K.water, Math.sin(T * 3) * 3, 1, 0, on, 0.85 * on);
-        if (T > 0.8 && T < 5.2 && every(dt, 7)) fx(pose.x + pick([-22, 22]), -4, rand(-40, 40), rand(-110, -50), 0.4, rand(0.8, 1.3), '#7cb8e8', 'drop');
-        if (once(0.8)) { setFace('happy', 4.2); say('ahoy!', 8, -58); }
+        const q = S.q, on = ease(T, 0.1, 0.9) * (1 - ease(T, q + 0.3, q + 1.1)), px = far * glide(T, 1, q, 0.8), amp = Math.min(46, 20 + far * 0.04);
+        const big = far * (1.35 - 1.7 * span(T, 1, q)); // the wave comes the other way
+        const h = (s) => on * (5 + 2.5 * Math.sin(s / 17 - T * 3) + amp * Math.exp(-(((s - big) / 62) ** 2)));
+        const lift = h(px), slope = -Math.atan((h(px + 12) - h(px - 12)) / 24);
+        S.tilt += (slope - S.tilt) * Math.min(1, dt * 10);
+        pose.x = px; hopY = lift; pose.r = S.tilt + Math.sin(T * 3.2) * 0.06 * on;
+        const ox = px - Math.sin(pose.r) * 18, oy = -20 - hopY + Math.cos(pose.r) * 18;
+        put(K.boat, ox, oy, pose.r * 57.3, 1.15 * on, on); put(K.sail, ox - Math.cos(pose.r) * 19, oy - 8 - Math.sin(pose.r) * 19, pose.r * 57.3, on, on);
+        K.water.setAttribute('d', land((s) => h(s) - 2, -60, far + 70, 12)); K.water.setAttribute('opacity', (0.8 * on).toFixed(2));
+        if (T > 1 && T < q && every(dt, 12)) fx(px + 26, -lift - 2, rand(0, 70), rand(-110, -50), 0.45, rand(0.8, 1.4), '#7cb8e8', 'drop');
+        if (once(0.8)) setFace('happy', 30);
+        const close = big - px;
+        if (!S.seen && close < 190) { S.seen = true; setFace('surprised', 30); }
+        if (!S.over && close < -20) { S.over = true; setFace('happy', 30); burst(px + 20, -lift, 18, ['#7cb8e8', '#cfeaf7'], 'drop', 130, 1.4); }
+        if (once(q + 0.4)) setFace('happy', 0.8);
       },
-      arms: (T, to) => T < 3 ? [0.8, to.R(6, -4)] : [0.8, -2.5 + Math.sin(T * 10) * 0.3],
+      arms: (T, to) => S.seen && !S.over ? [2.5, -2.5] : T < 3 ? [0.8, to.R(6, -4)] : [0.8, -2.5 + Math.sin(T * 10) * 0.3],
       gaze: () => [1.2, 0],
     },
-    // April: one small, very personal thundercloud
+    // April: runs from a thundercloud that keeps missing, until it doesn't
     zap: {
-      d: 5.6, back: `<path data-k="bolt" d="M4 -92 L-7 -66 H1 L-5 -40 L11 -71 H3 L10 -92Z" fill="#ffd34d" stroke="#e0a020"/>${cloud('#5d6673')}`,
+      run: true, back: `<path data-k="strike" d="M4 -104 L-11 -56 H0 L-9 0 L13 -64 H3 L11 -104Z" fill="#ffd34d" stroke="#e0a020"/><path data-k="bolt" d="M4 -92 L-7 -66 H1 L-5 -40 L11 -71 H3 L10 -92Z" fill="#ffd34d" stroke="#e0a020"/>${cloud('#5d6673')}`,
+      d() { S.q = 1.1 + trip(250, 2.6, 5.5); S.z = S.q + 1.3; S.bx = 0; return S.z + 3.6; },
       go(T, dt, once) {
-        put(K.cloud, -60 * (1 - ease(T, 0, 1)), -98 + Math.sin(T * 2) * 1.5 - 30 * ease(T, 4, 5));
-        K.bolt.setAttribute('opacity', (T > 1.7 && T < 1.85) || (T > 1.92 && T < 2.15) ? 1 : 0);
-        if (once(1)) { setFace('surprised', 0.7); say('uh oh', 0, -48); }
-        if (once(1.7)) {
-          emit(...at(0, -38), 0, 0, 0.25, 8, '#fff7b0', 'flash'); charUntil = t + 3.4; dizzy = 1.5; squashV -= 9; flail = 0.9;
-          burst(0, -38, 14, SPARK, 'spark', 200, 1.4);
+        const { q, z } = S, run = (v) => far * glide(v, 1.1, q, 0.4), running = T > 1.1 && T < q, px = run(T);
+        pose.x = px; pose.r = running ? 0.16 : 0;
+        hopY = running ? Math.abs(Math.sin(T * 14)) * 5 : hops(T, [[0.9, 0.2, 8]]);
+        const cx = -90 * (1 - ease(T, 0, 0.9)) + run(T - 0.3);
+        put(K.cloud, cx, -104 + Math.sin(T * 2) * 1.5 - 60 * ease(T, z + 2, z + 3), 0, 1.25, 1 - ease(T, z + 2.4, z + 3));
+        let on = 0;
+        for (const p of [0.22, 0.5, 0.78]) {
+          const s = 1.1 + (q - 1.1) * p, v = T - s;
+          if (once(s)) { S.bx = cx - 6; burst(S.bx, -2, 12, SPARK, 'spark', 130, 1.3); puff(...at(S.bx, -2), 4, '#8d8d8d'); emit(...at(S.bx, -6), 0, 0, 0.18, 4, '#fff7b0', 'flash'); setFace('surprised', 1.6); flail = 0.5; }
+          if ((v > 0 && v < 0.1) || (v > 0.15 && v < 0.3)) on = 1;
         }
-        if (T > 2 && T < 3.8 && every(dt, 9)) puff(...at(rand(-6, 6), -40), 1, '#6d6d6d');
-        if (once(3.3)) setFace('sad', 1.2);
-        if (once(4.5)) setFace('happy', 1);
+        put(K.strike, S.bx, 0, 0, 1, on);
+        put(K.bolt, px, 0, 0, 1, (T > z && T < z + 0.15) || (T > z + 0.22 && T < z + 0.45) ? 1 : 0);
+        if (once(0.8)) setFace('surprised', 2);
+        if (once(q + 0.2)) setFace('happy', 1); // phew
+        if (once(z)) {
+          emit(...at(px, -38), 0, 0, 0.25, 8, '#fff7b0', 'flash'); charUntil = t + 3.4; dizzy = 1.5; squashV -= 9; flail = 0.9;
+          burst(px, -38, 18, SPARK, 'spark', 220, 1.4);
+        }
+        if (T > z + 0.3 && T < z + 2.1 && every(dt, 9)) puff(...at(px + rand(-6, 6), -40), 1, '#6d6d6d');
+        if (once(z + 1.6)) setFace('sad', 1.2);
+        if (once(z + 2.8)) setFace('happy', 0.8);
       },
-      arms: (T) => T < 1.7 ? [0.5, -0.5] : T < 2.6 ? [1.6, -1.6] : [0.35, -0.35],
-      gaze: () => [0, -1.2],
+      arms: (T, to) => T > 1.1 && T < S.q ? panic(T) : T < S.z ? T > S.q + 0.2 ? [0.4, to.R(4, -9)] : [0.5, -0.5] : T < S.z + 0.9 ? [1.6, -1.6] : [0.35, -0.35],
+      gaze: (T) => T > 1.1 && T < S.q ? [-1.1, -0.8] : T < S.z ? [0.6, 0.3] : [0, -1.2],
     },
 
-    // May: chased by a bee who only wanted the flower
+    // May: chased down the bar by a bee who only wanted the flower
     bee: {
-      d: 6.4, front: '<g data-k="bee"><ellipse data-k="w1" cx="-1" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse data-k="w2" cx="3" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse rx="7" ry="4.6" fill="#f6c945" stroke="#5b431a" stroke-width=".7"/><path d="M-2.6 -4.2 V4.2 M1 -4.5 V4.5" stroke="#3b2a1e" stroke-width="1.8"/><circle cx="5" cy="-1" r=".9" fill="#2a2420"/><path d="M-7 0 l-3 .4" stroke="#3b2a1e" stroke-width="1"/></g>',
+      run: true, front: '<g data-k="bee"><ellipse data-k="w1" cx="-1" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse data-k="w2" cx="3" cy="-6" rx="3" ry="4.4" fill="#e6f1fa" stroke="#9db4c6" stroke-width=".5"/><ellipse rx="7" ry="4.6" fill="#f6c945" stroke="#5b431a" stroke-width=".7"/><path d="M-2.6 -4.2 V4.2 M1 -4.5 V4.5" stroke="#3b2a1e" stroke-width="1.8"/><circle cx="5" cy="-1" r=".9" fill="#2a2420"/><path d="M-7 0 l-3 .4" stroke="#3b2a1e" stroke-width="1"/></g>',
+      d() { S.q = 1 + trip(280, 2.6, 5.5); return S.q + 2.8; },
       go(T, dt, once) {
-        const run = (v) => Math.sin(span(v, 0.9, 4.2) * TAU) * 52, land = ease(T, 4.3, 5.1), chase = run(T - 0.3), running = T > 0.9 && T < 4.2;
-        pose.x = run(T); pose.r = running ? Math.sign(run(T + 0.02) - pose.x) * 0.16 : 0;
-        hopY = running ? Math.abs(Math.sin(T * 14)) * 5 : 0;
-        const bx = -80 * (1 - ease(T, 0, 0.9)) + chase * (1 - land), by = -46 + Math.sin(T * 9) * 5 * (1 - land);
-        K.bee.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)}) scale(${running && run(T - 0.28) < chase ? -1 : 1} 1)`);
+        const q = S.q, mid = 1 + (q - 1) * 0.45, px = far * glide(T, 1, q, 0.4), running = T > 1 && T < q, land = ease(T, q + 0.4, q + 1.3);
+        const leap = hops(T, [[mid, 0.7, 62]]), dive = Math.sin(span(T, mid - 0.2, mid + 0.8) * Math.PI); // it jumps, the bee goes under
+        pose.x = px; pose.r = running ? leap ? 0 : 0.16 : 0;
+        hopY = leap || (running ? Math.abs(Math.sin(T * 14)) * 5 : 0);
+        const behind = -54 + Math.sin(T * 2.6) * 12 + 78 * ease(T, mid, mid + 0.6) - 78 * ease(T, mid + 0.8, mid + 1.5);
+        const bx = -110 * (1 - ease(T, 0, 0.9)) + px + behind * (1 - land), by = (-46 + Math.sin(T * 8) * 9) * (1 - land) - 46 * land + 34 * dive;
+        K.bee.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${(Math.sin(T * 8) * 8 * (1 - land)).toFixed(1)}) scale(1.15)`);
         for (const n of [K.w1, K.w2]) n.setAttribute('transform', `scale(1 ${(land < 1 ? 0.5 + 0.5 * Math.abs(Math.sin(T * 60)) : 0.8).toFixed(2)})`);
-        if (once(0.5)) say('bzzz', -30, -56);
-        if (once(0.8)) setFace('surprised', 3.5);
-        if (once(5)) { setFace('happy', 1.3); burst(0, -46, 5, PINK, 'heart', 30, 2); }
+        if (running && every(dt, 9)) puff(...at(px - 8, -2), 1, '#c9c2b6');
+        if (once(0.7)) setFace('surprised', q - 0.1);
+        if (once(q + 1.3)) { setFace('happy', 1.5); burst(px, -46, 9, PINK, 'heart', 40, 2.2); }
       },
-      arms: (T) => { const s = Math.sin(T * 14); return T > 0.9 && T < 4.2 ? [2.5 + Math.sin(T * 22) * 0.4, -2.5 + Math.sin(T * 22) * 0.4, s * 0.7, -s * 0.7] : [0.4, -0.4]; },
-      gaze: (T) => T > 4.2 ? [0, -1.2] : [-1, -0.6],
+      arms: (T) => T > 1 && T < S.q ? panic(T) : T < S.q + 1.2 && T > 1 ? [2.4, -2.4] : [0.4, -0.4],
+      gaze: (T) => T > S.q ? [0, -1.2] : [-1, -0.6],
     },
     // May: waters itself, and it works a little too well
     water: {
-      d: 6, hold: '<g data-k="can" transform="translate(3 -13) rotate(-38)"><path d="M-6 -2 L-17 -9" stroke="#4f8fd6" stroke-width="3"/><path d="M-19.5 -6.5 l4 -6" stroke="#3a74b5" stroke-width="2.4" stroke-linecap="round"/><rect x="-7" y="-9" width="13" height="12" rx="1.6" fill="#4f8fd6" stroke="#3a74b5"/><path d="M6 -7 q7 1 1 9" fill="none" stroke="#3a74b5" stroke-width="1.6"/></g>',
+      d: 6.4, hold: '<g data-k="can" transform="translate(3 -13) rotate(-38)"><path d="M-6 -2 L-17 -9" stroke="#4f8fd6" stroke-width="3"/><path d="M-19.5 -6.5 l4 -6" stroke="#3a74b5" stroke-width="2.4" stroke-linecap="round"/><rect x="-7" y="-9" width="13" height="12" rx="1.6" fill="#4f8fd6" stroke="#3a74b5"/><path d="M6 -7 q7 1 1 9" fill="none" stroke="#3a74b5" stroke-width="1.6"/></g>',
       go(T, dt, once) {
-        const g = 0.62 * ease(T, 2.3, 3.5) * (1 - ease(T, 4.8, 5.4));
-        pose.sy = 1 + g; pose.sx = 1 + g * 0.55;
+        // In three spurts, then back down.
+        const g = (pop(T, 2.4) + pop(T, 3) + pop(T, 3.6)) / 3 * (1 - ease(T, 5.1, 5.8));
+        pose.s = 1 + 1.4 * g;
         if (T > 0.7 && T < 2.3 && every(dt, 40)) { const [hx, hy] = handSpot(); fx(hx - 17 + rand(-3, 3), hy - 9, rand(-14, 10), 30, 0.3, rand(0.8, 1.2), '#5fa3dc', 'drop'); }
-        K.can.setAttribute('opacity', (1 - ease(T, 2.2, 2.5)).toFixed(2));
+        K.can.setAttribute('opacity', (1 - ease(T, 2.1, 2.35)).toFixed(2));
         if (once(0.7)) setFace('happy', 1.6);
-        if (once(2.8)) { setFace('surprised', 1.2); say('!', 0, -74, '#d77fa6', 1.8); }
-        if (once(3.8)) setFace('happy', 1.4);
-        if (T > 2.8 && T < 4.6 && every(dt, 7)) fx(rand(-26, 26), rand(-66, -10), 0, 0, 0.7, rand(1, 1.6), pick(GOLD), 'twinkle');
+        if (once(2.4)) setFace('surprised', 1.6);
+        if (once(4)) setFace('happy', 1.6);
+        if (T > 2.6 && T < 5 && every(dt, 12)) fx(rand(-34, 34) * pose.s / 1.6, rand(-46, -6) * pose.s, 0, 0, 0.7, rand(1, 2), pick(GOLD), 'twinkle');
       },
-      arms: (T, to) => T < 2.4 ? [0.4, -2.55] : T < 4.8 ? [to.L(-8, 8), to.R(8, 8)] : [0.3, -0.3],
-      gaze: (T) => T < 2.6 ? [0.4, -1] : [0, 1],
+      arms: (T, to) => T < 2.4 ? [0.4, -2.55] : T < 4 ? [1.4, -1.4] : T < 5.1 ? [to.L(-8, 8), to.R(8, 8)] : [0.3, -0.3],
+      gaze: (T) => T < 2.4 ? [0.4, -1] : [0, 1],
     },
-    // May: loves me, loves me not…
+    // May: loves me, loves me not… (hearts for yes, a tear for no)
     petals: {
       d: 7.8,
       go(T, dt, once) {
@@ -727,8 +884,8 @@
           const an = i / 6 * TAU, me = i % 2 === 0;
           bodyG.children[i].style.display = 'none';
           emit(...toWorld(Math.cos(an) * 9, -3 + Math.sin(an) * 9), rand(-40, 40), -50, 1.5, 2.4, '#f3a6c8', 'leaf');
-          setFace(me ? 'happy' : 'sad', 0.75);
-          say(i === 5 ? 'not?!' : me ? 'loves me' : 'not', me ? -24 : 22, -46, me ? '#d9435f' : 'currentColor');
+          setFace(me ? 'love' : 'sad', 0.75);
+          if (me) burst(0, -40, 5, PINK, 'heart', 40, 2); else fx(6, -24, 14, -20, 0.5, 1.5, '#5fa3dc', 'drop');
         }
         if (once(5.3)) setFace('sad', 1.1);
         if (once(6.4)) { for (const n of bodyG.children) n.style.display = ''; squashV += 9; setFace('love', 1.4); burst(0, -24, 12, PINK, 'heart', 70, 2.2); }
@@ -741,57 +898,71 @@
       },
     },
 
-    // June: surf's up
+    // June: rides one wave from end to end
     surf: {
-      d: 6, back: '<path data-k="wave" d="M-62 2 Q-34 0 -18 -16 Q2 -46 34 -40 Q52 -35 48 -24 Q38 -34 28 -24 Q20 -12 42 2Z" fill="#5fb3df" stroke="#3d8fbd"/>',
-      front: '<path data-k="swell" d="M-62 2 Q-40 -7 -20 -5 T16 -6 T46 2Z" fill="#8fd0ee" stroke="#5fa9d0" stroke-width=".6"/><g data-k="board"><path d="M-25 -2 Q0 4 28 -5 Q4 8 -22 2Z" fill="#f0913a" stroke="#c46a1c"/><path d="M-14 1 Q4 3 18 -1" stroke="#fff3d6" stroke-width="1.2" fill="none"/></g>',
+      run: true, back: '<path data-k="wave" d="M-62 2 Q-34 0 -18 -16 Q2 -46 34 -40 Q52 -35 48 -24 Q38 -34 28 -24 Q20 -12 42 2Z" fill="#5fb3df" stroke="#3d8fbd"/>',
+      front: '<path data-k="swell" d="M-70 2 Q-40 -9 -14 -7 T26 -6 T56 2Z" fill="#8fd0ee" stroke="#5fa9d0" stroke-width=".6"/><g data-k="board"><path d="M-25 -2 Q0 4 28 -5 Q4 8 -22 2Z" fill="#f0913a" stroke="#c46a1c"/><path d="M-14 1 Q4 3 18 -1" stroke="#fff3d6" stroke-width="1.2" fill="none"/></g>',
+      d() { S.q = 1.1 + trip(320, 3.2, 6); return S.q + 1.4; },
       go(T, dt, once) {
         if (once(0.1)) { shadesGoal = 1; shadesUntil = t + 18; }
-        const on = ease(T, 0.3, 1.1) * (1 - ease(T, 5, 5.6)), u = span(T, 0.9, 5.1) * TAU;
-        pose.x = Math.sin(u) * 44; hopY = (17 + Math.sin(T * 3.5) * 5) * on; pose.r = (Math.sin(T * 2.6) * 0.18 - 0.08) * on;
-        put(K.wave, pose.x - 4, 2, 0, on, 0.8 * on); put(K.swell, pose.x, 2, 0, on, 0.85 * on);
-        put(K.board, pose.x, -hopY + 1, pose.r * 57.3, on, on);
-        if (on > 0.6 && every(dt, 26)) fx(pose.x + rand(-34, 34), -8, rand(-70, 30), rand(-150, -60), 0.45, rand(0.8, 1.5), pick(['#8fd0ee', '#cfeaf7']), 'drop');
-        if (once(1.2)) { setFace('happy', 4); say('cowabunga!', 0, -72); }
+        const q = S.q, mid = 1.1 + (q - 1.1) * 0.5, on = ease(T, 0.3, 1.2) * (1 - ease(T, q, q + 0.5)), px = far * glide(T, 0.9, q, 0.8), air = span(T, mid, mid + 0.9);
+        const jump = hops(T, [[mid, 0.9, 70]]);
+        pose.x = px; hopY = (24 + Math.sin(T * 3.5) * 7) * on + jump;
+        pose.r = (Math.sin(T * 2.6) * 0.16 - 0.1) * on + (air > 0 && air < 1 ? -TAU * ease(air, 0.05, 0.95) : 0); // a full turn off the lip
+        put(K.wave, px - 34, 2, 0, 1.9 * on, 0.85 * on); put(K.swell, px, 2, 0, 1.25 * on, 0.9 * on);
+        put(K.board, px - Math.sin(pose.r) * 21, -20 - hopY + Math.cos(pose.r) * 21, pose.r * 57.3, on, on);
+        if (on > 0.6 && every(dt, 45)) fx(px + rand(-80, 30), -10, rand(-120, 20), rand(-190, -60), 0.5, rand(0.8, 1.7), pick(['#8fd0ee', '#cfeaf7']), 'drop');
+        if (once(1.2)) setFace('happy', q);
+        if (once(mid + 0.9)) { squashV -= 6; burst(px, -20, 18, ['#8fd0ee', '#cfeaf7'], 'drop', 140, 1.4); }
+        if (once(q)) burst(px, -14, 36, ['#8fd0ee', '#cfeaf7', '#5fb3df'], 'drop', 190, 1.7);
       },
       arms: (T) => [1.6 + Math.sin(T * 4) * 0.35, -1.6 + Math.sin(T * 4) * 0.35, 0.35, -0.35],
     },
-    // June: springs a leak
+    // June: springs a leak, goes all over the screen, and has to pump itself back up
     leak: {
-      d: 7,
+      run: true, front: '<g data-k="pump"><path d="M-9 0 H9" stroke="#4a4d55" stroke-width="2.6" stroke-linecap="round"/><path data-k="rod" stroke="#8793a3" stroke-width="1.6"/><path data-k="grip" d="M-7 0 H7" stroke="#23252b" stroke-width="2.8" stroke-linecap="round"/><rect x="-3.6" y="-20" width="7.2" height="20" rx="1.4" fill="#d9434f" stroke="#a92f3a"/><path d="M3 -3 Q14 4 24 -9" fill="none" stroke="#4a4d55" stroke-width="1.8"/></g>',
+      d() {
+        const h = Math.min(tall, 560);
+        S.path = flight([[0, 0], [0.06, 0.4], [0.24, 0.92], [0.42, 0.6], [0.3, 0.2], [0.13, 0.5], [0.38, 1], [0.7, 0.8], [0.66, 0.3], [0.86, 0.14], [0.98, 0.6], [0.82, 0.95], [0.84, 0.4], [1, 0]].map(([u, v]) => [u * far, v * h]));
+        S.q = 1 + Math.min(6, Math.max(3.4, S.path.len / 620)); S.turns = Math.round((S.q - 1) * 1.3); return S.q + 4.2;
+      },
       go(T, dt, once) {
         shadesGoal = 0;
-        if (once(0.5)) { setFace('surprised', 3); say('pffft', 20, -40); }
-        const u = span(T, 1, 3.6), env = Math.sin(u * Math.PI);
-        pose.x = Math.sin(u * TAU * 1.5) * 62 * env; hopY = (54 + Math.sin(u * 17) * 24) * env; pose.r = u < 1 ? TAU * 3 * ease(T, 1, 3.6) : 0;
-        const pumps = [4.5, 5, 5.5].reduce((n, s) => n + ease(T, s, s + 0.25), 0) / 3;
-        const over = pumps >= 1 ? 0.22 * Math.exp(-5 * (T - 5.75)) : 0;
-        pose.sy = 1 - 0.72 * u * (1 - pumps) + over; pose.sx = 1 - 0.25 * u * (1 - pumps) + over;
-        if (T > 0.5 && T < 3.6) { if (T > 1) flail = Math.max(flail, 0.5); if (every(dt, 30)) puff(...toWorld(12, 4), 1, '#b9c6d0'); }
-        if (once(3.6)) setFace('sad', 1.4);
-        for (const s of [4.5, 5, 5.5]) if (once(s)) say('fwoop', s === 5 ? 34 : -34, -30);
-        if (once(5.7)) { setFace('happy', 1.2); squashV += 6; }
+        const q = S.q, u = span(T, 1, q), [px, py] = S.path.at(u);
+        pose.x = px; hopY = py; pose.r = u > 0 && u < 1 ? TAU * S.turns * u : T < 1 ? Math.sin(T * 50) * 0.06 * span(T, 0.4, 1) : 0;
+        const beats = [q + 1.2, q + 1.8, q + 2.4], pumps = beats.reduce((n, s) => n + pop(T, s + 0.15), 0) / 3;
+        pose.s = 1 - 0.62 * u * (1 - pumps) + (T > q + 2.55 ? 0.25 * Math.exp(-4 * (T - q - 2.55)) : 0);
+        const push = beats.reduce((n, s) => n + Math.sin(span(T, s - 0.15, s + 0.3) * Math.PI), 0), top = -36 + 13 * push, shown = ease(T, q + 0.5, q + 0.8) * (1 - ease(T, q + 3, q + 3.4));
+        put(K.pump, far - 32, 0, 0, 1, shown);
+        K.rod.setAttribute('d', `M0 -18 V${top.toFixed(1)}`); K.grip.setAttribute('d', `M-7 ${top.toFixed(1)} H7`);
+        if (once(0.4)) setFace('surprised', q + 0.2);
+        if (T > 0.4 && T < q) { if (T > 1) flail = Math.max(flail, 0.5); if (every(dt, 55)) puff(...toWorld(12 * pose.s, 4), 1, '#b9c6d0'); }
+        if (once(q)) { squashV -= 8; puff(...at(px, -2), 6, '#c9c2b6'); setFace('sad', 1.4); }
+        if (once(q + 2.5)) { setFace('happy', 1.5); burst(px, -22, 8, GOLD, 'twinkle', 60, 1.5); }
       },
-      arms: (T) => T > 3.6 && T < 5.7 ? [1.2, -1.2] : [0.4, -0.4],
+      arms: (T) => T > S.q + 2.5 ? [2.2, -2.2] : [0.5, -0.5],
+      gaze: (T) => T > S.q ? [-1, 0.2] : [0, 0],
     },
-    // June: a sandcastle, for as long as the tide allows
+    // June: a sandcastle, for as long as the tide allows (it comes in from the far end)
     castle: {
-      d: 7.4, front: '<g data-k="fort"><path d="M-22 0 V-16 h4 v3 h4 v-3 h4 v3 h4 v-14 h3 v3 h3 v-3 h3 v3 h3 v-3 h3 v14 h4 v-3 h4 v3 h4 v-3 V0Z" fill="#ecc986" stroke="#c49a52" stroke-linejoin="round"/><path d="M-3 0 V-6 Q1 -11 5 -6 V0Z" fill="#a87a3c"/><path d="M1 -24 V-39" stroke="#8a5a35" stroke-width="1.2"/><path d="M1 -39 l10 3 l-10 4z" fill="#e0524f"/></g><path data-k="tide" d="M0 3 Q-6 -8 6 -14 Q22 -22 28 -12 Q60 -8 90 3Z" fill="#5fb3df" stroke="#3d8fbd"/>',
+      d: 7.6, front: '<g data-k="fort"><path d="M-22 0 V-16 h4 v3 h4 v-3 h4 v3 h4 v-14 h3 v3 h3 v-3 h3 v3 h3 v-3 h3 v14 h4 v-3 h4 v3 h4 v-3 V0Z" fill="#ecc986" stroke="#c49a52" stroke-linejoin="round"/><path d="M-3 0 V-6 Q1 -11 5 -6 V0Z" fill="#a87a3c"/><path d="M1 -24 V-39" stroke="#8a5a35" stroke-width="1.2"/><path d="M1 -39 l10 3 l-10 4z" fill="#e0524f"/></g><path data-k="tide" fill="#5fb3df" stroke="#3d8fbd"/>',
       hold: '<g data-k="spade"><path d="M0 -4 V7" stroke="#8a5a35" stroke-width="1.6"/><path d="M-3 6 H3 V11 Q0 15 -3 11Z" fill="#e0524f" stroke="#a92f3a" stroke-width=".6"/></g>',
       go(T, dt, once) {
         shadesGoal = 0; // so you can see how it feels about this
         const up = (ease(T, 0.6, 1) + ease(T, 1.3, 1.7) + ease(T, 2, 2.4)) / 3, gone = ease(T, 4.4, 5);
-        put(K.fort, 46, 0, 0, 1, 1 - ease(T, 4.8, 5), Math.max(0.01, up * (1 - gone * 0.8)));
+        put(K.fort, 46, 0, 0, 1.15, 1 - ease(T, 4.8, 5), Math.max(0.01, 1.15 * up * (1 - gone * 0.8)));
         K.spade.setAttribute('opacity', (1 - ease(T, 2.4, 2.7)).toFixed(2));
-        const w = ease(T, 3.5, 4.6) * (1 - ease(T, 5, 6.2));
-        put(K.tide, 118 - 100 * w, 1, 0, 1, Math.min(0.9, w * 4));
+        const w = ease(T, 2.7, 4.7) * (1 - ease(T, 5, 6.8)), e = 14 + (far + 90) * (1 - w), z = far + 160; // e: the water's edge
+        K.tide.setAttribute('d', `M${e.toFixed(1)} 3 Q${(e - 8).toFixed(1)} -10 ${(e + 8).toFixed(1)} -19 Q${(e + 26).toFixed(1)} -28 ${(e + 42).toFixed(1)} -15 Q${(e + 60).toFixed(1)} -6 ${(e + 90).toFixed(1)} -9 T${(e + 170).toFixed(1)} -8 ${Math.max(z, e + 200).toFixed(1)} -8 V3Z`);
+        K.tide.setAttribute('opacity', T > 2.7 ? 0.88 : 0);
         if (T < 2.4 && every(dt, 16)) fx(34 + rand(-8, 16), -4, rand(-40, 40), rand(-110, -50), 0.4, rand(0.7, 1.2), '#e2b86c', 'drop');
-        if (once(2.4)) setFace('happy', 1.5);
-        if (once(4.1)) { setFace('surprised', 0.8); say('no no no', 0, -46); }
-        if (once(4.6)) burst(40, -8, 14, ['#5fb3df', '#cfeaf7'], 'drop', 110, 1.3);
-        if (once(4.9)) setFace('sad', 2);
+        if (T > 2.9 && T < 4.6 && every(dt, 40)) fx(e + 8, -18, rand(-90, 10), rand(-100, -20), 0.4, rand(0.8, 1.4), '#cfeaf7', 'drop');
+        if (once(2.4)) setFace('happy', 1.3);
+        if (once(3.7)) setFace('surprised', 1.2);
+        if (once(4.6)) burst(40, -10, 26, ['#5fb3df', '#cfeaf7', '#e2b86c'], 'drop', 150, 1.5);
+        if (once(4.9)) setFace('sad', 2.2);
       },
-      arms: (T) => T < 2.4 ? [0.4, -0.95 + Math.sin(T * 9) * 0.45] : T < 3.9 ? [2.4, -2.4] : T < 4.9 ? [1.4, -1.5 + Math.sin(T * 25) * 0.3] : [0.1, -0.1],
+      arms: (T) => T < 2.4 ? [0.4, -0.95 + Math.sin(T * 9) * 0.45] : T < 3.6 ? [2.4, -2.4] : T < 4.9 ? [1.4, -1.5 + Math.sin(T * 25) * 0.3] : [0.1, -0.1],
       gaze: (T) => T > 4.9 ? [0.6, 1] : [1.2, 0.5],
     },
 
@@ -818,31 +989,39 @@
         if (T < 5.8 && every(dt, 6)) puff(...at(41 + rand(-8, 8), -22), 1, '#b5b5b5');
         const f1 = span(T, 1, 1.9), f2 = span(T, 2.3, 3.2), f3 = span(T, 3.6, 4.7);
         let px = 41, py = -24, r = 0;
-        if (f1 > 0 && f1 < 1) { py -= 130 * f1 * (1 - f1); r = 360 * f1; }
-        if (f2 > 0 && f2 < 1) { py -= 190 * f2 * (1 - f2); r = 720 * f2; }
-        if (f3 > 0) { px = 41 * (1 - f3); py = -24 - 33 * f3 - 270 * f3 * (1 - f3); r = 1080 * f3; } // …onto its own head
+        if (f1 > 0 && f1 < 1) { py -= 200 * f1 * (1 - f1); r = 360 * f1; }
+        if (f2 > 0 && f2 < 1) { py -= 480 * f2 * (1 - f2); r = 720 * f2; }
+        if (f3 > 0) { px = 41 * (1 - f3); py = -24 - 33 * f3 - Math.min(800, tall * 3) * f3 * (1 - f3); r = 1080 * f3; } // …onto its own head
         put(K.patty, px, py, r);
         if (once(0.2)) setFace('happy', 3.5);
         if (once(3.9)) setFace('surprised', 0.8);
-        if (once(4.7)) { squashV -= 10; setFace('oof', 0.8); say('order up!', 0, -72); }
+        if (once(4.7)) { squashV -= 10; setFace('oof', 0.8); }
         if (once(5.5)) setFace('happy', 0.9);
       },
       arms: (T) => [0.5, [1, 2.3, 3.6].some((s) => T > s - 0.1 && T < s + 0.25) ? -2.1 : -1.15 + Math.sin(T * 5) * 0.08],
       gaze: (T) => T > 3.6 ? [0.2, -1.2] : [1.2, (T > 1 && T < 1.9) || (T > 2.3 && T < 3.2) ? -1 : 0.2],
     },
-    // July: a one-firework parade
+    // July: a one-firework parade, end to end, with a show overhead
     parade: {
-      d: 6, hold: '<path d="M0 5 V-32" stroke="#a5703a" stroke-width="1.5"/><g data-k="flag"><path d="M.7 -32 H25 V-16 H.7Z" fill="#fff" stroke="#b9b2a6" stroke-width=".5"/><path d="M.7 -30.8 H25 M.7 -26.2 H25 M.7 -21.6 H25 M.7 -17.2 H25" stroke="#d9434f" stroke-width="2.3"/><rect x=".7" y="-32" width="10" height="8.2" fill="#3a5fae"/><path d="M3 -30 h.1 M6 -30 h.1 M9 -30 h.1 M4.5 -28 h.1 M7.5 -28 h.1 M3 -26 h.1 M6 -26 h.1 M9 -26 h.1" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></g>',
+      run: true, hold: '<path d="M0 5 V-32" stroke="#a5703a" stroke-width="1.5"/><g data-k="flag"><path d="M.7 -32 H25 V-16 H.7Z" fill="#fff" stroke="#b9b2a6" stroke-width=".5"/><path d="M.7 -30.8 H25 M.7 -26.2 H25 M.7 -21.6 H25 M.7 -17.2 H25" stroke="#d9434f" stroke-width="2.3"/><rect x=".7" y="-32" width="10" height="8.2" fill="#3a5fae"/><path d="M3 -30 h.1 M6 -30 h.1 M9 -30 h.1 M4.5 -28 h.1 M7.5 -28 h.1 M3 -26 h.1 M6 -26 h.1 M9 -26 h.1" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></g>',
+      d() { S.q = 0.5 + trip(190, 3.8, 8); S.next = 0.9; S.rise = []; return S.q + 1.4; },
       go(T, dt, once) {
-        if (once(0.3)) setFace('happy', 5.4);
-        const on = T > 0.5 && T < 5.3;
-        pose.x = Math.sin(span(T, 0.5, 5.3) * TAU) * 48;
-        hopY = on ? Math.abs(Math.sin(T * 8)) * 3 : 0;
+        if (once(0.3)) setFace('happy', D);
+        const on = T > 0.5 && T < S.q;
+        pose.x = far * glide(T, 0.5, S.q, 0.4);
+        hopY = on ? Math.abs(Math.sin(T * 8)) * 3 : hops(T, [[S.q + 0.2, 0.45, 18], [S.q + 0.7, 0.4, 10]]);
         K.flag.setAttribute('transform', `skewY(${(Math.sin(T * 7) * 7).toFixed(1)})`);
-        if (on && every(dt, 9)) fx(pose.x + rand(-40, 40), -82, rand(-10, 10), 10, 1.3, rand(0.9, 1.5), pick(['#d9434f', '#f4f1ea', '#4f7fd6']), 'confetti');
-        if (once(1) || once(3)) say('♪', pose.x - 14, -50, '#d9434f', 1.6);
+        if (on && every(dt, 12)) fx(pose.x + rand(-60, 60), -100, rand(-10, 10), 10, 1.5, rand(0.9, 1.6), pick(['#d9434f', '#f4f1ea', '#4f7fd6']), 'confetti');
+        // Rockets go up behind it, and burst.
+        if (T > S.next && T < S.q + 0.3) { S.next = T + rand(0.55, 0.9); S.rise.push({ x: pose.x - rand(-30, 120), h: rand(0.45, 0.95) * Math.min(tall, 330), s: T, c: pick([['#d9434f', '#ff9a9a'], ['#4f8fd6', '#bfe0f5'], GOLD, ['#f4f1ea', '#d9434f', '#4f8fd6']]) }); }
+        S.rise = S.rise.filter((r) => {
+          const p = (T - r.s) / 0.5, h = r.h * (1 - (1 - p) ** 2);
+          if (p < 1) { if (every(dt, 70)) fx(r.x, -h, rand(-8, 8), 30, 0.3, rand(0.7, 1.2), pick(SPARK)); return true; }
+          for (let i = 0; i < 22; i++) { const an = i / 22 * TAU, v = rand(110, 150); fx(r.x, -r.h, Math.cos(an) * v, Math.sin(an) * v - 50, rand(0.7, 1.1), rand(1.2, 1.9), pick(r.c)); }
+          return false;
+        });
       },
-      arms: (T, to) => { const s = Math.sin(T * 8); return T > 0.5 && T < 5.3 ? [to.L(-5, -6), -1, s > 0 ? s * 1.1 : 0, s < 0 ? s * 1.1 : 0] : [0.4, -1]; },
+      arms: (T, to) => { const s = Math.sin(T * 8); return T > 0.5 && T < S.q ? [to.L(-5, -6), -1, s > 0 ? s * 1.1 : 0, s < 0 ? s * 1.1 : 0] : [T > S.q ? 2.4 : 0.4, -1]; },
     },
 
     // August: eats a popsicle too fast
@@ -857,7 +1036,7 @@
         pose.tint = cold > 0.02 ? `sepia(${(0.7 * cold).toFixed(2)}) hue-rotate(${(165 * cold).toFixed(0)}deg) saturate(${(1 + 1.8 * cold).toFixed(2)})` : '';
         pose.x = cold > 0.3 ? Math.sin(T * 75) * 1.1 : 0;
         if (once(0.3)) setFace('tongue', 1.4);
-        if (once(1.8)) { setFace('oof', 2.7); say('brain freeze!', 0, -54, '#4f9fd0'); }
+        if (once(1.8)) { setFace('oof', 2.7); }
         if (cold > 0.5 && every(dt, 7)) fx(rand(-20, 20), rand(-44, -8), 0, 0, 0.6, rand(0.9, 1.5), '#7fc4ea', 'twinkle');
         if (once(4.8)) setFace('tongue', 1); // worth it
       },
@@ -882,21 +1061,30 @@
       arms: (T) => T < 3 ? [2.3, -2.3] : [1.6 + Math.sin(T * 8) * 0.7, -1.6 + Math.sin(T * 8) * 0.7],
       gaze: (T) => T < 3 ? [0, -1.2] : [0, 0],
     },
-    // August: a seagull takes the cherry (the empty hat is so the night cap comes off)
+    // August: a seagull takes the cherry, and has to be chased for it (the empty hat is so the night cap comes off)
     gull: {
-      d: 6.6, hat: ' ', front: '<g data-k="gull"><path data-k="wing" d="M2 -2 Q-4 -18 -17 -19 Q-11 -10 -9 -1Z" fill="#c3ccd8" stroke="#8793a3" stroke-width=".8"/><path d="M-17 3 Q-6 -8 8 -5 Q12 -10 17 -6 Q19 -3 15 -1 Q8 8 -6 5 Q-12 5 -17 3Z" fill="#fbfbf9" stroke="#8793a3" stroke-width=".8"/><path d="M17 -5 l7 2 l-7 2z" fill="#f0a23a" stroke="#c97f1f" stroke-width=".5"/><circle cx="14.5" cy="-5" r="1" fill="#2a2420"/><circle data-k="loot" cx="24" cy="0" r="2.6" fill="#d9434f" stroke="#a92f3a" stroke-width=".5"/></g>',
+      run: true, hat: ' ', front: '<g data-k="gull"><path data-k="wing" d="M2 -2 Q-4 -18 -17 -19 Q-11 -10 -9 -1Z" fill="#c3ccd8" stroke="#8793a3" stroke-width=".8"/><path d="M-17 3 Q-6 -8 8 -5 Q12 -10 17 -6 Q19 -3 15 -1 Q8 8 -6 5 Q-12 5 -17 3Z" fill="#fbfbf9" stroke="#8793a3" stroke-width=".8"/><path d="M17 -5 l7 2 l-7 2z" fill="#f0a23a" stroke="#c97f1f" stroke-width=".5"/><circle cx="14.5" cy="-5" r="1" fill="#2a2420"/></g><circle data-k="loot" r="2.6" fill="#d9434f" stroke="#a92f3a" stroke-width=".5"/>',
+      d() { S.q = 2 + trip(270, 2.6, 5.5); return S.q + 2.4; },
       go(T, dt, once) {
-        const a1 = ease(T, 0.3, 1.8), a2 = ease(T, 1.8, 3.6), cherry = bodyG.querySelector('.bd-cherry');
-        const gx = T < 1.8 ? -150 + 126 * a1 : -24 + 170 * a2, gy = T < 1.8 ? -120 + 81 * a1 : -39 - 95 * a2;
-        put(K.gull, gx, gy, T < 1.8 ? 18 * (1 - a1) : -20 * a2, 1, 1 - ease(T, 3.2, 3.6));
+        const q = S.q, cherry = bodyG.querySelector('.bd-cherry'), a1 = ease(T, 0.2, 1.5), away = ease(T, q, q + 1.4), px = far * glide(T, 2, q, 0.4), running = T > 2 && T < q;
+        pose.x = px; pose.r = running ? 0.14 : 0;
+        const leaps = []; for (let s = 2.5; s < q - 0.7; s += 1.1) leaps.push([s, 0.55, 34]);
+        hopY = hops(T, leaps) || (running ? Math.abs(Math.sin(T * 14)) * 4 : 0);
+        const lead = far * glide(T, 1.5, q - 0.1, 0.4), from = -rear - 70; // it gets a head start
+        const gx = T < 1.5 ? from + (-24 - from) * a1 : -24 + lead + 24 * ease(T, 1.5, 2) + 150 * away;
+        const gy = T < 1.5 ? -Math.min(tall, 230) + (Math.min(tall, 230) - 39) * a1 : -39 - 42 * ease(T, 1.5, 2.1) + Math.sin(T * 4) * 8 * ease(T, 1.5, 2.1) - 150 * away;
+        put(K.gull, gx, gy, T < 1.5 ? 18 * (1 - a1) : -8 - 14 * away, 1.2, 1 - ease(T, q + 1, q + 1.4));
         K.wing.setAttribute('transform', `scale(1 ${Math.cos(T * 15).toFixed(2)})`);
-        K.loot.setAttribute('opacity', T > 1.8 ? 1 : 0);
-        if (once(1.8)) { cherry.style.display = 'none'; setFace('surprised', 1); squashV -= 5; say('hey!', -16, -46); burst(0, -44, 6, SNOW, 'leaf', 60, 1.6); }
-        if (once(2.9)) setFace('sad', 2);
-        if (once(4.9)) { cherry.style.display = ''; squashV += 8; setFace('happy', 1.6); burst(0, -42, 8, GOLD, 'spark', 60, 1.2); say('spare!', 0, -54, '#d9434f'); }
+        const f = span(T, q, q + 0.45); // it laughs, and drops it
+        if (T >= q && !S.from) S.from = [gx + 28, gy];
+        if (f > 0) put(K.loot, S.from[0] + (far - S.from[0]) * f, S.from[1] + (-40 - S.from[1]) * f * f, 0, 1, f < 1 ? 1 : 0); else put(K.loot, gx + 29, gy, 0, 1, T > 1.5 ? 1 : 0);
+        if (once(1.5)) { cherry.style.display = 'none'; setFace('surprised', 1); squashV -= 5; burst(0, -44, 8, SNOW, 'leaf', 70, 1.6); }
+        if (once(2.5)) setFace('oof', Math.max(0.1, q - 2.5));
+        if (once(q)) setFace('surprised', 0.5);
+        if (once(q + 0.45)) { cherry.style.display = ''; squashV -= 7; setFace('happy', 1.9); burst(px, -44, 12, GOLD, 'twinkle', 70, 1.7); }
       },
-      arms: (T) => T > 1.8 && T < 2.9 ? [2.2, -2.4 + Math.sin(T * 24) * 0.4] : T > 4.9 ? [2.2, -2.2] : [0.2, -0.2],
-      gaze: (T) => T < 1.8 ? [-1, -0.6] : T < 3.6 ? [1.2, -1] : [0, 0.8],
+      arms: (T) => { const s = Math.sin(T * 14); return T < 1.5 ? [0.2, -0.2] : T < S.q ? [2.3 + s * 0.3, -2.3 + s * 0.3, s * 0.7, -s * 0.7] : [2.3, -2.3]; },
+      gaze: (T) => T < 1.5 ? [-1, -0.8] : T < S.q ? [1.2, -0.8] : T < S.q + 0.5 ? [0, -1.2] : [0, 0],
     },
 
     // September: back to school
@@ -906,81 +1094,98 @@
       go(T, dt, once) {
         const p = ((T - 0.6) % 1.3) / 0.45, flip = T > 0.6 && T < 4.6 && p > 0 && p < 1 ? Math.cos(p * Math.PI) : 1;
         K.page.setAttribute('transform', `scale(${flip.toFixed(2)} 1)`);
-        if (once(1.2)) say('hmm', 12, -38);
-        if (once(4.8)) { setFace('happy', 1.7); say('aha!', 0, -44, '#c9921a', 1.5); squashV += 6; burst(0, -38, 8, GOLD, 'spark', 70, 1.2); }
+        if (once(4.8)) { setFace('happy', 1.7); squashV += 6; burst(0, -38, 8, GOLD, 'spark', 70, 1.2); }
       },
       arms: (T, to) => T > 4.8 ? [to.L(-9, 12), -2.8] : [to.L(-9, 12), to.R(9, 12)],
       gaze: (T) => T > 4.8 ? [0, -0.6] : [Math.sin(T * 5) * 0.7, 1],
     },
-    // September: dives into a leaf pile
+    // September: takes a run-up and dives into a leaf pile
     pile: {
-      d: 5.8, front: `<g data-k="pile">${leafPile}</g>`,
+      run: 230, d: 6.6, front: `<g data-k="pile">${leafPile}</g>`,
       go(T, dt, once) {
-        const hid = T > 1.45 && T < 3.4, up = pop(T, 0.1);
-        put(K.pile, T > 1.7 && T < 3.3 && Math.sin(T * 5) > 0 ? Math.sin(T * 26) * 2.5 : 0, 1, 0, up, 1, up * (T > 1.45 ? 1 + 0.12 * Math.exp(-5 * (T - 1.45)) : 1));
-        hopY = hops(T, [[0.8, 0.65, 44], [3.4, 0.7, 42]]);
-        pose.sy = hid ? 0.5 : 1;
-        pose.r = T > 3.4 && T < 4.05 ? TAU * ease(T, 3.45, 4.05) : 0;
-        const toss = (n) => { for (let i = 0; i < n; i++) fx(rand(-18, 18), -18, rand(-90, 90), rand(-190, -70), rand(1.2, 2), rand(1.6, 2.6), pick(FALL), 'leaf'); };
-        if (once(0.7)) setFace('happy', 1);
-        if (once(1.45)) toss(16);
-        if (once(2.3)) say('shhh', 0, -36);
-        if (once(3.4)) { toss(26); setFace('happy', 2.3); say('boo!', 0, -70, '#c4661f', 1.6); }
+        const hid = T > 1.95 && T < 3.9, up = pop(T, 0.1), jump = span(T, 1.2, 1.95);
+        put(K.pile, far + (T > 2.2 && T < 3.8 && Math.sin(T * 5) > 0 ? Math.sin(T * 26) * 2.5 : 0), 1, 0, 1.2 * up * (T > 1.95 ? 1 + 0.12 * Math.exp(-5 * (T - 1.95)) : 1) * (1 - 0.7 * ease(T, 3.9, 4.6))); // what's left once it bursts out
+        pose.x = far * (0.45 * ease(T, 0.6, 1.2) * (1 - jump) + jump);
+        hopY = T > 0.6 && T < 1.2 ? Math.abs(Math.sin(T * 14)) * 4 : hops(T, [[1.2, 0.75, 92], [3.9, 0.85, 84]]);
+        pose.s = hid ? 0.55 : 1;
+        pose.r = jump > 0 && jump < 1 ? TAU * jump : T > 3.9 && T < 4.7 ? -TAU * 2 * ease(T, 3.9, 4.7) : 0;
+        const toss = (n) => { for (let i = 0; i < n; i++) fx(far + rand(-22, 22), -18, rand(-130, 130), rand(-250, -80), rand(1.2, 2.2), rand(1.6, 2.8), pick(FALL), 'leaf'); };
+        if (once(0.4)) setFace('happy', 1.6);
+        if (once(1.95)) toss(26);
+        if (once(3.9)) { toss(40); setFace('happy', 2.5); }
+        if (once(4.75)) toss(10);
       },
-      arms: (T) => T > 1.45 && T < 3.4 ? [0.2, -0.2] : [2.5, -2.5],
+      arms: (T) => { const s = Math.sin(T * 14); return T > 1.95 && T < 3.9 ? [0.2, -0.2] : T > 0.6 && T < 1.2 ? [0.4 + s * 0.6, -0.4 + s * 0.6, s * 0.7, -s * 0.7] : [2.5, -2.5]; },
     },
-    // September: football season
+    // September: a field goal from the other end of the bar
     football: {
-      d: 5.8, back: '<path d="M96 0 V-30 M82 -62 V-30 H110 V-62" fill="none" stroke="#e8b92e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      back: '<g data-k="goal"><path d="M0 0 V-38 M-18 -84 V-38 H18 V-84" fill="none" stroke="#e8b92e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>',
       front: '<g data-k="ball"><path d="M-8 0 Q0 -8 8 0 Q0 8 -8 0Z" fill="#8a4b25" stroke="#5f3115" stroke-width=".7"/><path d="M-3 0 H3 M-1.8 -1.3 V1.3 M0 -1.3 V1.3 M1.8 -1.3 V1.3" stroke="#fdfaf1" stroke-width=".7"/></g>',
+      d() { S.hit = 1.35 + trip(520, 1.2, 2.3); S.up = Math.min(tall * 0.75, 90 + far * 0.2, 300) * 4; return S.hit + 3.6; },
       go(T, dt, once) {
-        pose.x = -16 * ease(T, 0.3, 0.9) + 20 * ease(T, 1, 1.35) - 4 * ease(T, 3, 3.6);
-        const p = span(T, 1.35, 2.5);
-        put(K.ball, 15 + 105 * p, -6 - 34 * p - 220 * p * (1 - p), -60 + 900 * p, 1, 1 - span(T, 2.45, 2.6));
-        if (once(1.35)) { puff(...at(15, -3), 5, '#c2b59b'); squashV += 4; setFace('surprised', 1.1); }
-        if (once(2.3)) { setFace('happy', 3.3); confetti(...at(0, -34), 30); say("it's good!", 0, -60, '#c4661f', 1.4); }
-        hopY = hops(T, [[2.4, 0.5, 20], [3, 0.4, 8], [3.5, 0.4, 8], [4, 0.4, 8], [4.5, 0.4, 8]]);
-        pose.r = T > 3 && T < 5 ? Math.sin((T - 3) * Math.PI * 2) * 0.16 : 0;
+        const h = S.hit, p = span(T, 1.35, h);
+        put(K.goal, far - 14, 0, 0, pop(T, 0.1));
+        pose.x = -Math.min(30, rear) * ease(T, 0.3, 0.9) * (1 - ease(T, 1, 1.35)) + 4 * ease(T, 1, 1.35) * (1 - ease(T, h + 2, h + 3));
+        put(K.ball, 15 + (far - 29) * p, -6 - 54 * p - S.up * p * (1 - p), -60 + 360 * (2 + Math.round(h)) * p, 1.15, 1 - span(T, h, h + 0.15));
+        if (p > 0 && p < 1 && every(dt, 30)) fx(15 + (far - 29) * p, -6 - 54 * p - S.up * p * (1 - p), 0, 0, 0.5, rand(0.7, 1.2), '#d9a441', 'twinkle');
+        if (once(1.35)) { puff(...at(15, -3), 6, '#c2b59b'); squashV += 4; setFace('surprised', h - 1.35); }
+        if (once(h)) { setFace('happy', 3.3); confetti(...at(far - 14, -60), 46); confetti(...at(0, -34), 24); }
+        hopY = hops(T, [[h + 0.05, 0.5, 30], [h + 0.7, 0.4, 8], [h + 1.2, 0.4, 8], [h + 1.7, 0.4, 8], [h + 2.2, 0.4, 8]]);
+        pose.r = T > h + 0.7 && T < h + 2.7 ? Math.sin((T - h - 0.7) * Math.PI * 2) * 0.16 : 0;
       },
       arms: (T) => {
-        if (T > 2.3) return T < 3 ? [3, -3] : [1.5 + Math.sin(T * 12), -1.5 + Math.sin(T * 12)];
+        if (T > S.hit) return T < S.hit + 0.7 ? [3, -3] : [1.5 + Math.sin(T * 12), -1.5 + Math.sin(T * 12)];
         return T > 1.1 && T < 1.6 ? [0.9, -0.9, 0.4, -1.4] : [0.9, -0.9];
       },
-      gaze: () => [1.2, -0.3],
+      gaze: (T) => [1.2, T > 1.35 && T < S.hit ? -0.9 : -0.2],
     },
 
     // October: somebody's behind you
     ghost: {
-      d: 6.2, back: '<g data-k="ghost"><path d="M-14 -4 q-9 -6 -7 -13 M14 -4 q9 -6 7 -13" stroke="#a9a9bd" stroke-width="6.6" stroke-linecap="round" fill="none"/><path d="M-14 14 V-8 Q-14 -24 0 -24 Q14 -24 14 -8 V14 Q10 8 7 13 Q3.5 18 0 13 Q-3.5 8 -7 13 Q-10 18 -14 14Z" fill="#f7f7fb" stroke="#a9a9bd"/><path d="M-13 -4 q-9.4 -6 -8 -13 M13 -4 q9.4 -6 8 -13" stroke="#f7f7fb" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="-5" cy="-9" rx="2" ry="3" fill="#2a2420"/><ellipse cx="5" cy="-9" rx="2" ry="3" fill="#2a2420"/><ellipse data-k="mouth" cx="0" cy="0" rx="3" ry="3.6" fill="#2a2420"/></g>',
+      d: 7, back: '<g data-k="ghost"><path d="M-14 -4 q-9 -6 -7 -13 M14 -4 q9 -6 7 -13" stroke="#a9a9bd" stroke-width="6.6" stroke-linecap="round" fill="none"/><path d="M-14 14 V-8 Q-14 -24 0 -24 Q14 -24 14 -8 V14 Q10 8 7 13 Q3.5 18 0 13 Q-3.5 8 -7 13 Q-10 18 -14 14Z" fill="#f7f7fb" stroke="#a9a9bd"/><path d="M-13 -4 q-9.4 -6 -8 -13 M13 -4 q9.4 -6 8 -13" stroke="#f7f7fb" stroke-width="5" stroke-linecap="round" fill="none"/><ellipse cx="-5" cy="-9" rx="2" ry="3" fill="#2a2420"/><ellipse cx="5" cy="-9" rx="2" ry="3" fill="#2a2420"/><ellipse data-k="mouth" cx="0" cy="0" rx="3" ry="3.6" fill="#2a2420"/></g>',
       go(T, dt, once) {
-        const rise = ease(T, 0.4, 2), off = ease(T, 4.4, 6);
-        put(K.ghost, 27 + Math.sin(T * 2) * 3, -20 - 14 * rise - 90 * off, Math.sin(T * 3) * 4, 0.8 + 0.2 * rise, 0.92 * rise * (1 - off));
+        const rise = ease(T, 0.4, 2), off = ease(T, 4.2, 6.8);
+        put(K.ghost, 27 + Math.sin(T * 2) * 3 + far * 0.85 * off, -20 - 14 * rise - Math.min(tall, 320) * off + Math.sin(T * 6) * 14 * off, Math.sin(T * 3) * 4 + 14 * off, (0.8 + 0.2 * rise) * (1 + 0.5 * pop(T, 2.2)), 0.92 * rise * (1 - span(T, 6, 6.8))); // BOO, then off across the screen
         K.mouth.setAttribute('ry', T > 2.2 && T < 3 ? 4.6 : 1.6);
-        if (once(2.2)) { say('BOO!', 30, -74, 'currentColor', 1.9); setFace('surprised', 1.6); flail = 1; squashV -= 4; }
+        if (once(2.2)) { setFace('surprised', 1.6); flail = 1; squashV -= 4; }
         hopY = hops(T, [[2.25, 0.6, 40], [2.9, 0.3, 6]]); pose.x = -18 * ease(T, 2.25, 2.8) * (1 - ease(T, 4.6, 5.4));
-        if (once(3.3)) say('hee hee', 32, -70);
         if (once(3.9)) setFace('happy', 2);
       },
       arms: (T) => T > 2.2 && T < 3 ? [2.6, -2.6] : T > 4.2 ? [0.3, -2.5 + Math.sin(T * 11) * 0.35] : [0.3, -0.3],
       gaze: (T) => T < 2.2 ? [-1, 0] : [1.2, -0.6],
     },
-    // October: a lap on a broomstick
+    // October: a lap of the whole screen on a broomstick, and a landing that needs work
     broom: {
-      d: 6.6, hat: '<path d="M-6.5 -1 Q-3 -13 2 -19 Q7 -21 9 -17 Q5 -17 5 -13 Q5 -6 7 -1Z" fill="#5a4580" stroke="#31244a" stroke-width=".7"/><path d="M-6.3 -2 L-5.4 -5 L5.9 -5 L6.7 -2Z" fill="#f0913a"/><ellipse cx="0" cy="-.6" rx="12" ry="2.2" fill="#5a4580" stroke="#31244a" stroke-width=".7"/>',
+      run: true, hat: '<path d="M-6.5 -1 Q-3 -13 2 -19 Q7 -21 9 -17 Q5 -17 5 -13 Q5 -6 7 -1Z" fill="#5a4580" stroke="#31244a" stroke-width=".7"/><path d="M-6.3 -2 L-5.4 -5 L5.9 -5 L6.7 -2Z" fill="#f0913a"/><ellipse cx="0" cy="-.6" rx="12" ry="2.2" fill="#5a4580" stroke="#31244a" stroke-width=".7"/>',
       front: '<g data-k="broom"><path d="M-18 0 H32" stroke="#8a5a35" stroke-width="2.4" stroke-linecap="round"/><path d="M-17 0 Q-24 -7 -36 -7 L-34 -3 L-38 0 L-34 3 L-36 7 Q-24 7 -17 0Z" fill="#d9a441" stroke="#a5752a" stroke-width=".7"/><path d="M-19 -3 V3" stroke="#a5752a" stroke-width="1.6"/></g>',
-      go(T, dt, once) {
-        const on = ease(T, 0.6, 1.4) * (1 - ease(T, 5.2, 6)), u = span(T, 1, 5.6) * TAU;
-        pose.x = Math.sin(u) * 62; hopY = on * (42 - Math.cos(u * 2) * 16); pose.r = -0.2 * Math.sin(u * 2 + 0.6) * on;
-        const ca = Math.cos(pose.r), sa = Math.sin(pose.r);
-        put(K.broom, pose.x - sa * 15, -20 - hopY + ca * 15, pose.r * 57.3);
-        if (on > 0.2 && every(dt, 26)) fx(pose.x - 34 * ca, -5 - hopY - 34 * sa, 0, 0, rand(0.5, 1), rand(0.9, 1.6), pick(['#b48ae0', '#f0913a', '#ffd34d']), 'twinkle');
-        if (once(0.8)) { setFace('happy', 5); say('wheee!', 0, -66, '#8f5fc4', 1.4); }
+      d() {
+        S.path = flight([[0, 0.02], [0.12, 0.12], [0.5, 0.45], [0.88, 0.8], [0.97, 0.97], [0.8, 1], [0.45, 0.82], [0.12, 0.96], [0.02, 0.76], [0.14, 0.52], [0.42, 0.62], [0.7, 0.5], [0.9, 0.3], [1, 0]].map(([u, v]) => [u * far, v * tall]));
+        S.q = 1 + Math.min(9, Math.max(4.6, S.path.len / 520)); S.way = 1; S.tilt = 0; return S.q + 3;
       },
-      arms: (T, to) => [to.L(-5, 13), to.R(9, 13), 0.5, 0.5],
+      go(T, dt, once) {
+        const q = S.q, v = span(T, 1, q), u = v < 0.15 ? v * v / 0.3 / 0.925 : (v - 0.075) / 0.925; // gets up to speed, and never slows down
+        const [px, py] = S.path.at(u), [nx, ny] = S.path.at(Math.min(1, u + 0.004)), fly = T > 1 && T < q;
+        if (fly && u < 0.99) {
+          S.way += ((nx >= px ? 1 : -1) - S.way) * Math.min(1, dt * 9); // swings round when it turns back
+          S.tilt += (-Math.atan2(ny - py, Math.abs(nx - px) + 0.5) * Math.sign(S.way) * 0.75 - S.tilt) * Math.min(1, dt * 8);
+        }
+        const up = 10 * ease(T, 0.5, 1);
+        pose.x = px; hopY = fly || T <= 1 ? py + up : hops(T, [[q, 0.4, 22], [q + 0.4, 0.25, 8]]); pose.r = fly ? S.tilt : T > q && T < q + 0.4 ? TAU * span(T, q, q + 0.4) : 0;
+        const ca = Math.cos(pose.r), sa = Math.sin(pose.r);
+        if (T < q) put(K.broom, pose.x - sa * 15, -20 - hopY + ca * 15, pose.r * 57.3, Math.abs(S.way) < 0.12 ? 0.12 : S.way, ease(T, 0.2, 0.5), 1);
+        else { const b = span(T, q, q + 0.9); put(K.broom, px - 90 * b, -6 - 190 * b * (1 - b), -540 * b, 1, 1 - ease(T, q + 1.4, q + 2)); }
+        if (fly && every(dt, 70)) fx(px - 34 * S.way * ca, -5 - hopY - 34 * S.way * sa, rand(-10, 10), 0, rand(0.6, 1.4), rand(1, 1.9), pick(['#b48ae0', '#f0913a', '#ffd34d']), 'twinkle');
+        if (once(0.8)) setFace('happy', S.q - 1.7);
+        if (once(q - 0.8)) setFace('surprised', 0.8);
+        if (once(q)) { dizzy = 1.7; squashV -= 12; puff(...at(px, -6), 16, '#b9b2a6'); burst(px, -10, 22, ['#d9a441', '#b48ae0', '#f0913a'], 'spark', 190, 1.5); }
+        if (once(q + 1.8)) setFace('happy', 1.1);
+      },
+      arms: (T, to) => T < S.q ? [to.L(-5, 13), to.R(9, 13), 0.5, 0.5] : T < S.q + 1.7 ? [1.2, -1.2] : [0.4, -2.4],
+      gaze: (T) => T < S.q ? [S.way * 1.2, 0] : [0, 0],
     },
     // October: trick or treat
     candy: {
-      d: 6.2, front: `${CANDY.map((c, i) => `<g data-k="c${i}"><path d="M-3.6 0 l-4 -2.6 v5.2z M3.6 0 l4 -2.6 v5.2z" fill="${c}"/><circle r="3.6" fill="${c}" stroke="#00000030"/><path d="M-1.6 -1.6 q1.6 1.6 0 3.2" stroke="#fff" stroke-width=".9" fill="none" opacity=".7"/></g>`).join('')}<g data-k="big"><path d="M-10 0 l-9 -6 v12z M10 0 l9 -6 v12z" fill="#f29bb0" stroke="#c9506b" stroke-width=".7"/><circle r="10.5" fill="#f7f1e6" stroke="#c9506b"/><path d="M-6 0 a6 6 0 1 1 6 6 a4 4 0 1 1 0 -8" fill="none" stroke="#e0524f" stroke-width="2"/></g>`,
+      d: 6.8, front: `${CANDY.map((c, i) => `<g data-k="c${i}"><path d="M-3.6 0 l-4 -2.6 v5.2z M3.6 0 l4 -2.6 v5.2z" fill="${c}"/><circle r="3.6" fill="${c}" stroke="#00000030"/><path d="M-1.6 -1.6 q1.6 1.6 0 3.2" stroke="#fff" stroke-width=".9" fill="none" opacity=".7"/></g>`).join('')}<g data-k="big"><path d="M-10 0 l-9 -6 v12z M10 0 l9 -6 v12z" fill="#f29bb0" stroke="#c9506b" stroke-width=".7"/><circle r="10.5" fill="#f7f1e6" stroke="#c9506b"/><path d="M-6 0 a6 6 0 1 1 6 6 a4 4 0 1 1 0 -8" fill="none" stroke="#e0524f" stroke-width="2"/></g>`,
       wear: '<path d="M-8 6 Q0 -2 8 6" fill="none" stroke="#3a3a42" stroke-width="1.2" opacity="0"/><path d="M-9 8 H9 L7 20 H-7Z" fill="#5a4580" stroke="#31244a"/><path d="M-3.8 12 l1.6 -2 l1.6 2z M.6 12 l1.6 -2 l1.6 2z M-3.6 14.6 l1.8 1.4 l1.8 -1.4 l1.8 1.4 l1.8 -1.4 q-3.6 5 -7.2 0z" fill="#ffd34d"/>',
       go(T, dt, once) {
         for (let i = 0; i < 5; i++) {
@@ -988,62 +1193,72 @@
           put(K['c' + i], (i % 2 ? 9 : -9) * (1 - p), -110 + 96 * p * p, 300 * p, 1, p > 0 && p < 1 ? 1 : 0);
           if (once(1.5 + i * 0.45)) squashV -= 2.5;
         }
-        const b = span(T, 3.9, 4.5), off = span(T, 4.5, 5); // and the king-size one
-        put(K.big, 34 * off, b < 1 ? -140 + 90 * b * b : -50 + 41 * off * off, 360 * span(T, 4.5, 5.3), 1, b > 0 ? 1 : 0);
-        if (once(0.4)) { setFace('happy', 3.2); say('trick or treat!', 0, -50, '#f0913a'); }
+        const b = span(T, 3.9, 4.5), off = span(T, 4.5, 4.9), roll = 24 * off + (far + 60) * span(T, 4.7, 6.6) ** 1.5; // and the king-size one, which rolls away
+        put(K.big, roll, b < 1 ? -Math.min(tall, 240) + (Math.min(tall, 240) - 50) * b * b : -50 + 39 * off * off, roll / 10.5 * 57.3, 1, b > 0 ? 1 : 0);
+        if (once(0.4)) { setFace('happy', 3.2); }
         if (once(3.8)) setFace('surprised', 0.7);
-        if (once(4.5)) { squashV -= 12; dizzy = 0.7; say('bonk', -20, -48); }
+        if (once(4.5)) { squashV -= 12; dizzy = 0.7; }
         if (once(5.2)) setFace('love', 1);
       },
       arms: (T, to) => [to.L(-9, 10), to.R(9, 10)], gaze: (T) => T < 4.5 ? [0, -1.2] : [1.2, 0.6],
     },
 
-    // November: nobody here but us pizzas
+    // November: nobody here but us pizzas (tiptoes off, freezing whenever it might have been seen)
     disguise: {
-      d: 7, room: 'right', hold: '<path d="M0 6 V-12" stroke="#8a5a35" stroke-width="1.8"/><rect x="-14" y="-36" width="50" height="25" rx="1.5" fill="#fdf6e0" stroke="#8a5a35"/><text x="11" y="-25.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="8.5" fill="#b5342a">EAT MORE</text><text x="11" y="-15.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="9.5" fill="#b5342a">PIZZA</text>',
+      run: 420, hold: '<path d="M0 6 V-12" stroke="#8a5a35" stroke-width="1.8"/><g data-k="sign"><rect x="-25" y="-36" width="50" height="25" rx="1.5" fill="#fdf6e0" stroke="#8a5a35"/><text y="-25.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="8.5" fill="#b5342a">EAT MORE</text><text y="-15.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="9.5" fill="#b5342a">PIZZA</text></g>',
       wear: '<g data-k="mask"><path d="M-6.6 -5 Q-3.2 -7 -.8 -4.8 M6.6 -5 Q3.2 -7 .8 -4.8" stroke="#2a2420" stroke-width="1.8" fill="none"/><circle cx="-3.2" cy="-2" r="3" fill="none" stroke="#2a2420"/><circle cx="3.2" cy="-2" r="3" fill="none" stroke="#2a2420"/><path d="M0 -1.6 Q3.4 2.6 0 3 Q-3.4 2.6 0 -1.6Z" fill="#f0b48a" stroke="#c9835a" stroke-width=".5"/><path d="M0 3.2 Q-3 2 -7 5.6 Q-3 7.4 0 4.8 Q3 7.4 7 5.6 Q3 2 0 3.2Z" fill="#2a2420"/></g>',
+      d: 9.2,
       go(T, dt, once) {
         put(K.mask, 0, -12 * (1 - ease(T, 0.2, 0.6)));
-        if (once(1.2)) say('gob… er, hello', -10, -54);
-        pose.x = 14 * Math.sin(span(T, 2.4, 5.4) * TAU); hopY = T > 2.4 && T < 5.4 ? Math.abs(Math.sin(T * 5)) * 2.5 : 0; // sidles along
-        if (once(5.4)) say('nailed it', -10, -54);
+        put(K.sign, 11, 0, 0, dir, 1, 1); // so the words read the right way round
+        let u = 0; S.step = false;
+        for (const s of [1.6, 3.5, 5.4]) { u += ease(T, s, s + 1.3) / 3; if (T > s && T < s + 1.3) S.step = true; }
+        pose.x = far * u; hopY = S.step ? Math.abs(Math.sin(T * 8)) * 4 : 0; pose.r = S.step ? Math.sin(T * 8) * 0.07 : 0;
+        if (once(2.9) || once(4.8)) { setFace('surprised', 0.6); squashV -= 3; }
+        if (once(7.2)) setFace('wink', 1.6);
       },
-      arms: (T) => { const s = Math.sin(T * 5); return T > 2.4 && T < 5.4 ? [0.4, -1.2, s * 0.35, -s * 0.35] : [0.4, -1.2]; },
-      gaze: (T) => [Math.sin(T * 3.4) > 0 ? 1.5 : -1.5, 0],
+      arms: (T) => { const s = Math.sin(T * 8); return S.step ? [0.8, -1.2, s * 0.6, -s * 0.6] : [0.4, -1.2]; },
+      gaze: (T) => S.step ? [1.2, 0] : [Math.sin(T * 5) > 0 ? 1.5 : -1.5, 0],
     },
     // November: saves room for pie, then doesn't
     pie: {
       d: 7, sit: true, hold: '<g data-k="pie"><path d="M-11 -3 L6 -8 L8 0 L-11 2Z" fill="#d9822b" stroke="#a85f1a" stroke-width=".7"/><path d="M5 -9.5 Q10 -7 9.5 1 L6.5 1.4 Z" fill="#e2b071" stroke="#b98243" stroke-width=".7"/><path d="M-4 -6 q1 -5 5 -3.5 q3 -.5 2 2z" fill="#fdfaf3" stroke="#d9d0bd" stroke-width=".5"/></g>',
       go(T, dt, once) {
         let eaten = 0;
-        for (const s of [0.9, 1.7, 2.5]) { if (once(s)) { setFace('tongue', 0.4); squashV -= 3; burst(10, -20, 5, ['#d9822b', '#e2b071'], 'spark', 40, 0.9); } if (T > s) eaten++; }
+        for (const s of [0.9, 1.7, 2.5]) { if (once(s)) { setFace('tongue', 0.4); burst(10, -20, 5, ['#d9822b', '#e2b071'], 'spark', 40, 0.9); } if (T > s) eaten++; }
         put(K.pie, 0, 0, 0, [1, 0.72, 0.42, 0][eaten]);
-        const fat = (ease(T, 0.9, 1.2) + ease(T, 1.7, 2) + ease(T, 2.5, 2.8)) / 3 * (1 - ease(T, 4.4, 4.6));
-        pose.sx = 1 + 0.42 * fat; pose.sy = 1 + 0.1 * fat;
-        if (once(2.9)) setFace('happy', 1.2);
-        if (once(4.1)) setFace('oof', 0.35);
-        if (once(4.45)) { setFace('surprised', 0.9); say('BURP', 12, -42, '#b5652a', 1.8); puff(...at(6, -22), 8, '#cdbb9a'); squashV += 9; }
-        if (once(5.4)) { setFace('wink', 1.3); say('’scuse me', 0, -42); }
+        const full = (ease(T, 0.9, 1.2) + ease(T, 1.7, 2) + ease(T, 2.5, 2.8)) / 3 * (1 - ease(T, 4.45, 4.75));
+        pose.s = 1 + 0.75 * full; // all of it gets bigger, not just the middle
+        if (once(2.9)) setFace('happy', 1.1);
+        if (once(4)) setFace('oof', 0.45);
+        pose.x = T > 4 && T < 4.45 ? Math.sin(T * 60) * 1.2 : 0;
+        hopY = hops(T, [[4.45, 0.6, 46]]); // the burp gives it some lift
+        if (once(4.45)) { setFace('surprised', 0.7); puff(...at(8, -26), 22, '#cdbb9a'); }
+        if (once(5.05)) squashV -= 6;
+        if (once(5.4)) setFace('wink', 1.3);
       },
-      arms: (T, to) => T < 2.7 ? [0.4, [0.9, 1.7, 2.5].some((s) => T > s - 0.3 && T < s + 0.15) ? to.R(8, 1) : to.R(13, 6)] : [to.L(-5, 6) + Math.sin(T * 5) * 0.12, to.R(5, 6) - Math.sin(T * 5) * 0.12],
+      arms: (T, to) => T < 2.7 ? [0.4, [0.9, 1.7, 2.5].some((s) => T > s - 0.3 && T < s + 0.15) ? to.R(8, 1) : to.R(13, 6)] : T > 4.4 && T < 5.1 ? [2.2, -2.2] : [to.L(-5, 6) + Math.sin(T * 5) * 0.12, to.R(5, 6) - Math.sin(T * 5) * 0.12],
     },
-    // November: chased by the cutlery
+    // November: chased down the bar by the cutlery, until it's had enough
     fork: {
-      d: 6.8, front: '<g data-k="chase"><g data-k="fk"><path d="M0 0 V-20 M-5 -34 V-25 Q-5 -20 0 -20 Q5 -20 5 -25 V-34 M0 -34 V-20" fill="none" stroke="#98a1ae" stroke-width="2.4" stroke-linecap="round"/></g><g data-k="kn"><path d="M0 0 V-14" stroke="#6b4a2b" stroke-width="3.4" stroke-linecap="round"/><path d="M-2 -14 V-35 Q5 -30 3 -14Z" fill="#c3cad4" stroke="#8793a3" stroke-width=".7"/></g></g>',
+      run: true, front: '<g data-k="chase"><g data-k="fk"><path d="M0 0 V-20 M-5 -34 V-25 Q-5 -20 0 -20 Q5 -20 5 -25 V-34 M0 -34 V-20" fill="none" stroke="#98a1ae" stroke-width="2.4" stroke-linecap="round"/></g><g data-k="kn"><path d="M0 0 V-14" stroke="#6b4a2b" stroke-width="3.4" stroke-linecap="round"/><path d="M-2 -14 V-35 Q5 -30 3 -14Z" fill="#c3cad4" stroke="#8793a3" stroke-width=".7"/></g></g>',
+      d() { S.q = 1 + trip(280, 2.6, 5.5); S.flee = S.q + 1.5; S.out = S.flee + trip(600, 0.9, 1.9); return S.out + 0.7; },
       go(T, dt, once) {
-        // Out and back, with the cutlery close behind, until it's had enough.
-        const run = (v) => Math.sin(span(v, 1, 4.4) * TAU) * 50, running = T > 1 && T < 4.4, s = Math.sin(T * 16), c = Math.cos(T * 16);
-        pose.x = run(T);
-        put(K.chase, -70 + 22 * ease(T, 0, 0.8) + run(T - 0.22) - 70 * ease(T, 5, 5.9), 0, 0, 1, 1 - ease(T, 5.5, 5.9));
-        put(K.fk, 0, -Math.abs(s) * 6, 8 * s); put(K.kn, 14, -Math.abs(c) * 6, -8 * s);
-        pose.r = running ? Math.sign(run(T + 0.02) - pose.x) * 0.16 : 0;
-        hopY = running ? Math.abs(Math.sin(T * 14)) * 5 : hops(T, [[4.8, 0.45, 16]]);
-        if (once(0.7)) { setFace('surprised', 3.6); say('eep!', 0, -46); }
-        if (once(4.85)) { setFace('oof', 0.9); say('GOBBLE!', 0, -54, '#c0392b', 2); squashV += 12; }
-        tailGoal = T > 4.7 && T < 6 ? 1.6 : 0;
-        if (once(5.9)) setFace('happy', 0.9);
+        const { q, flee, out } = S, running = T > 1 && T < q, px = far * glide(T, 1, q, 0.4), back = span(T, flee, out), s = Math.sin(T * 16), c = Math.cos(T * 16), still = T > q + 0.5 && T < flee ? 0.15 : 1;
+        const cx = T < flee ? -56 - (rear + 60) * (1 - ease(T, 0, 0.9)) + far * glide(T, 1.1, q + 0.2, 0.4) + Math.sin(T * 3) * 7 * still : far - 56 - (far + rear + 30) * back ** 1.3;
+        put(K.chase, cx, 0, T > flee ? -10 : 8 * still, 1.15);
+        put(K.fk, -8, -Math.abs(s) * 8 * still, 8 * s * still); put(K.kn, 8, -Math.abs(c) * 8 * still, -8 * s * still);
+        pose.x = px; pose.r = running ? 0.16 : 0;
+        hopY = running ? hops(T, [[1 + (q - 1) * 0.5, 0.55, 40]]) || Math.abs(Math.sin(T * 14)) * 5 : hops(T, [[flee, 0.35, 14]]);
+        pose.s = 1 + 0.9 * pop(T, q + 0.8) * (1 - ease(T, out - 0.2, out + 0.4)); // puffs itself up
+        tailGoal = T > q + 0.7 && T < out ? 1.6 : 0;
+        if (running && every(dt, 10)) puff(...at(px - 8, -2), 1, '#c9c2b6');
+        if (once(0.7)) setFace('surprised', q);
+        if (once(q + 0.5)) setFace('oof', out - q - 0.4);
+        if (once(flee)) { puff(...at(px - 20, -20), 8, '#c9c2b6'); flail = 0.4; }
+        if (once(out)) setFace('happy', 0.9);
       },
-      arms: (T) => { const s = Math.sin(T * 14); return T > 1 && T < 4.4 ? [2.5 + s * 0.4, -2.5 + s * 0.4, s * 0.7, -s * 0.7] : T > 4.7 && T < 5.8 ? [2.1, -2.1] : [0.4, -0.4]; },
+      arms: (T) => T > 1 && T < S.q ? panic(T) : T > S.q + 0.7 && T < S.out ? [2.1 + Math.sin(T * 20) * 0.15, -2.1 + Math.sin(T * 20) * 0.15] : [0.4, -0.4],
       gaze: () => [-1.2, 0],
     },
 
@@ -1053,7 +1268,7 @@
       wear: '<path d="M-7 4.6 Q-3 5.6 0 4.2 Q3 5.6 7 4.6 Q8.5 11 4.4 13.4 Q2 17 0 17 Q-2 17 -4.4 13.4 Q-8.5 11 -7 4.6Z M-1.6 6.6 Q0 8.4 1.6 6.6Z" fill="#fdfcf8" stroke="#cfc9bb" stroke-width=".6" fill-rule="evenodd"/>',
       go(T, dt, once) {
         for (const s of [1, 1.7, 2.4]) if (once(s)) { say('HO', (s - 1.7) * 34, -56, '#d9434f', 1.8); squashV -= 6; setFace('happy', 0.9); }
-        pose.sx = 1 + (T > 0.9 && T < 3.1 ? Math.abs(Math.sin(T * 13)) * 0.09 : 0);
+        pose.s = 1 + (T > 0.9 && T < 3.1 ? Math.abs(Math.sin(T * 13)) * 0.12 : 0);
         if (every(dt, 14)) fx(rand(-44, 44), -78, rand(-8, 8), rand(20, 40), 1.5, rand(1, 1.7), pick(SNOW), 'snow');
         if (once(3.5)) setFace('wink', 1.5);
       },
@@ -1072,29 +1287,45 @@
         for (let i = 1; i <= 8; i++) z += ` L${(42 + sway * i / 8 + (i % 2 ? 5 : -5)).toFixed(1)} ${(-14 - h * i / 8).toFixed(1)}`;
         K.coil.setAttribute('d', z);
         if (once(0.9)) setFace('love', 1.3);
-        if (once(2.3)) { setFace('surprised', 1.2); confetti(...at(42, -22), 34); say('boing!', 42, -84, '#4f8fd6', 1.5); flail = 0.8; }
+        if (once(2.3)) { setFace('surprised', 1.2); confetti(...at(42, -22), 34); flail = 0.8; }
         hopY = hops(T, [[2.35, 0.55, 26], [4.1, 0.4, 10], [4.6, 0.4, 10]]); pose.x = -12 * ease(T, 2.35, 2.9) * (1 - ease(T, 5, 5.8));
         if (once(3.6)) setFace('happy', 2.6);
       },
       arms: (T) => T < 2.2 ? [0.5, -1.4 + Math.sin(T * 14) * 0.15] : T < 4.1 ? [2, -2] : [2.4 + Math.sin(T * 14) * 0.3, -2.4 - Math.sin(T * 14) * 0.3],
       gaze: (T) => [1.2, T > 2.3 ? -0.5 : 0.4],
     },
-    // December: sledding, with one good bump
+    // December: sleds from a hill at one end to a snowbank at the other
     sled: {
-      d: 6.2, back: '<path data-k="hill" d="M-62 3 Q-58 -2 -30 -1 H18 Q34 -2 44 -12 Q50 -15 52 -2 H104 Q110 -1 112 3Z" fill="#eef4fb" stroke="#b9c9dc"/>',
-      front: '<g data-k="sled"><path d="M-21 0 H17 Q26 0 25 -9" fill="none" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/><path d="M-13 0 V-6 M10 0 V-6" stroke="#6b4a2b" stroke-width="1.8"/><rect x="-20" y="-9" width="38" height="3.6" rx="1.5" fill="#d9434f" stroke="#a92f3a" stroke-width=".7"/></g>',
-      go(T, dt, once) {
-        const on = ease(T, 0.2, 0.7) * (1 - ease(T, 5.4, 5.9)), go = span(T, 1.3, 2.7);
-        pose.x = -34 * ease(T, 0.6, 1.3) + 118 * go * go - 84 * ease(T, 3.7, 5.3);
-        const air = span(T, 2.16, 2.85), jump = 136 * air * (1 - air), tilt = air > 0 && air < 1 ? -0.4 * Math.cos(air * Math.PI) : 0;
-        hopY = 8 * on + jump; pose.r = tilt;
-        put(K.hill, 0, 0, 0, 1, on); put(K.sled, pose.x - Math.sin(tilt) * 20, -jump, tilt * 57.3, 1, on);
-        if (T > 1.4 && T < 2.2 && every(dt, 45)) fx(pose.x - 20, -3, rand(-90, -20), rand(-90, -20), 0.5, rand(0.8, 1.5), pick(SNOW));
-        if (once(1.3)) { setFace('happy', 0.9); say('wheee!', 0, -56, '#2e7a44', 1.4); }
-        if (once(2.25)) setFace('surprised', 0.6);
-        if (once(2.85)) { burst(84, -4, 22, SNOW, 'spark', 130); squashV -= 9; setFace('happy', 2.6); }
+      run: true, back: '<path data-k="snow" fill="#eef4fb" stroke="#b9c9dc"/>',
+      wear: '<path data-k="cap" d="M-9 0 Q-7 -6 -2 -6 Q1 -9 5 -6 Q9 -4 9 0Z" fill="#f4f6fa" stroke="#b9c6d6"/>',
+      front: '<g data-k="sled"><path d="M-21 0 H17 Q26 0 25 -9" fill="none" stroke="#6b4a2b" stroke-width="2" stroke-linecap="round"/><path d="M-13 0 V-6 M10 0 V-6" stroke="#6b4a2b" stroke-width="1.8"/><rect x="-20" y="-9" width="38" height="3.6" rx="1.5" fill="#d9434f" stroke="#a92f3a" stroke-width=".7"/></g><path data-k="bank" d="M-46 3 Q-40 -10 -28 -14 Q-20 -30 -4 -25 Q12 -36 24 -20 Q40 -16 48 3Z" fill="#f4f8fd" stroke="#b9c9dc"/>',
+      d() {
+        S.q = 1.9 + trip(430, 2.1, 4.6); S.ramp = far * 0.62; S.lip = 28; S.jump = 290;
+        const top = Math.min(110, far * 0.22, tall * 0.4), run = Math.min(460, far * 0.42), roll = (v) => v * v * (3 - 2 * v);
+        S.h = (s) => (s < -70 || s > run ? 0 : s < 0 ? top * roll((s + 70) / 70) : top * (1 - roll(s / run))) + ramp(s);
+        K.snow.setAttribute('d', land(S.h, -80, far + 70));
+        return S.q + 3.1;
       },
-      arms: (T) => T > 1.3 && T < 3 ? [2.6, -2.6, -0.8, -0.8] : [0.9, -0.9, -0.5, -0.5],
+      go(T, dt, once) {
+        const q = S.q, on = ease(T, 0.2, 1.3) * (1 - ease(T, q + 2.2, q + 2.9)), seat = 8 * ease(T, 0.2, 0.7) * (1 - ease(T, q, q + 0.1));
+        put(K.snow, 0, 1, 0, 1, on, Math.max(0.01, on));
+        const go = span(T, 1.9, q), px = far * (0.45 * go * go + 0.55 * go) * (go > 0 ? Math.min(1, go * 5 + 0.1) : 0);
+        ride(dt, px);
+        const spin = S.air ? Math.sin(S.airP * Math.PI) * -0.5 : 0;
+        pose.x = px; hopY = S.y * on + seat; pose.r = T < q ? S.tilt + spin : 0;
+        if (T < q) put(K.sled, px - Math.sin(pose.r) * 28, -20 - hopY + Math.cos(pose.r) * 28, pose.r * 57.3, 1, ease(T, 0.2, 0.7));
+        else { const b = span(T, q, q + 0.8); put(K.sled, far - 70 * b, -150 * b * (1 - b), -360 * b, 1, 1 - ease(T, q + 1.8, q + 2.4)); }
+        put(K.bank, far + 6, 1, 0, T < q ? on : on * (1 + 0.15 * Math.exp(-6 * (T - q))));
+        put(K.cap, 0, -15, 0, 1, T > q && T < q + 1.6 ? 1 : 0);
+        if (go > 0.05 && T < q && !S.air && every(dt, 60)) fx(px - 20, -S.y - 3, rand(-130, -20), rand(-90, -20), 0.5, rand(0.8, 1.6), pick(SNOW));
+        if (S.landed) { S.landed = false; squashV -= 8; burst(px, -4, 18, SNOW, 'spark', 120, 1.5); setFace('happy', 3); }
+        if (once(1.8)) setFace('happy', 4);
+        if (once(q - 0.35)) setFace('surprised', 0.5);
+        if (once(q)) { burst(far, -18, 50, SNOW, 'spark', 220, 2); squashV -= 12; dizzy = 0.8; }
+        if (T > q + 1.3 && T < q + 1.6) pose.x += Math.sin(T * 60) * 1.5; // shakes it off
+        if (once(q + 1.6)) { burst(far, -44, 18, SNOW, 'spark', 120, 1.4); setFace('happy', 1.5); }
+      },
+      arms: (T) => T > 1.9 && T < S.q ? [2.6 + Math.sin(T * 12) * 0.15, -2.6 + Math.sin(T * 12) * 0.15, -0.8, -0.8] : T > S.q + 1.5 ? [2.3, -2.3] : T > S.q ? [1.3, -1.3] : [0.9, -0.9, -0.5, -0.5],
       gaze: () => [1.2, 0],
     },
   };
@@ -1105,13 +1336,19 @@
     trick = TRICKS[name] || null;
     resetPose();
     if (!trick && !had) return;
+    const W = document.documentElement.clientWidth, EDGE = 34;
     originX = x;
-    dir = trick?.room === 'right' || x <= window.innerWidth / 2 ? 1 : -1;
+    dir = x <= W / 2 ? 1 : -1;
+    const end = dir > 0 ? W - EDGE : EDGE;
+    far = Math.max(60, (end - x) * dir); rear = Math.max(0, dir > 0 ? x - 16 : W - 16 - x); tall = Math.max(90, base() - 70);
+    if (trick?.run > 1) far = Math.min(far, trick.run);
     sceneBack.innerHTML = trick?.back || ''; sceneFront.innerHTML = trick?.front || '';
-    wearG.innerHTML = trick?.wear || ''; holdG.innerHTML = trick?.hold || ''; trickHat.innerHTML = trick?.hat || '';
-    arms[dir > 0 ? 1 : 0].append(holdG);
-    K = {};
+    wearG.innerHTML = trick?.wear || ''; trickHat.innerHTML = trick?.hat || '';
+    holdG.innerHTML = trick?.hold || ''; holdG2.innerHTML = trick?.hold2 || '';
+    arms[dir > 0 ? 1 : 0].append(holdG); arms[dir > 0 ? 0 : 1].append(holdG2);
+    K = {}; S = {};
     for (const g of [sceneBack, sceneFront, wearG, holdG]) for (const n of g.querySelectorAll('[data-k]')) K[n.dataset.k] = n;
+    if (trick) D = typeof trick.d === 'function' ? trick.d() : trick.d;
   }
   /** Arms and legs for the current trick, mirrored when the scene is. */
   function trickLimbs(usual) {
@@ -1156,12 +1393,18 @@
   function begin(step) {
     // Month specials only for the character that has them.
     if (SPECIALS.includes(step.do) && !(ch.special || []).includes(step.do === 'unshades' ? 'shades' : step.do)) step = sitFor();
+    // Anything that crosses the bar needs a run-up on a narrow screen: start from the nearer end.
+    const W = window.innerWidth, nearEnd = x <= W / 2 ? 34 : W - 34;
+    if (TRICKS[step.do]?.run === true && W < 700 && !step.ready && Math.abs(nearEnd - x) > 20) {
+      plan.unshift({ ...step, ready: true });
+      step = { do: 'walk', x: nearEnd };
+    }
     act = step.do; actT = 0; turn = 0; twirl = 0; hopY = 0; emitT = 0;
     actDur = step.d || 2;
     dress(act);
     svg.classList.remove('bd-glow', 'bd-twinkle');
     const stand = () => { sitGoal = 0; leanGoal = 0; };
-    if (trick) { actDur = trick.d; sitGoal = trick.sit ? 1 : 0; leanGoal = 0; swingUntil = 0; if (face === 'sleep') setFace('normal'); return; }
+    if (trick) { actDur = D; sitGoal = trick.sit ? 1 : 0; leanGoal = 0; swingUntil = 0; if (face === 'sleep') setFace('normal'); return; }
     switch (act) {
       case 'sit':
         sitGoal = 1; leanGoal = (Math.random() < 0.5 ? -1 : 1) * rand(0.18, 0.26);
@@ -1220,7 +1463,11 @@
     if (trick) {
       trick.go(actT, dt, once);
       x = Math.min(Math.max(originX + dir * pose.x, 16), window.innerWidth - 16);
-      if (actT > actDur) advance();
+      if (actT > actDur) {
+        const free = nearestFree(x); // not left standing on a button
+        if (trick.run && Math.abs(free - x) > 2) plan.unshift({ do: 'walk', x: free });
+        advance();
+      }
     } else switch (act) {
       case 'walk':
         if (sit < 0.2) {
@@ -1599,7 +1846,7 @@
     const shake = mode === 'calm' && act === 'launch' ? Math.sin(t * 70) * 0.9 : 0;
     const spin = turn > 0 ? Math.max(0.08, Math.abs(Math.cos(turn * Math.PI)))
       : twirl > 0 ? Math.max(0.08, Math.abs(Math.cos(twirl * Math.PI * 2))) : 1;
-    const sy = (1 + squash * 0.06 + breathe) * pose.sy, sx = (1 - squash * 0.04 - breathe * 0.5) * spin * pose.sx;
+    const sy = (1 + squash * 0.06 + breathe) * pose.s, sx = (1 - squash * 0.04 - breathe * 0.5) * spin * pose.s;
     svg.style.transform = `translate(${(x - 40 + shake).toFixed(1)}px, ${(y - 40 + bob).toFixed(1)}px)`;
     root.setAttribute('transform', `rotate(${(a * 180 / Math.PI).toFixed(2)}) translate(0 20) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(0 -20)`);
     bodyG.style.filter = pose.tint;
@@ -1608,7 +1855,8 @@
       const spot = `translate(${(originX - x).toFixed(1)} ${(base() - y).toFixed(1)}) scale(${dir} 1)`;
       sceneBack.setAttribute('transform', spot); sceneFront.setAttribute('transform', spot);
       holdG.setAttribute('transform', `translate(0 ${ARM}) rotate(${(-(limb[dir > 0 ? 1 : 0] + a) * 180 / Math.PI).toFixed(1)}) scale(${dir} 1)`);
-      for (const g of [sceneBack, sceneFront, wearG, holdG, trickHat]) g.setAttribute('opacity', shown);
+      holdG2.setAttribute('transform', `translate(0 ${ARM}) rotate(${(-(limb[dir > 0 ? 0 : 1] + a) * 180 / Math.PI).toFixed(1)}) scale(${dir} 1)`);
+      for (const g of [sceneBack, sceneFront, wearG, holdG, holdG2, trickHat]) g.setAttribute('opacity', shown);
     }
     const deg = (v) => (v * 180 / Math.PI).toFixed(1);
     arms[0].setAttribute('transform', `translate(${-ch.shoulders} ${ch.shoulderY}) rotate(${deg(limb[0])})`);

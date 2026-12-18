@@ -3,6 +3,15 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.3
+Polish for the little buddy's monthly tricks:
+- New for January: hat on, goggles down, and it skis the length of the bar with skis and poles, bumps, flags and a backflip
+- Tricks use the whole bar, and some the whole screen. It starts where it's standing and heads for the far end: skating, the kite, the boat, the thundercloud, the bee, surfing, the leak, the parade, the seagull, the cutlery and sledding
+- The broomstick does a lap of the whole screen before it crashes. The rainbow spans the bar, and it climbs over it into the pot of gold
+- It keeps its proportions when it grows or shrinks (the flower, the turkey, the beach ball, the snowman)
+- No more speech in the tricks, except HO HO HO and the EAT MORE PIZZA sign
+- On a phone it walks to the nearer end first, so there's room to cross
+
 ## 1.38.2
 The little buddy has 36 new tricks, three for every month on top of what it already did:
 - January: a snowball that comes back down, ice skating, melting in the sun
