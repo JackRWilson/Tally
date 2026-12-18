@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.7
+- Keyboard shortcuts with more than one key combination (like Redo) list them one under the other, clear of the text beside them
+
 ## 1.38.6
 - Auto time works without the "m": "Dentist 10a", "Dinner 6:30 p", "Gym 2-4p". Words that only start with a or p are left alone ("10 people", "5 animals"), and so are "Room 4a" and "2 a day"
 

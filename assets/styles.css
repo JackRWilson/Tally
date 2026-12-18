@@ -839,7 +839,8 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .shortcuts td { padding: 5px 0; vertical-align: top; border-bottom: 1px solid var(--grid); }
 .shortcuts .or { color: var(--text-dim); font-size: 11px; padding: 0 2px; }
 .shortcuts tr:last-child td { border-bottom: 0; }
-.shortcuts td:first-child { width: 210px; white-space: nowrap; color: var(--text-dim); }
+.shortcuts td:first-child { width: 210px; padding-right: 14px; white-space: nowrap; color: var(--text-dim); }
+.shortcuts .combo + .combo { margin-top: 4px; } /* several ways to do it: one under the other */
 kbd {
   display: inline-block; min-width: 20px; padding: 1px 6px; text-align: center;
   font: 700 11px/16px var(--font); color: var(--text); font-variant-emoji: text;
