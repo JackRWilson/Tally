@@ -1057,14 +1057,44 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-paper:not(.colored).editing { border-top-color: var(--accent); }
 .page-text {
   tab-size: 4;
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: 28px 40px 16px; outline: none; cursor: text;
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; /* a wide table scrolls sideways */
+  padding: 20px 40px 16px; outline: none; cursor: text;
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65;
 }
-.page-text::first-line { font-size: 22px; font-weight: 700; line-height: 1.6; }
+.page-text > .rt-seg:first-child::first-line { font-size: 22px; font-weight: 700; line-height: 1.6; }
 .page-text, .sticky .note-text { scrollbar-width: thin; }
-.page-paper .note-star { right: 18px; } /* clear of the scroll bar */
-.page-text.empty::before { content: attr(data-placeholder); color: var(--text-dim); pointer-events: none; }
+.page-paper .note-star { top: 7px; right: 14px; } /* clear of the scroll bar */
+.page-text.empty::before {
+  content: attr(data-placeholder); color: var(--text-dim); pointer-events: none;
+  position: absolute; font-size: 22px; font-weight: 700; line-height: 1.6;
+}
+
+/* Formatting buttons over an open note */
+.fmt-tools {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  padding: 6px 52px 6px 34px; border-bottom: 1px solid var(--grid);
+}
+.fmt-btn {
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 30px; height: 28px; padding: 0 6px;
+  border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 14px/1 var(--font); cursor: pointer;
+}
+.fmt-btn:hover { background: var(--hover); }
+.fmt-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.fmt-btn svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fmt-btn circle { fill: currentColor; stroke: none; }
+.fmt-serif { font-family: Georgia, serif; }
+.fmt-menu::after { content: ""; margin-left: 5px; border: 3.5px solid transparent; border-top-color: var(--text-dim); border-bottom: 0; }
+.fmt-size { min-width: 46px; text-align: left; font-size: 13px; }
+.fmt-ink { font-weight: 700; line-height: 15px; border-bottom: 3px solid var(--fmt-ink, var(--text)); padding: 0 1px; }
+.fmt-marker svg { margin-top: -4px; }
+.fmt-bar { position: absolute; left: 7px; bottom: 4px; width: 16px; height: 3px; background: var(--fmt-mark, var(--text-dim)); }
+.fmt-gap { width: 1px; height: 18px; margin: 0 5px; background: var(--day-border); }
+.folder-menu > button.on::after { content: "✓"; float: right; color: var(--accent); font-weight: 700; }
+.fmt-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; padding: 4px 8px 8px; }
+.fmt-grid button { aspect-ratio: 1; padding: 0; border: 1px solid var(--day-border); border-radius: 3px; background: var(--row-bg); cursor: pointer; }
+.fmt-grid button.on { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.fmt-line { height: 1px; margin: 4px 8px; background: var(--grid); }
+.fmt-hint { padding: 6px 8px 4px; font-size: 11.5px; color: var(--text-dim); }
 .page-paper .note-foot { padding: 0 12px 8px 40px; cursor: default; }
 .page-paper .note-del { opacity: 1; }
 

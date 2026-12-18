@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.38.7'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.39.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -3129,7 +3129,8 @@
       class: 'note-text ' + cls, contenteditable: 'plaintext-only', spellcheck: 'true',
       role: 'textbox', 'aria-multiline': 'true', 'aria-label': label,
     });
-    t.textContent = n.text;
+    if (cls === 'page-text') t.tally = TallyRich.mount(t, TallyRich.forNote(n)); // full notes take formatting
+    else t.textContent = n.text;
     wireWritingHelp(t);
     wireNoteClicks(t);
     t.addEventListener('input', queueDecor);
@@ -3166,6 +3167,12 @@
     return card;
   }
 
+  function tileBody(n, rest) {
+    const b = el('div', { class: 'note-text page-tile-body' });
+    if (n.rich) { b.classList.add('rt-view'); TallyRich.render(b, TallyRich.body(TallyRich.forNote(n))); }
+    else b.textContent = rest.join('\n').trim();
+    return b;
+  }
   /** A full note shows as a page in the list; click it to open it. */
   function pageTile(n, showFolder, big) {
     const color = noteColor(n);
@@ -3177,7 +3184,7 @@
     noteStar(n),
     el('div', { class: 'page-tile-title' }, noteTitle(n) || 'Untitled'),
     // The whole text is here (clipped), so the search can light up any of it.
-    el('div', { class: 'note-text page-tile-body' }, rest.join('\n').trim()),
+    tileBody(n, rest),
     el('div', { class: 'note-foot' },
       showFolder && n.folder ? el('span', { class: 'note-folder' }, folderPath(n.folder)) : null, dateEl(n), noteMenuBtn(n), noteDelBtn(n), noteTagDot(n)));
     tile.addEventListener('click', () => openPageNote(n.id));
@@ -3215,7 +3222,7 @@
     });
   }
 
-  /** An open full note: a whole page of plain text. */
+  /** An open full note: a whole page of text, with its formatting buttons on top. */
   function pageEditor(n) {
     const color = noteColor(n);
     const text = noteText(n, 'page-text', 'Note');
@@ -3223,27 +3230,185 @@
     const date = dateEl(n);
     const paper = el('article', { class: 'page-paper' + (color ? ' colored' : ''), dataset: { id: n.id }, style: color ? `--nc:${color}` : '' },
       noteStar(n),
+      formatBar(text),
       text,
       el('div', { class: 'note-foot' }, date, noteMenuBtn(n), noteDelBtn(n), noteTagDot(n)));
     wireEditing(text, paper, n, date, () => closePage());
     if (n.text === '') text.classList.add('empty');
-    text.addEventListener('input', () => text.classList.toggle('empty', !text.textContent));
+    text.addEventListener('input', () => text.classList.toggle('empty', !text.textContent && !text.querySelector('table')));
     return paper;
+  }
+
+  // ----- Formatting buttons over an open note -----
+  // [name, the color stored in the note, the shade shown in this theme (rich.css)]
+  const INKS = [['Red', '#d6453d', 'red'], ['Orange', '#c26a12', 'orange'], ['Gold', '#a07a00', 'gold'], ['Green', '#2f8a4c', 'green'],
+    ['Teal', '#12869a', 'teal'], ['Blue', '#2f6fd0', 'blue'], ['Purple', '#7d55c7', 'purple'], ['Pink', '#c2448c', 'pink'], ['Gray', '#7a7a7a', 'gray']];
+  const MARKERS = [['Yellow', '#ffd400'], ['Green', '#5fd068'], ['Blue', '#4fb3ff'], ['Pink', '#ff6fb5'], ['Orange', '#ff9a3c'], ['Purple', '#a98bff']];
+  const TEXT_SIZES = [[2, 'Small'], [3, 'Normal'], [4, 'Large'], [5, 'Larger'], [6, 'Huge']];
+  const fmtSvg = (d) => `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">${d}</svg>`;
+  let refreshFormatBar = null; // the open note's, so the buttons follow the cursor
+  document.addEventListener('selectionchange', () => { if (refreshFormatBar) refreshFormatBar(); });
+
+  function formatBar(text) {
+    const ed = text.tally;
+    const run = (fn) => () => {
+      if (document.activeElement !== text) {
+        // Nothing picked yet: work at the end of the note.
+        const s = TallyRich.selection(text), all = TallyRich.scopes(text), last = all.length - 1;
+        TallyRich.select(text, ...(s ? [s.a, s.f] : [[last, all[last].textContent.length]]));
+      }
+      fn();
+      refresh();
+    };
+    const btn = (title, inner, fn, cls = '') => {
+      const b = el('button', { type: 'button', class: 'fmt-btn ' + cls, title, 'aria-label': title, onclick: fn });
+      b.innerHTML = inner;
+      return b;
+    };
+    const toggle = (title, inner, cmd, cls) => btn(title, inner, run(() => ed.format(cmd)), cls);
+    const gap = () => el('span', { class: 'fmt-gap' });
+    const menuBtn = (title, inner, open, cls = '') => { const b = btn(title, inner, () => run(() => open(b))(), 'fmt-menu ' + cls); return b; };
+
+    const size = menuBtn('Text size', '<span class="fmt-size">Normal</span>', (b) => {
+      const now = ed.look().z;
+      popMenu(b, 'fmt-size', TEXT_SIZES.map(([z, name]) => {
+        const it = fmtItem(name, () => ed.size(z), now === z);
+        it.firstChild.style.fontSize = { 2: '12px', 3: '14px', 4: '17px', 5: '21px', 6: '26px' }[z];
+        return it;
+      }));
+    });
+    const bold = toggle('Bold (Ctrl+B)', '<b>B</b>', 'bold'), ital = toggle('Italic (Ctrl+I)', '<i>I</i>', 'italic', 'fmt-serif');
+    const under = toggle('Underline (Ctrl+U)', '<u>U</u>', 'underline'), strike = toggle('Strikethrough (Ctrl+Shift+X)', '<s>S</s>', 'strikeThrough');
+    const ink = menuBtn('Text color', '<span class="fmt-ink">A</span>', (b) => {
+      const now = ed.look().c;
+      popMenu(b, 'fmt-ink', [el('div', { class: 'folder-menu-label' }, 'Text color'),
+        fmtSwatches(INKS.map(([name, hex, v]) => [name, hex, `var(--ink-${v})`]), now, 'Automatic', ed.color)]);
+    });
+    const mark = menuBtn('Highlight', fmtSvg('<path d="m9 14.5 7.8-9.3a1.6 1.6 0 0 1 2.3-.2l.9.8a1.6 1.6 0 0 1 .1 2.3L12 17z"/><path d="m9 14.5 3 2.5-1.6 1.6-3.9.4z"/>') + '<span class="fmt-bar"></span>', (b) => {
+      const now = ed.look().h;
+      popMenu(b, 'fmt-mark', [el('div', { class: 'folder-menu-label' }, 'Highlight'),
+        fmtSwatches(MARKERS.map(([name, hex]) => [name, hex, hex]), now, 'No highlight', ed.highlight)]);
+    }, 'fmt-marker');
+    const table = menuBtn('Table', fmtSvg('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.2 4.5v15M14.8 4.5v15"/>'), (b) => {
+      const cell = ed.look().table;
+      popMenu(b, 'fmt-table', cell ? tableMenu(cell) : [tablePicker()]);
+    });
+    const bar = el('div', { class: 'fmt-tools', role: 'toolbar', 'aria-label': 'Formatting' },
+      size, gap(), bold, ital, under, strike, gap(), ink, mark, gap(),
+      btn('Bullets', fmtSvg('<path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><circle cx="4.7" cy="6.5" r="1.2"/><circle cx="4.7" cy="12" r="1.2"/><circle cx="4.7" cy="17.5" r="1.2"/>'), run(() => toggleList(text, '•'))),
+      btn('Checklist', fmtSvg('<rect x="3.5" y="4" width="6" height="6" rx="1"/><path d="m4.9 7 1.2 1.2 2-2.4M13 7h7.5M13 17h7.5"/><rect x="3.5" y="14" width="6" height="6" rx="1"/>'), run(() => toggleList(text, '☐'))),
+      table, gap(),
+      btn('Clear formatting', fmtSvg('<path d="M6 5h12M12 5l-2.2 11M7.5 19.5h5"/><path d="m16 15 4.5 4.5M20.5 15 16 19.5"/>'), run(() => ed.clear())));
+    bar.addEventListener('mousedown', (e) => e.preventDefault()); // the cursor stays in the note
+
+    function fmtItem(label, fn, on, cls) {
+      return el('button', { type: 'button', role: 'menuitem', class: (cls || '') + (on ? ' on' : ''), onclick: () => { hideFolderMenu(); run(fn)(); } }, el('span', {}, label));
+    }
+    /** Colors to pick from; null takes the color off. */
+    function fmtSwatches(colors, now, noneTitle, pick) {
+      const keep = TallyRich.selection(text); // the color window takes the focus
+      const choose = (c) => { hideFolderMenu(); run(() => pick(c))(); };
+      const custom = now && !colors.some((c) => c[1] === now);
+      const input = el('input', { type: 'color', value: now || colors[0][1], 'aria-label': 'Any color' });
+      input.addEventListener('change', () => { if (keep) TallyRich.select(text, keep.a, keep.f); choose(input.value); });
+      input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== text) text.dispatchEvent(new FocusEvent('blur')); }, 0));
+      return el('div', { class: 'folder-swatches' },
+        el('button', { type: 'button', class: 'swatch none' + (now ? '' : ' on'), title: noneTitle, 'aria-label': noneTitle, onclick: () => choose(null) }),
+        ...colors.map(([name, hex, shown]) => el('button', {
+          type: 'button', class: 'swatch' + (now === hex ? ' on' : ''), style: `--sw:${shown}`, title: name, 'aria-label': name, onclick: () => choose(hex),
+        })),
+        el('label', { class: 'swatch swatch-custom' + (custom ? ' on' : ''), title: 'Any color', style: custom ? `--sw:${now}` : '' }, input));
+    }
+    /** Point at how many rows and columns, like in Word. */
+    function tablePicker() {
+      const COLS = 8, ROWS = 8, label = el('div', { class: 'folder-menu-label' }, 'Insert table');
+      const grid = el('div', { class: 'fmt-grid' });
+      const light = (r, c) => {
+        label.textContent = r ? `${r} row${r === 1 ? '' : 's'} × ${c} column${c === 1 ? '' : 's'}` : 'Insert table';
+        [...grid.children].forEach((b, i) => b.classList.toggle('on', Math.floor(i / COLS) < r && i % COLS < c));
+      };
+      for (let r = 1; r <= ROWS; r++) {
+        for (let c = 1; c <= COLS; c++) {
+          const b = el('button', { type: 'button', 'aria-label': `${r} by ${c}`, onclick: () => { hideFolderMenu(); run(() => ed.addTable(r, c))(); } });
+          b.addEventListener('mouseenter', () => light(r, c));
+          b.addEventListener('focus', () => light(r, c));
+          grid.append(b);
+        }
+      }
+      grid.addEventListener('mouseleave', () => light(0, 0));
+      return el('div', {}, label, grid);
+    }
+    function tableMenu(cell) {
+      const op = (label, name, cls, on) => fmtItem(label, () => ed.table(name), on, cls);
+      const line = () => el('div', { class: 'fmt-line' });
+      return [op('Insert row above', 'rowAbove'), op('Insert row below', 'rowBelow'), op('Insert column left', 'colLeft'), op('Insert column right', 'colRight'), line(),
+        op('Header row', 'head', '', cell.head), op('Even out sizes', 'even'), line(),
+        op('Delete row', 'delRow', 'danger'), op('Delete column', 'delCol', 'danger'), op('Delete table', 'del', 'danger'),
+        el('div', { class: 'fmt-hint' }, 'Drag a line in the table to resize it.')];
+    }
+
+    const refresh = refreshFormatBar = () => {
+      if (!text.isConnected) { if (refreshFormatBar === refresh) refreshFormatBar = null; return; }
+      const here = document.activeElement === text;
+      if (!here && !folderMenu.hidden) return;
+      const k = here ? ed.look() : { z: 3 };
+      for (const [b, on] of [[bold, k.b], [ital, k.i], [under, k.u], [strike, k.s], [table, k.table]]) {
+        b.classList.toggle('on', !!on);
+        if (b !== table) b.setAttribute('aria-pressed', String(!!on));
+      }
+      size.querySelector('.fmt-size').textContent = (TEXT_SIZES.find((s) => s[0] === k.z) || ['', 'Normal'])[1];
+      const shade = INKS.find((c) => c[1] === k.c);
+      bar.style.setProperty('--fmt-ink', shade ? `var(--ink-${shade[2]})` : k.c || 'var(--text)');
+      bar.style.setProperty('--fmt-mark', k.h || 'var(--text-dim)');
+    };
+    return bar;
+  }
+
+  /** Bullets or checkboxes on the selected lines, or off if they all have them. */
+  function toggleList(text, mark) {
+    const s = TallyRich.selection(text);
+    if (!s) return;
+    const one = s.lo[0] === s.hi[0];
+    const zone = TallyRich.scopes(text)[s.f[0]];
+    let a = one ? s.lo[1] : s.f[1], b = one ? s.hi[1] : s.f[1];
+    const all = zone.textContent, lines = [];
+    for (let at = lineAt(all, a).start; at <= b; ) {
+      const l = lineAt(all, at);
+      lines.push(l);
+      at = l.end + 1;
+      if (l.end >= all.length) break;
+    }
+    const want = isBox(mark), has = (l) => { const m = BULLET_LINE.exec(l.text); return m && isBox(m[2]) === want; };
+    const off = lines.every(has), many = lines.length > 1;
+    for (const l of lines.reverse()) {
+      if (many && !l.text.trim()) continue;
+      const m = BULLET_LINE.exec(l.text), old = m ? m[0].length : 0, depth = m ? m[1].length : 0;
+      const put = off ? '' : has(l) ? m[0] : listPrefix(depth, mark);
+      if (m && put === m[0]) continue;
+      replaceText(zone, l.start, l.start + old, put);
+      const shift = put.length - old;
+      if (l.start <= a) a = Math.max(l.start, a + shift);
+      b = Math.max(l.start, b + shift);
+    }
+    selectOffsets(TallyRich.scopes(text)[s.f[0]], a, b);
   }
 
   /** Typing saves as you go; leaving the note makes it one undo step. A sticky
       left empty disappears; a new full note left empty too. */
   function wireEditing(text, card, n, date, onRemoved) {
-    let before = null, startText = '';
+    let before = null, startText = '', held = false;
+    const stamp = (x) => JSON.stringify([x.text, x.rich]);
     text.addEventListener('focus', () => {
+      if (held) { held = false; return; } // back from picking a color
       before = JSON.stringify(state);
-      startText = (noteById(n.id) || n).text;
+      startText = stamp(noteById(n.id) || n);
       card.classList.add('editing');
     });
     text.addEventListener('input', () => {
       const item = noteById(n.id);
       if (!item) return;
-      item.text = text.innerText.replace(/\n$/, '');
+      if (text.tally) TallyRich.store(item, TallyRich.read(text));
+      else item.text = text.innerText.replace(/\n$/, '');
       item.updated = new Date().toISOString();
       date.textContent = noteDate(item.updated);
       clearTimeout(noteSaveTimer);
@@ -3251,13 +3416,16 @@
       noteSaveTimer = setTimeout(persist, 400);
       if (ns.q) { clearTimeout(nsPaintTimer); nsPaintTimer = setTimeout(paintNotesSearch, 150); }
     });
-    text.addEventListener('blur', () => {
+    text.addEventListener('blur', (e) => {
+      if (e.relatedTarget && e.relatedTarget.closest('.folder-menu')) { held = true; return; }
+      held = false;
       card.classList.remove('editing');
       clearTimeout(noteSaveTimer);
       const item = noteById(n.id);
       if (!item) return;
       const fresh = freshNote === n.id;
       if (fresh) freshNote = null;
+      if (item.rich) TallyRich.store(item, TallyRich.trim(TallyRich.clean(item.rich)));
       item.text = item.text.replace(/\s+$/, '');
       if (!item.text.trim() && (fresh || item.kind !== 'page')) {
         // A new one goes as if it was never made.
@@ -3270,7 +3438,7 @@
         onRemoved();
         return;
       }
-      if (item.text !== startText && !fresh) {
+      if (stamp(item) !== startText && !fresh) {
         undoStack.push(before);
         if (undoStack.length > 100) undoStack.shift();
         redoStack.length = 0;
@@ -3312,11 +3480,8 @@
     if (t && !ns.q) {
       t.focus();
       // Caret at the end, ready to keep writing.
-      const r = document.createRange();
-      r.selectNodeContents(t);
-      r.collapse(false);
-      getSelection().removeAllRanges();
-      getSelection().addRange(r);
+      const all = TallyRich.scopes(t), last = all.length - 1;
+      TallyRich.select(t, [last, all[last].textContent.length]);
     }
   }
   function closePage() {
@@ -3427,6 +3592,8 @@
 
   // ----- Folder menu (⋯) -----
   const folderMenu = $('#folder-menu');
+  // Picking from a formatting menu leaves the cursor in the note (the color window needs its click).
+  folderMenu.addEventListener('mousedown', (e) => { if (/^fmt/.test(folderMenu.dataset.key || '') && !e.target.closest('input, label')) e.preventDefault(); });
   function showFolderMenu(f, anchor) {
     const item = (label, fn, cls) => el('button', { type: 'button', role: 'menuitem', class: cls || '', onclick: () => { hideFolderMenu(); fn(); } }, label);
     const picker = el('input', { type: 'color', value: f.color || '#6fb3d9', 'aria-label': 'Any color' });
@@ -3462,7 +3629,7 @@
   }
   function hideFolderMenu() { folderMenu.hidden = true; delete folderMenu.dataset.key; }
   document.addEventListener('mousedown', (e) => {
-    if (!folderMenu.hidden && !e.target.closest('.folder-menu, .folder-more, .note-tag, #notes-sort-btn')) hideFolderMenu();
+    if (!folderMenu.hidden && !e.target.closest('.folder-menu, .folder-more, .note-tag, #notes-sort-btn, .fmt-menu')) hideFolderMenu();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !folderMenu.hidden) { e.stopImmediatePropagation(); hideFolderMenu(); }
@@ -3563,7 +3730,9 @@
   /** Swap in the finished word, then a line break (a real newline character:
       insertText with "\n" would make <div>s), then the next line's start. */
   function newLine(el, from, pos, word, next) {
+    const ed = el.closest('.note-text').tally, look = word && ed && ed.nextLook();
     if (word) replaceText(el, from, pos, word);
+    if (look) ed.setLook(look);
     document.execCommand('insertLineBreak');
     if (next) document.execCommand('insertText', false, next);
   }
@@ -3594,9 +3763,10 @@
     if (end > bar && !text.closest('dialog')) window.scrollBy(0, end - bar + line);
   }
 
-  function wireWritingHelp(text) {
-    text.addEventListener('input', () => showCaret(text));
-    text.addEventListener('beforeinput', (e) => {
+  function wireWritingHelp(root) {
+    root.addEventListener('input', () => showCaret(root));
+    root.addEventListener('beforeinput', (e) => {
+      const text = TallyRich.scope(root); // a full note is made of blocks and table cells: the one being typed in
       if (e.inputType !== 'insertText' || !e.data || e.isComposing || !getSelection().isCollapsed) return;
       const pos = caretOffset(text);
       if (pos == null) return;
@@ -3618,12 +3788,19 @@
       }
       if (/^[\s.,!?;:)]$/.test(e.data)) {
         const fixed = fixWord(all, line.start, pos);
-        if (fixed) { e.preventDefault(); replaceText(text, pos - fixed.len, pos, fixed.word + e.data); }
+        const look = fixed && root.tally && root.tally.nextLook(); // bold just switched off, say: it stays off
+        if (fixed) e.preventDefault();
+        if (look) {
+          replaceText(text, pos - fixed.len, pos, fixed.word);
+          root.tally.setLook(look);
+          document.execCommand('insertText', false, e.data);
+        } else if (fixed) replaceText(text, pos - fixed.len, pos, fixed.word + e.data);
       }
     });
 
-    text.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    root.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const text = TallyRich.scope(root);
       const sel = getSelection();
       if (e.key === 'Enter') {
         e.preventDefault(); // always a plain newline character, never a <br>
@@ -3686,8 +3863,10 @@
     const pos = caretOffset(text);
     if (!item || pos == null) return;
     const all = text.textContent;
-    const first = all.slice(0, pos).replace(/\s+$/, '');
-    const second = all.slice(pos).replace(/^[ \t]*\n+/, '').replace(/\s+$/, '');
+    const cut = text.tally && (TallyRich.split(TallyRich.read(text), TallyRich.selection(text).f) || []); // nothing inside a table
+    const a = cut && cut[0] && TallyRich.trim(cut[0]), b = cut && cut[0] && TallyRich.trim(cut[1], true);
+    const first = cut ? (a ? TallyRich.plain(a) : '') : all.slice(0, pos).replace(/\s+$/, '');
+    const second = cut ? (b ? TallyRich.plain(b) : '') : all.slice(pos).replace(/^[ \t]*\n+/, '').replace(/\s+$/, '');
     if (!first.trim() || !second.trim()) {
       toast(`Put the cursor where the ${item.kind === 'page' ? 'note' : 'sticky'} should split, then press Ctrl+Shift+−`);
       return;
@@ -3700,6 +3879,7 @@
     mutate(() => {
       const it = noteById(id);
       it.text = first;
+      if (a) { TallyRich.store(it, a); TallyRich.store(part, b); }
       it.updated = now;
       state.notes.items.push(part);
     }, part.kind === 'page' ? 'Split into 2 notes' : 'Split into 2 stickies');
@@ -3819,7 +3999,8 @@
 
   // ----- Download as Markdown -----
   /** Bullets and checklists as Markdown lists. */
-  const noteMarkdown = (n) => n.text.split('\n').map((line) => line
+  const noteMarkdown = (n, noTitle) => (n.rich ? TallyRich.toMarkdown(noTitle ? TallyRich.body(TallyRich.forNote(n)) : TallyRich.forNote(n))
+    : noTitle ? n.text.split('\n').slice(1).join('\n') : n.text).split('\n').map((line) => line
     .replace(/^(\t*)☐ /, (m, t) => '  '.repeat(t.length) + '- [ ] ')
     .replace(/^(\t*)☑ /, (m, t) => '  '.repeat(t.length) + '- [x] ')
     .replace(/^(\t*)[•◦▪] /, (m, t) => '  '.repeat(t.length) + '- ')).join('\n');
@@ -3838,7 +4019,7 @@
       if (!notes.length) return;
       out.push(`# ${title}`, '');
       for (const n of notes.slice().sort(newest)) {
-        out.push(n.kind === 'page' ? `## ${noteTitle(n) || 'Untitled'}\n\n${noteMarkdown({ text: n.text.split('\n').slice(1).join('\n') }).trim()}` : noteMarkdown(n), '', '---', '');
+        out.push(n.kind === 'page' ? `## ${noteTitle(n) || 'Untitled'}\n\n${noteMarkdown(n, true).trim()}` : noteMarkdown(n), '', '---', '');
       }
     };
     if (!folderIds) write('Unfiled', state.notes.items.filter((n) => !n.folder));
@@ -3865,11 +4046,13 @@
     return null;
   }
   const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+[^\s<>".,;:!?)\]'"]/g;
+  /** A formatted note's blocks and cells, each its own stretch of text; a plain note is one. */
+  const noteZones = (t) => { const z = TallyRich.scopes(t); return z.length ? z : [t]; };
   function paintDecor() {
     const hl = window.CSS && CSS.highlights;
     if (!hl) return;
     const done = [], links = [], heads = [];
-    for (const t of document.querySelectorAll('#notes-grid .note-text, #quick-text')) {
+    for (const t of [...document.querySelectorAll('#notes-grid .note-text, #quick-text')].flatMap(noteZones)) {
       const all = t.textContent;
       const add = (list, a, b) => { const r = rangeIn(t, a, b); if (r) list.push(r); };
       for (const m of all.matchAll(/^\t*☑ (.*)$/gm)) add(done, m.index + m[0].length - m[1].length, m.index + m[0].length);
@@ -3901,8 +4084,10 @@
     return r.toString().length;
   }
   /** Clicks inside note text: a checkbox ticks; Ctrl+click on a link opens it. */
-  function wireNoteClicks(text) {
-    text.addEventListener('click', (e) => {
+  function wireNoteClicks(root) {
+    root.addEventListener('click', (e) => {
+      const zones = TallyRich.scopes(root), text = zones.length ? zones.find((z) => z.contains(e.target)) : root;
+      if (!text) return;
       const all = text.textContent;
       if (e.ctrlKey || e.metaKey) {
         const pos = offsetAtPoint(text, e.clientX, e.clientY);
@@ -4028,16 +4213,10 @@
     const count = $('#ns-count');
     if (!ns.q) { count.textContent = ''; ns.idx = -1; return; }
     const re = notesRegex(true);
-    for (const t of $('#notes-grid').querySelectorAll('.note-text')) {
-      const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        for (const m of node.data.matchAll(re)) {
-          if (!m[0]) continue;
-          const r = new Range();
-          r.setStart(node, m.index);
-          r.setEnd(node, m.index + m[0].length);
-          ns.ranges.push(r);
-        }
+    for (const t of [...$('#notes-grid').querySelectorAll('.note-text')].flatMap(noteZones)) {
+      for (const m of t.textContent.matchAll(re)) {
+        const r = m[0] && rangeIn(t, m.index, m.index + m[0].length);
+        if (r) ns.ranges.push(r);
       }
     }
     if (ns.idx >= ns.ranges.length) ns.idx = ns.ranges.length - 1;

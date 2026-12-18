@@ -338,6 +338,23 @@
     openId = id; openFresh = fresh;
     const n = openNoteItem();
     $('#note-text').value = n.text || '';
+    // A note with formatting (made on the computer) shows it here, and typing keeps it.
+    $('#note-text').hidden = !!n.rich;
+    $('#note-rich-box').hidden = !n.rich;
+    $('#note-rich-box').replaceChildren();
+    if (n.rich) {
+      const box = el('div', { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', autocapitalize: 'sentences' });
+      $('#note-rich-box').append(box);
+      TallyRich.mount(box, TallyRich.forNote(n));
+      box.addEventListener('input', () => {
+        const it = openNoteItem();
+        if (!it) return;
+        TallyRich.store(it, TallyRich.read(box));
+        it.updated = new Date().toISOString();
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(save, 400);
+      });
+    }
     renderNoteBar();
     $('#note-sheet').showModal();
     document.activeElement.blur();
@@ -377,7 +394,7 @@
     if (n) {
       // A new sticky left empty isn't kept.
       if (openFresh && !(n.text || '').trim()) state.notes.items = state.notes.items.filter((x) => x !== n);
-      else if (n.text !== $('#note-text').value) { n.text = $('#note-text').value; n.updated = new Date().toISOString(); }
+      else if (!$('#note-text').hidden && n.text !== $('#note-text').value) { n.text = $('#note-text').value; n.updated = new Date().toISOString(); }
       save();
     }
     render();

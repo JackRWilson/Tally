@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="Tally">
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="stylesheet" href="assets/styles.css">
+  <link rel="stylesheet" href="assets/rich.css">
   <script>
     // Phones get the phone page (add ?desktop to stay on this one).
     try {
@@ -507,6 +508,18 @@
         </table>
       </section>
       <section class="settings-section">
+        <h3>Formatting a full note</h3>
+        <table class="shortcuts">
+          <tr><td><kbd>Ctrl</kbd> + <kbd>B</kbd></td><td>Bold</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>I</kbd></td><td>Italic</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>U</kbd></td><td>Underline</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>X</kbd></td><td>Strikethrough</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></td><td>Paste without its formatting</td></tr>
+          <tr><td><div class="combo"><kbd>Tab</kbd></div><div class="combo"><kbd>Shift</kbd> + <kbd>Tab</kbd></div></td><td>In a table: next or previous cell. Tab in the last cell adds a row</td></tr>
+          <tr><td>Drag a table line</td><td>Make a column wider or a row taller</td></tr>
+        </table>
+      </section>
+      <section class="settings-section">
         <h3>Bullets</h3>
         <table class="shortcuts">
           <tr><td><kbd>-</kbd> then <kbd>Space</kbd></td><td>Start a bullet (at the start of a line)</td></tr>
@@ -623,6 +636,7 @@
   <script src="assets/buddy.js"></script>
   <script src="assets/holidays.js"></script>
   <script src="assets/tour.js"></script>
+  <script src="assets/rich.js"></script>
   <script src="assets/app.js"></script>
 </body>
 

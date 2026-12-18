@@ -45,6 +45,7 @@ Tally then opens full screen like an app, works offline, and syncs whenever it's
 
 ### Notes
 - **Stickies** for quick thoughts and **full notes** for longer writing.
+- **Formatting in full notes:** bold, italic, underline, strikethrough, text sizes and colors, highlights, and tables with columns and rows you can drag to size. Paste from Word, Google Docs or Excel and it comes along.
 - **Folders:** nested, renamable and colored. Notes outside a folder show under **Unfiled**.
 - **Stars, tags, colors and sorting**, plus automatic bullets and checklists, autocorrect, links and headings.
 - **Quick Sticky:** press `Q` on the calendar to jot a note without leaving it.
@@ -198,6 +199,7 @@ Personal data is never committed: spreadsheets, `assets/import-data.js`, `backup
 | `quick.html` | The Quick Sticky window (hotkey) |
 | `assets/app.js`, `assets/mobile.js` | Computer and phone app logic |
 | `assets/core.js` | Shared date, repeat and time-parsing helpers |
+| `assets/rich.js`, `assets/rich.css` | Formatting and tables in full notes |
 | `assets/sync.js` | Three-way merge sync between devices |
 | `assets/cloud.js` | Google sign-in and syncing through Supabase |
 | `assets/tour.js` | The first-time tour |

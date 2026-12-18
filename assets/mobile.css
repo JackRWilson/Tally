@@ -265,6 +265,11 @@ dialog.sheet.full[open] { display: flex; }
   flex: 1; width: 100%; border: 0; resize: none; outline: none; background: none; padding: 14px 0;
   font-size: 19px; line-height: 1.45;
 }
+#note-rich-box { flex: 1; min-height: 0; display: flex; }
+#note-rich-box .rich {
+  flex: 1; min-width: 0; overflow: auto; outline: none; padding: 14px 0; font-size: 17px; line-height: 1.45; tab-size: 4;
+  -webkit-user-select: text; user-select: text;
+}
 #task-notes {
   display: block; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 10px;
   background: var(--bg); resize: none; outline: none; line-height: 1.4; min-height: 84px;

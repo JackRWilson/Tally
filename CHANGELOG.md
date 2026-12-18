@@ -3,6 +3,15 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.39.0
+Formatting in full notes, with a row of buttons over the open note:
+- Bold, italic, underline and strikethrough (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Shift+X)
+- Text sizes, text colors and highlights, readable in light and dark
+- Tables: pick the size, then add or delete rows and columns, switch the header row, and drag any line to resize. Tab moves between cells and adds a row at the end
+- Buttons for bullets and checklists, and one that clears formatting
+- Pasting from Word, Google Docs, Excel or a web page keeps its formatting and tables. Ctrl+Shift+V pastes plain
+- Formatting shows on the note's card and on the phone, and goes along in the Markdown download
+
 ## 1.38.7
 - Keyboard shortcuts with more than one key combination (like Redo) list them one under the other, clear of the text beside them
 

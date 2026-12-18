@@ -13,6 +13,7 @@
   <link rel="icon" href="assets/tally-logo.svg" type="image/svg+xml">
   <link rel="manifest" href="assets/mobile.webmanifest">
   <link rel="stylesheet" href="assets/mobile.css">
+  <link rel="stylesheet" href="assets/rich.css">
 </head>
 <body>
   <header class="top">
@@ -80,6 +81,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg></button>
     </div>
     <textarea id="note-text" placeholder="Write something" autocapitalize="sentences"></textarea>
+    <div id="note-rich-box" hidden></div>
   </dialog>
 
   <!-- Jump to a date -->
@@ -171,6 +173,7 @@
   <script src="assets/sync.js"></script>
   <script src="assets/buddy.js"></script>
   <script src="assets/tour.js"></script>
+  <script src="assets/rich.js"></script>
   <script src="assets/mobile.js"></script>
 </body>
 </html>
