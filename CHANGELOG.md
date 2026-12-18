@@ -3,6 +3,16 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.38.5
+Notes:
+- A long note's title is no longer cut off on its card in the Dynamic layout
+- Choosing a layout while a note is open goes back to the list in that layout
+- Clicking outside an open note closes it, like Back and Esc
+- Long notes and stickies scroll, and keep the line you're typing in view. Finding a word scrolls to it too
+
+Little buddy:
+- July's fuse is on the other side, so it no longer looks like the sticky note is on fire
+
 ## 1.38.4
 More fixes and some crashes for the little buddy:
 - Tricks that cross the bar can end in a crash: it hits the wall or the floor at full speed, spins, and lies there dizzy, with the same physics as throwing it. Surfing (the wave carries on without it), skating, skiing, the kite, the boat, the bee, the broomstick and sledding

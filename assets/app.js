@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.38.4'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.38.5'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -3083,7 +3083,10 @@
     renderSortButton();
     if (!opened && notesFolder === TRASH && !ns.q) { masonryRO.disconnect(); renderTrash(grid); return; }
     if (opened) {
+      // Redrawn (a star, a tag…): stay at the same place in the note.
+      const old = grid.querySelector('.page-paper'), top = old && old.dataset.id === opened.id ? old.querySelector('.page-text').scrollTop : 0;
       grid.replaceChildren(pageEditor(opened));
+      grid.querySelector('.page-text').scrollTop = top;
       paintNotesSearch();
       return;
     }
@@ -3204,6 +3207,7 @@
   }
   for (const b of document.querySelectorAll('[data-notes-view]')) {
     b.addEventListener('click', () => {
+      closePage(); // from an open note: back to the list, in this layout
       if (state.settings.notesView === b.dataset.notesView) return;
       state.settings.notesView = b.dataset.notesView;
       persist();
@@ -3322,6 +3326,18 @@
     setOpenPage(null);
     renderNotes();
   }
+
+  // Clicking anywhere outside an open note closes it (buttons, menus and such do their own thing).
+  let pressedOutside = false;
+  document.addEventListener('mousedown', (e) => {
+    pressedOutside = !!openPage && page === 'notes' && e.button === 0 && folderMenu.hidden && !document.querySelector('dialog[open]')
+      && e.clientX < document.documentElement.clientWidth // not the scroll bar
+      && !e.target.closest('.page-paper, button, input, select, textarea, a, label, [role="button"], [tabindex], .folder-row, .folder-menu, .notes-search, .statusbar, .toast, .buddy, .picker, .notif-panel, .theme-menu');
+  }, true); // (before the folder menu closes itself)
+  document.addEventListener('click', (e) => {
+    if (pressedOutside && !e.target.closest('.page-paper')) closePage();
+    pressedOutside = false;
+  });
 
   /** kind 'page' is a full note that opens as a page; otherwise a sticky. */
   function newNote(kind) {
@@ -3558,7 +3574,28 @@
     return { start, end: end < 0 ? all.length : end, text: all.slice(start, end < 0 ? all.length : end) };
   }
 
+  /** Scroll the note (and then the page) so the line being typed is in view. */
+  function showCaret(text) {
+    const sel = getSelection(), node = sel.focusNode, at = sel.focusOffset;
+    if (!node || !text.contains(node)) return;
+    const line = parseFloat(getComputedStyle(text).lineHeight) || 20, r = document.createRange();
+    let down = 0;
+    // The letter (or line break) at the cursor has a box even when the cursor itself has none.
+    if (node.nodeType !== 3) r.selectNodeContents(node.childNodes[Math.min(at, node.childNodes.length - 1)] || node);
+    else if (at < node.data.length) { r.setStart(node, at); r.setEnd(node, at + 1); }
+    else if (at) { r.setStart(node, at - 1); r.setEnd(node, at); down = node.data[at - 1] === '\n' ? line : 0; }
+    const box = [...r.getClientRects()].pop();
+    if (!box) return;
+    const view = text.getBoundingClientRect(), was = text.scrollTop;
+    const top = box.top + down, bottom = box.bottom + down;
+    if (bottom + line / 2 > view.bottom) text.scrollTop += bottom + line / 2 - view.bottom;
+    else if (top < view.top) text.scrollTop -= view.top - top + 4;
+    const bar = document.querySelector('.statusbar').getBoundingClientRect().top - 12, end = bottom - (text.scrollTop - was);
+    if (end > bar && !text.closest('dialog')) window.scrollBy(0, end - bar + line);
+  }
+
   function wireWritingHelp(text) {
+    text.addEventListener('input', () => showCaret(text));
     text.addEventListener('beforeinput', (e) => {
       if (e.inputType !== 'insertText' || !e.data || e.isComposing || !getSelection().isCollapsed) return;
       const pos = caretOffset(text);
@@ -4020,6 +4057,9 @@
     ns.idx = ns.idx < 0 ? (dir > 0 ? 0 : n - 1) : (ns.idx + dir + n) % n;
     paintCurrentNoteMatch();
     const card = ns.ranges[ns.idx].startContainer.parentElement.closest('.sticky, .page-tile, .page-paper');
+    // Inside a note that scrolls, bring the match itself into view.
+    const box = ns.ranges[ns.idx].startContainer.parentElement.closest('.page-text, .sticky .note-text');
+    if (box) box.scrollTop += ns.ranges[ns.idx].getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
     if (card) card.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
   }
   function clearNotesSearch() {

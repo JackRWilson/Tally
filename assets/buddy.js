@@ -85,8 +85,8 @@
         <ellipse cx="-7" cy="-8" rx="2.4" ry="1.4" fill="#fff" opacity=".5" transform="rotate(-35 -7 -8)"/>`,
     },
     { // July: firework
-      name: 'Firework', face: [0, 1.5, 0.9], shoulders: 8.5, shoulderY: -1, hips: 4, special: ['fuse', 'launch', 'sparkler', 'burger', 'parade'], wick: [12.5, 16],
-      body: `<path d="M6 11 q5 0 6.5 5" stroke="#6b4a2b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      name: 'Firework', face: [0, 1.5, 0.9], shoulders: 8.5, shoulderY: -1, hips: 4, special: ['fuse', 'launch', 'sparkler', 'burger', 'parade'], wick: [-12.5, 16], // on the left: the sticky note is in its right hand
+      body: `<path d="M-6 11 q-5 0 -6.5 5" stroke="#6b4a2b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
         <rect x="-8.5" y="-11" width="17" height="24" rx="2.5" fill="#d9434f" stroke="#a92f3a"/>
         <rect x="-8.5" y="-7.5" width="17" height="2.2" fill="#f6d55c"/>
         <rect x="-8.5" y="8.5" width="17" height="2.2" fill="#f6d55c"/>
@@ -1671,7 +1671,7 @@
       case 'lucky': aL = 2.2; aR = -2.2; break;
       case 'puddle': aL = 1.3 + Math.sin(t * 12) * 0.3; aR = -1.3 - Math.sin(t * 12) * 0.3; break;
       case 'fuse':
-        if (actT > 1.3 && actT < 2.8) aR = aim(sh, sy, ch.wick[0], ch.wick[1]) + Math.sin(actT * 24) * 0.25; // pat, pat
+        if (actT > 1.3 && actT < 2.8) aL = aim(-sh, sy, ch.wick[0], ch.wick[1]) + Math.sin(actT * 24) * 0.25; // pat, pat
         break;
       case 'launch': aL = 0.9 + Math.sin(t * 30) * 0.2; aR = -0.9 - Math.sin(t * 30) * 0.2; break;
       case 'melt': aL = aim(-sh, sy, -8, -3) + Math.sin(t * 9) * 0.2; aR = aim(sh, sy, 8, -3) - Math.sin(t * 9) * 0.2; break;
@@ -1874,7 +1874,7 @@
       let gx = 0, gy = 0;
       if (trick) { if (trick.gaze) { [gx, gy] = trick.gaze(actT); gx *= dir; } }
       else if (mode === 'calm' && (act === 'scratch' || act === 'stretch' || act === 'twinkle')) gy = -0.9;
-      else if (mode === 'calm' && act === 'fuse') { gx = 0.8; gy = 1; }
+      else if (mode === 'calm' && act === 'fuse') { gx = -0.8; gy = 1; }
       else if (mode === 'calm' && (act === 'scribble' || act === 'melt' || act === 'puddle')) gy = 1;
       else if (mode === 'calm' && (act === 'look' || act === 'pause')) gx = Math.sin(actT * 2.2) * 1.3;
       else if (mode === 'calm' && walking) gx = Math.sign(targetX - x) * 1.1;

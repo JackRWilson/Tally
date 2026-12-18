@@ -989,6 +989,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
   flex: 1; padding: 12px 14px 6px; outline: none; cursor: text;
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 13.5px;
 }
+.sticky .note-text { max-height: min(460px, 60vh); overflow-y: auto; } /* a long sticky scrolls */
 .note-foot {
   display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 6px 4px 14px;
   font-size: 11px; color: var(--text-dim); cursor: grab;
@@ -1026,6 +1027,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .page-tile.dragging { opacity: .4; }
 .page-tile-title {
+  flex: none; /* a long note must not squeeze its own title */
   padding: 12px 14px 4px; font-size: 15px; font-weight: 700;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1034,7 +1036,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 12.5px;
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
-.page-tile .note-foot { cursor: pointer; }
+.page-tile .note-foot { cursor: pointer; flex: none; }
 .page-tile:hover .note-del { opacity: 1; }
 
 .notes-back { padding: 4px 10px; font-size: 13px; font-weight: 400; }
@@ -1045,7 +1047,7 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-paper {
   --nc: var(--month);
   display: flex; flex-direction: column; max-width: 860px; margin: 0 auto;
-  min-height: calc(100vh - var(--topbar-h, 52px) - 30px - 90px);
+  height: calc(100vh - var(--topbar-h, 52px) - 30px - 90px); min-height: 260px; /* long notes scroll inside */
   background: var(--cell); border: 1px solid var(--day-border); border-radius: var(--radius);
   border-top: 4px solid var(--day-border); box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
 }
@@ -1054,10 +1056,13 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .page-paper:not(.colored).editing { border-top-color: var(--accent); }
 .page-text {
   tab-size: 4;
-  flex: 1; padding: 28px 40px 16px; outline: none; cursor: text;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 28px 40px 16px; outline: none; cursor: text;
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65;
 }
 .page-text::first-line { font-size: 22px; font-weight: 700; line-height: 1.6; }
+.page-text, .sticky .note-text { scrollbar-width: thin; }
+.page-paper .note-star { right: 18px; } /* clear of the scroll bar */
 .page-text.empty::before { content: attr(data-placeholder); color: var(--text-dim); pointer-events: none; }
 .page-paper .note-foot { padding: 0 12px 8px 40px; cursor: default; }
 .page-paper .note-del { opacity: 1; }
