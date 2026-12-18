@@ -836,10 +836,11 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .tag-editor input[type="text"] { flex: 1; border: 1px solid var(--day-border); border-radius: var(--radius-btn); padding: 5px 9px; background: var(--cell); }
 /* Keyboard shortcuts page */
 .shortcuts { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-.shortcuts td { padding: 5px 0; vertical-align: top; border-bottom: 1px solid var(--grid); }
+.shortcuts td { height: 34px; padding: 5px 0; vertical-align: middle; /* every one-line row is the same height */ border-bottom: 1px solid var(--grid); }
 .shortcuts .or { color: var(--text-dim); font-size: 11px; padding: 0 2px; }
 .shortcuts tr:last-child td { border-bottom: 0; }
 .shortcuts td:first-child { width: 210px; padding-right: 14px; white-space: nowrap; color: var(--text-dim); }
+.shortcuts td:first-child kbd { vertical-align: middle; }
 .shortcuts .combo + .combo { margin-top: 4px; } /* several ways to do it: one under the other */
 kbd {
   display: inline-block; min-width: 20px; padding: 1px 6px; text-align: center;
@@ -1082,6 +1083,16 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .fmt-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .fmt-btn svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fmt-btn circle { fill: currentColor; stroke: none; }
+.fmt-table {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  margin-top: 5px; padding: 5px 0 0 6px; border-top: 1px solid var(--grid);
+}
+.fmt-table[hidden] { display: none; }
+.fmt-name { margin-right: 3px; font-size: 12px; color: var(--text-dim); }
+.fmt-word { height: 25px; font-size: 12.5px; }
+.fmt-word.danger { color: var(--danger); }
+.fmt-word:disabled { opacity: .4; cursor: default; background: none; }
+.fmt-cell { width: 14px; height: 14px; margin-right: 5px; border: 1px solid var(--text-dim); border-radius: 3px; background: var(--fmt-cell, transparent); }
 .fmt-serif { font-family: Georgia, serif; }
 .fmt-menu::after { content: ""; margin-left: 5px; border: 3.5px solid transparent; border-top-color: var(--text-dim); border-bottom: 0; }
 .fmt-size { min-width: 46px; text-align: left; font-size: 13px; }

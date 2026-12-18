@@ -5,8 +5,8 @@
    of Tally use it). A note with formatting also has `rich`, a list of blocks:
      text block:  [run, run, …]   a run is "text" or { t: "text", b, i, u, s, c, h, z }
                   (bold, italic, underline, strike, color, highlight, size 1-7)
-     table block: { w: [column widths], h: [row heights, 0 = auto], head, rows: [[cell, …], …] }
-                  where a cell is a list of runs
+     table block: { w: [column widths], h: [row heights, 0 = auto], head, rows: [[cell, …], …], f }
+                  where a cell is a list of runs and f (if any cell is filled) the cells' colors, row by row
    It's data, never HTML: the page is built from it piece by piece, so nothing
    that was pasted or synced can run. Lines are "\n" characters inside a block.
    A note always starts and ends with a text block, so there's room to type. */
@@ -81,6 +81,8 @@
           rows: rows.map((r) => Array.from({ length: n }, (_, i) => cleanRuns(r[i]))),
         };
         if (b.head) t.head = 1;
+        const f = t.rows.map((r, i) => r.map((_, c) => { const v = b.f && b.f[i] && b.f[i][c]; return typeof v === 'string' && HEX.test(v.toLowerCase()) ? v.toLowerCase() : 0; }));
+        if (f.some((r) => r.some(Boolean))) t.f = f;
         out.push(t);
       }
     }
@@ -221,7 +223,11 @@
     b.rows.forEach((r, i) => {
       const tr = make('tr');
       if (b.h[i]) tr.style.height = `${b.h[i]}px`;
-      tr.append(...r.map((c) => fillScope(make('td'), c)));
+      tr.append(...r.map((c, x) => {
+        const td = fillScope(make('td'), c);
+        if (b.f && b.f[i] && b.f[i][x]) td.style.backgroundColor = b.f[i][x] + HL_ALPHA;
+        return td;
+      }));
       tb.append(tr);
     });
     t.append(cols, tb);
@@ -315,20 +321,22 @@
     return out;
   }
   function readTable(el, marks, foreign) {
-    const rows = [], h = [];
+    const rows = [], h = [], f = [];
     for (const tr of el.rows) {
-      const row = [];
+      const row = [], fr = [];
       for (const td of tr.cells) {
         row.push(readCell(td, marks, foreign));
-        for (let i = 1; i < Math.min(td.colSpan, MAX_COLS); i++) row.push([]);
+        const bg = parseColor(td.style.backgroundColor || (foreign ? td.getAttribute('bgcolor') || td.style.background : ''));
+        fr.push(bg && bg.a && (!foreign || bg.sat > 40) ? bg.hex : 0);
+        for (let i = 1; i < Math.min(td.colSpan, MAX_COLS); i++) { row.push([]); fr.push(0); }
       }
-      if (row.length) { rows.push(row); h.push(foreign ? 0 : parseFloat(tr.style.height) || 0); }
+      if (row.length) { rows.push(row); f.push(fr); h.push(foreign ? 0 : parseFloat(tr.style.height) || 0); }
     }
     if (!rows.length || (foreign && rows.length === 1 && rows[0].length === 1)) return null; // used for layout, not a table
     const w = foreign ? [] : [...el.querySelectorAll('col')].map((c) => parseFloat(c.style.width));
     const head = foreign ? [...el.rows[0].cells].every((c) => c.tagName === 'TH') || !!el.tHead : el.classList.contains('head');
     if (foreign && head) rows[0] = rows[0].map((c) => c.map((r) => makeRun(textOf(r), { ...marksOf(r), b: 0 }))); // the header is bold already
-    return { w, h, head: head ? 1 : 0, rows };
+    return { w, h, head: head ? 1 : 0, rows, f };
   }
   function readCell(td, marks, foreign) {
     const box = make('div');
@@ -337,7 +345,7 @@
     wrap.append(box);
     // Nested tables and paragraphs become lines in the cell.
     for (const t of box.querySelectorAll('table')) t.replaceWith(...[...t.rows].map((r) => { const d = make('div'); d.append(r.textContent); return d; }));
-    const k = foreign ? elMarks(td, marks, true) : marks;
+    const k = { ...(foreign ? elMarks(td, marks, true) : marks), h: null };
     const parts = readBlocks(wrap, foreign).filter(Array.isArray);
     const runs = parts.flatMap((p, i) => (i ? ['\n', ...p] : p));
     return k.b && foreign ? runs.map((r) => makeRun(textOf(r), { ...marksOf(r), b: 1 })) : runs;
@@ -429,7 +437,7 @@
     if (lo[0] === hi[0]) return clean([sliceRuns(getRuns(m, A), lo[1], hi[1])]);
     if (A.b === B.b) { // some cells of one table
       const t = m[A.b], c0 = Math.min(A.c, B.c), c1 = Math.max(A.c, B.c) + 1;
-      return clean([{ ...t, w: t.w.slice(c0, c1), h: t.h.slice(A.r, B.r + 1), head: t.head && !A.r, rows: t.rows.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)) }]);
+      return clean([{ ...t, w: t.w.slice(c0, c1), h: t.h.slice(A.r, B.r + 1), head: t.head && !A.r, rows: t.rows.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)), f: t.f && t.f.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)) }]);
     }
     return clean(m.slice(A.b, B.b + 1).map((b, i, all) => (isTable(b) ? b
       : i === 0 ? sliceRuns(b, lo[1]) : i === all.length - 1 ? sliceRuns(b, 0, hi[1]) : b)));
@@ -453,19 +461,29 @@
     return { m, pos: [scopeIndex(m, l.b + blocks.length - 1), runsText(last).length], first: l.b + 1 };
   }
 
+  // Each takes the table and the picked cells (g: rows r0-r1, columns c0-c1; one
+  // cell when nothing is picked) and returns where the cursor goes, or null when the table is gone.
   const TABLE_OPS = {
-    rowAbove: (t, r) => { addRow(t, r); return [r, null]; },
-    rowBelow: (t, r) => { addRow(t, r + 1); return [r + 1, null]; },
-    colLeft: (t, r, c) => { addCol(t, c, c); return [r, c]; },
-    colRight: (t, r, c) => { addCol(t, c + 1, c); return [r, c + 1]; },
-    delRow: (t, r) => { t.rows.splice(r, 1); t.h.splice(r, 1); return t.rows.length ? [Math.min(r, t.rows.length - 1), null] : null; },
-    delCol: (t, r, c) => { t.rows.forEach((x) => x.splice(c, 1)); t.w.splice(c, 1); return t.w.length ? [r, Math.min(c, t.w.length - 1)] : null; },
-    head: (t, r, c) => { t.head = t.head ? 0 : 1; return [r, c]; },
-    even: (t, r, c) => { const w = t.w.reduce((x, y) => x + y, 0) / t.w.length; t.w = t.w.map(() => w); t.h = t.h.map(() => 0); return [r, c]; },
+    rowAbove: (t, g) => { addRow(t, g.r0); return [g.r0, g.c0]; },
+    rowBelow: (t, g) => { addRow(t, g.r1 + 1); return [g.r1 + 1, g.c0]; },
+    colLeft: (t, g) => { addCol(t, g.c0, g.c0); return [g.r0, g.c0]; },
+    colRight: (t, g) => { addCol(t, g.c1 + 1, g.c1); return [g.r0, g.c1 + 1]; },
+    delRow: (t, g) => {
+      for (const a of [t.rows, t.h, t.f]) a.splice(g.r0, g.r1 - g.r0 + 1);
+      return t.rows.length ? [Math.min(g.r0, t.rows.length - 1), g.c0] : null;
+    },
+    delCol: (t, g) => {
+      for (const a of [...t.rows, ...t.f, t.w]) a.splice(g.c0, g.c1 - g.c0 + 1);
+      return t.w.length ? [g.r0, Math.min(g.c0, t.w.length - 1)] : null;
+    },
+    head: (t, g) => { t.head = t.head ? 0 : 1; return [g.r0, g.c0]; },
+    even: (t, g) => { const w = t.w.reduce((x, y) => x + y, 0) / t.w.length; t.w = t.w.map(() => w); t.h = t.h.map(() => 0); return [g.r0, g.c0]; },
     del: () => null,
   };
-  const addRow = (t, i) => { if (t.rows.length < MAX_ROWS) { t.rows.splice(i, 0, t.w.map(() => [])); t.h.splice(i, 0, 0); } };
-  const addCol = (t, i, like) => { if (t.w.length < MAX_COLS) { t.rows.forEach((r) => r.splice(i, 0, [])); t.w.splice(i, 0, t.w[like]); } };
+  const fills = (t) => { if (!t.f) t.f = t.rows.map((r) => r.map(() => 0)); return t; }; // (clean drops it again if it's empty)
+  const addRow = (t, i) => { if (t.rows.length < MAX_ROWS) { t.rows.splice(i, 0, t.w.map(() => [])); t.h.splice(i, 0, 0); t.f.splice(i, 0, t.w.map(() => 0)); } };
+  const addCol = (t, i, like) => { if (t.w.length < MAX_COLS) { t.rows.forEach((r) => r.splice(i, 0, [])); t.f.forEach((r) => r.splice(i, 0, 0)); t.w.splice(i, 0, t.w[like]); } };
+  const eachCell = (g, fn) => { for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) fn(r, c); };
 
   // ---------- The editor ----------
   /** Make root an editor for a note. Every change fires `input` on root; the page
@@ -547,12 +565,44 @@
     });
     root.addEventListener('compositionend', () => { clearTimeout(timer); timer = setTimeout(() => { tidy(); record(); }, 0); });
 
+    // ----- Picking several cells: dragging from one cell to another picks the box between them -----
+    /** The picked cells { b, r0, r1, c0, c1 }, or null when the selection isn't cell to cell in one table. */
+    function picked(s = selection(root)) {
+      if (!s || s.lo[0] === s.hi[0]) return null;
+      const all = scopesOf(root), A = all[s.a[0]], F = all[s.f[0]], t = A.closest('table');
+      if (!t || t !== F.closest('table')) return null;
+      const r = [A.parentElement.rowIndex, F.parentElement.rowIndex], c = [A.cellIndex, F.cellIndex];
+      return { b: [...root.children].indexOf(t), r0: Math.min(...r), r1: Math.max(...r), c0: Math.min(...c), c1: Math.max(...c) };
+    }
+    /** The picked cells, or the one the cursor is in. */
+    function cellsHere() {
+      const g = picked(), at = g ? null : cellAt();
+      return g || (at && { b: at.b, r0: at.r, r1: at.r, c0: at.c, c1: at.c });
+    }
+    const onSelection = () => {
+      if (!root.isConnected) { if (shown) doc.removeEventListener('selectionchange', onSelection); return; }
+      shown = true;
+      const g = picked();
+      root.classList.toggle('rt-picking', !!g);
+      for (const td of root.querySelectorAll('td.rt-picked')) td.classList.remove('rt-picked');
+      if (g) eachCell(g, (r, c) => root.children[g.b].rows[r].cells[c].classList.add('rt-picked'));
+    };
+    let shown = false;
+    doc.addEventListener('selectionchange', onSelection);
+    /** Delete what's selected from m (picked cells are emptied). Returns the caret's place. */
+    function cutOut(m, s) {
+      const g = picked(s);
+      if (!g) return cut(m, s.lo, s.hi);
+      eachCell(g, (r, c) => { m[g.b].rows[r][c] = []; });
+      return [scopeIndex(m, g.b, g.r0, g.c0), 0];
+    }
+
     /** A selection that runs over more than one block or cell is deleted here, not by the browser. */
     function cutAcross() {
       const s = selection(root);
       if (!s || s.lo[0] === s.hi[0]) return false;
       const m = read(root);
-      apply(m, cut(m, s.lo, s.hi));
+      apply(m, cutOut(m, s));
       return true;
     }
     root.addEventListener('beforeinput', (e) => {
@@ -613,7 +663,9 @@
       const s = selection(root);
       if (!s || (s.lo[0] === s.hi[0] && s.lo[1] === s.hi[1])) return;
       e.preventDefault();
-      const m = read(root), part = copyOf(m, s.lo, s.hi), box = make('div');
+      const g = picked(s), m = read(root), box = make('div');
+      // Picked cells: the box of them, whole, whichever way it was dragged.
+      const part = g ? copyOf(m, [scopeIndex(m, g.b, g.r0, g.c0), 0], [scopeIndex(m, g.b, g.r1, g.c1), 0]) : copyOf(m, s.lo, s.hi);
       render(box, part);
       box.setAttribute('data-tally', JSON.stringify(part));
       for (const t of box.querySelectorAll('table')) { t.setAttribute('border', '1'); t.style.borderCollapse = 'collapse'; }
@@ -622,7 +674,7 @@
       for (const n of nodes) if (n.data.includes('\n')) n.replaceWith(...n.data.split('\n').flatMap((x, i) => (i ? [make('br'), x] : [x])));
       e.clipboardData.setData('text/html', box.outerHTML);
       e.clipboardData.setData('text/plain', plain(part).replace(/^\n|\n$/g, ''));
-      if (remove) apply(m, cut(m, s.lo, s.hi));
+      if (remove) apply(m, cutOut(m, s));
     }
     root.addEventListener('copy', (e) => toClipboard(e, false));
     root.addEventListener('cut', (e) => toClipboard(e, true));
@@ -652,12 +704,31 @@
         doc.execCommand('insertText', false, plain(add));
         return;
       }
-      const m = read(root), r = insert(m, cut(m, s.lo, s.hi), add);
+      const m = read(root), r = insert(m, cutOut(m, s), add);
       apply(r.m, r.pos);
     }
 
     // ----- Formatting -----
+    const MARK_OF = { bold: 'b', italic: 'i', underline: 'u', strikeThrough: 's', foreColor: 'c', fontSize: 'z' };
+    /** The same look for all the text in the picked cells. */
+    function formatCells(g, key, val) {
+      const s = selection(root), m = read(root), t = m[g.b], runs = [];
+      eachCell(g, (r, c) => runs.push(...t.rows[r][c]));
+      const v = 'bius'.includes(key) ? (runs.length && runs.every((x) => marksOf(x)[key]) ? 0 : 1) : val === AUTO ? null : val;
+      eachCell(g, (r, c) => { t.rows[r][c] = t.rows[r][c].map((x) => makeRun(textOf(x), { ...marksOf(x), [key]: v })); });
+      apply(m, s.a, s.f);
+    }
+    /** Color the picked cells (or the one the cursor is in); null takes it off. */
+    function fill(hex) {
+      const g = cellsHere(), s = selection(root);
+      if (!g) return;
+      const m = read(root), t = fills(m[g.b]);
+      eachCell(g, (r, c) => { t.f[r][c] = hex || 0; });
+      apply(m, s.a, s.f);
+    }
     function format(cmd, val) {
+      const g = picked();
+      if (g) { if (MARK_OF[cmd]) formatCells(g, MARK_OF[cmd], val); return; }
       doc.execCommand('styleWithCSS', false, false);
       const sel = getSelection(), here = sel.isCollapsed && sel.rangeCount ? selection(root) : null;
       doc.execCommand(cmd, false, val);
@@ -670,17 +741,25 @@
     const nextLook = () => { const s = next && selection(root); return s && String(next.at) === String(s.f) ? next.list : null; };
     const setLook = (list) => { doc.execCommand('styleWithCSS', false, false); for (const [cmd, val] of list) doc.execCommand(cmd, false, val); next = null; };
     const color = (hex) => format('foreColor', hex || AUTO);
-    const highlight = (hex) => format('hiliteColor', hex ? hex + HL_ALPHA : 'transparent');
+    /** Highlights the selected text; with several cells picked, or just the cursor in one, the cells. */
+    const highlight = (hex) => (picked() || (cellAt() && getSelection().isCollapsed) ? fill(hex) : highlightText(hex));
+    const highlightText = (hex) => format('hiliteColor', hex ? hex + HL_ALPHA : 'transparent');
     const size = (z) => format('fontSize', z);
     function clear() {
       const s = selection(root);
       if (!s) return;
       if (s.lo[0] === s.hi[0] && s.lo[1] === s.hi[1]) { // nothing selected: what's typed next is plain
         for (const c of ['bold', 'italic', 'underline', 'strikeThrough']) if (doc.queryCommandState(c)) format(c);
-        color(null); highlight(null); size(3);
+        color(null); highlightText(null); size(3);
         return;
       }
-      const m = read(root), L = locs(m);
+      const m = read(root), L = locs(m), g = picked(s);
+      if (g) {
+        const t = fills(m[g.b]);
+        eachCell(g, (r, c) => { t.rows[r][c] = [runsText(t.rows[r][c])]; t.f[r][c] = 0; });
+        apply(m, s.a, s.f);
+        return;
+      }
       for (let i = s.lo[0]; i <= s.hi[0]; i++) {
         const runs = getRuns(m, L[i]), a = i === s.lo[0] ? s.lo[1] : 0, b = i === s.hi[0] ? s.hi[1] : Infinity;
         setRuns(m, L[i], [...sliceRuns(runs, 0, a), runsText(sliceRuns(runs, a, b)), ...sliceRuns(runs, b)]);
@@ -698,7 +777,8 @@
       for (; n && n !== root; n = n.parentNode) if (n.nodeType === 1) chain.unshift(n);
       let k = {};
       for (const el of chain) k = elMarks(el, k, false);
-      return Object.assign(out, { c: k.c || null, h: k.h || null, z: k.z || 3 });
+      const bg = out.table && parseColor(out.table.td.style.backgroundColor), cell = bg ? bg.hex : null;
+      return Object.assign(out, { c: k.c || null, h: (out.table && (picked() || sel.isCollapsed) ? cell : k.h) || null, fill: cell, z: k.z || 3 });
     }
     function nextText(node) {
       const w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -716,10 +796,10 @@
     }
     /** Change the table the cursor is in; `col` puts the cursor in that column after. */
     function table(op, col) {
-      const cell = cellAt();
+      const cell = cellsHere();
       if (!cell) return;
-      const m = read(root), t = m[cell.b], where = TABLE_OPS[op](t, cell.r, cell.c);
-      if (where) return apply(m, [scopeIndex(m, cell.b, where[0], col ?? where[1] ?? cell.c), 0]);
+      const m = read(root), t = fills(m[cell.b]), where = TABLE_OPS[op](t, cell);
+      if (where) return apply(m, [scopeIndex(m, cell.b, where[0], col ?? where[1]), 0]);
       // The table is gone: the text above and below it becomes one block again.
       const above = runsText(m[cell.b - 1]).length;
       const [x, y] = [m[cell.b - 1], m[cell.b + 1]];
@@ -731,7 +811,7 @@
       if (!s || cellAt()) return;
       const st = getComputedStyle(root), room = root.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - 4;
       const w = Math.max(60, Math.min(180, room / cols));
-      const t = { w: Array(cols).fill(w), h: [], rows: Array.from({ length: rows }, () => Array.from({ length: cols }, () => [])), head: rows > 1 ? 1 : 0 };
+      const t = { w: Array(cols).fill(w), h: [], rows: Array.from({ length: rows }, () => Array.from({ length: cols }, () => [])) };
       const m = read(root);
       // With the cursor partway through a line, the table goes under that line.
       const l = locs(m)[s.hi[0]], txt = runsText(getRuns(m, l)), nl = txt.indexOf('\n', s.hi[1]);
@@ -757,7 +837,10 @@
       root.classList.toggle('rt-col', !!g && g.col !== undefined);
       root.classList.toggle('rt-row', !!g && g.row !== undefined);
     });
+    // Pressing on picked cells starts a new pick; it doesn't drag their text somewhere else.
+    root.addEventListener('dragstart', (e) => { if (picked()) e.preventDefault(); });
     root.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && !e.shiftKey && picked() && e.target.closest('td') && !edgeAt(e)) getSelection().removeAllRanges();
       const g = e.button === 0 && edgeAt(e);
       if (!g) return;
       e.preventDefault(); // keep the cursor where it is
@@ -782,7 +865,7 @@
       doc.addEventListener('mouseup', up);
     });
 
-    return { format, color, highlight, size, clear, look, table, addTable, nextLook, setLook };
+    return { format, color, highlight, fill, size, clear, look, table, addTable, nextLook, setLook };
   }
 
   window.TallyRich = {

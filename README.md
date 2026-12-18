@@ -150,13 +150,13 @@ After updating Tally, restart the helper (sign out and back in, or end `pythonw.
 <details>
 <summary><b>Quick Sticky hotkey</b></summary>
 
-Jot a sticky from anywhere on your PC with **Ctrl+Alt+N**, even when Tally isn't open. It goes to **Notes → Unfiled**. Needs the helper running.
+Jot a sticky from anywhere on your PC with **Ctrl+Alt+N**, even when Tally isn't open. It goes to **Notes → Unfiled** and syncs to your account. Sign in to Tally in the same browser first.
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1
 ```
 
-Add `-Hotkey "CTRL+ALT+S"` for a different key, or `-Remove` to take it away. If the hotkey doesn't respond at first, sign out and back in once.
+Add `-Hotkey "CTRL+ALT+S"` for a different key, `-Url http://127.0.0.1:8765/quick.html` if you use the helper without an account, or `-Remove` to take it away. If the hotkey doesn't respond at first, sign out and back in once.
 </details>
 
 <details>

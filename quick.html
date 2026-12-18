@@ -6,7 +6,8 @@
   <title>Quick Sticky</title>
   <link rel="icon" href="assets/tally-logo.svg" type="image/svg+xml">
   <!-- Quick Sticky window, opened by the hotkey from anywhere on the PC
-       (tools/quick-sticky-shortcut.ps1). Saves straight to the synced copy. -->
+       (tools/quick-sticky-shortcut.ps1). Adds to Tally's notes in this browser
+       and syncs them to your account. -->
   <style>
     :root {
       --bg: #f3f2ee; --card: #fff8c9; --text: #2b2a28; --dim: #77756e; --line: rgba(0, 0, 0, .12);
@@ -47,27 +48,43 @@
     <div id="tags" class="opts"></div>
   </div>
   <div class="opts">
-    <span class="hint">Ctrl+Enter or Esc saves it to Unfiled</span>
+    <span class="hint" id="hint">Ctrl+Enter or Esc saves it to Unfiled</span>
     <span class="spacer"></span>
     <span id="msg" class="msg" hidden></span>
     <button id="discard" class="btn" type="button">Discard</button>
     <button id="save" class="btn primary" type="button">Save</button>
   </div>
   <script src="assets/core.js"></script>
+  <script src="assets/vendor/supabase.js"></script>
+  <script src="assets/cloud.js"></script>
+  <script src="assets/sync.js"></script>
   <script>
   (() => {
     'use strict';
     const $ = (s) => document.querySelector(s);
+    // Tally's own data in this browser (the same site), see assets/app.js.
+    const STATE = 'todoCalendar.v1', INBOX = 'tally.inbox';
     const DEFAULT_TAGS = [{ id: 'urgent', name: 'Urgent', color: '#d0675f' }, { id: 'normal', name: 'Normal', color: '#6f9bd1' }, { id: 'relaxed', name: 'Relaxed', color: '#6cb383' }];
     let settings = {}, tags = DEFAULT_TAGS, tag = 'normal', starred = false, done = false;
+    const load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+    const onPc = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    const cloud = window.TallyCloud && TallyCloud.available ? TallyCloud : null;
 
-    // Settings (tags, theme, capitals) come from the synced copy.
-    fetch('/api/sync', { cache: 'no-store' }).then((r) => r.json()).then((doc) => {
-      settings = doc?.state?.settings || {};
+    function useSettings(s) {
+      settings = s || {};
       if (Array.isArray(settings.tags) && settings.tags.length) tags = settings.tags;
       if (!tags.some((t) => t.id === tag)) tag = tags[0].id;
       applyTheme(); renderTags();
-    }).catch(() => {});
+    }
+    const ready = (async () => {
+      if (cloud) await cloud.init();
+      const user = cloud && cloud.user();
+      // Opened from the PC helper with no account: that shared copy is the one to add to.
+      const viaHelper = onPc && !user && await fetch('/api/sync', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null)).then((doc) => { if (doc && doc.state) useSettings(doc.state.settings); return !!(doc && doc.state); }).catch(() => false);
+      if (!viaHelper && !load(STATE)) $('#hint').textContent = 'Open Tally in this browser once, and your stickies go to Unfiled there.';
+      return { user, viaHelper };
+    })();
     function applyTheme() {
       const t = settings.theme || 'system';
       const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t.endsWith('dark');
@@ -82,29 +99,69 @@
         return b;
       }));
     }
-    applyTheme(); renderTags();
+    useSettings((load(STATE) || {}).settings);
     $('#star').addEventListener('click', () => {
       starred = !starred;
       $('#star').classList.toggle('on', starred); $('#star').setAttribute('aria-pressed', String(starred));
       $('#text').focus();
     });
 
-    function body() {
+    function note() {
       let text = $('#text').value.replace(/\s+$/, '');
       if (settings.notesAutoCap !== false && window.TallyCore) text = TallyCore.capitalize(text);
-      return JSON.stringify({ text, tag, starred });
+      const now = new Date().toISOString();
+      return { id: TallyCore.uid(), kind: 'sticky', folder: null, starred, tag, text, created: now, updated: now };
     }
+    /** Leave the sticky where Tally picks it up (an open tab right away, otherwise the next time it opens). */
+    function toInbox() { localStorage.setItem(INBOX, JSON.stringify([...(load(INBOX) || []), note()])); }
     const close = () => { done = true; window.close(); };
+    function problem(text) { $('#msg').textContent = text; $('#msg').hidden = false; }
+
+    /** With no Tally tab open, put the inbox into the saved notes here and sync it, so the phone has it too. */
+    async function deliver(user) {
+      const open = navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'tally.open');
+      if (!navigator.locks || open) return; // the open tab takes it from the inbox
+      let state = load(STATE);
+      if (!state || !state.notes) return; // Tally was never opened here: it waits in the inbox
+      const last = localStorage.getItem('tally.cloudUser');
+      if (user && last && last !== user.id) return; // what's saved here is someone else's: leave it for Tally to sort out
+      const have = new Set((state.notes.items || []).map((n) => n.id));
+      state.notes.items = [...(state.notes.items || []), ...(load(INBOX) || []).filter((n) => !have.has(n.id))];
+      localStorage.setItem(STATE, JSON.stringify(state));
+      localStorage.removeItem(INBOX);
+      if (!user) return;
+      await new Promise((resolve) => {
+        setTimeout(resolve, 6000); // no connection: it's saved here and syncs when Tally opens
+        cloud.startSync({
+          getState: () => state,
+          setState: (s) => { state = s; localStorage.setItem(STATE, JSON.stringify(s)); },
+          onStatus: (st) => { if (st === 'synced' || st === 'offline' || st === 'error') setTimeout(resolve, 0); },
+        });
+      });
+    }
+    let saving = false;
     async function save() {
-      if (done) return;
+      if (done || saving) return;
       if (!$('#text').value.trim()) return close();
+      saving = true;
+      $('#save').textContent = 'Saving…';
       try {
-        const res = await fetch('/api/quick-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body() });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Tally said ${res.status}`);
+        const { user, viaHelper } = await ready;
+        if (viaHelper) {
+          const n = note();
+          const res = await fetch('/api/quick-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: n.text, tag, starred }) });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Tally said ${res.status}`);
+        } else {
+          toInbox();
+          done = true; // it's safe from here on, even if the window is closed
+          await deliver(user);
+        }
         close();
       } catch (e) {
-        $('#msg').textContent = e.message.includes('fetch') ? 'Couldn’t reach Tally. Is it running?' : e.message;
-        $('#msg').hidden = false;
+        if (done) return close();
+        problem(e.message.includes('fetch') ? 'Couldn’t reach Tally. Is it running?' : e.message);
+        saving = false;
+        $('#save').textContent = 'Save';
       }
     }
     $('#save').addEventListener('click', save);
@@ -113,9 +170,11 @@
       if ((e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || e.key === 'Escape') { e.preventDefault(); save(); }
     });
     // Closed with the window's X: still save what was written.
+    let helper = onPc;
+    ready.then((r) => { helper = r.viaHelper; });
     addEventListener('pagehide', () => {
       if (done || !$('#text').value.trim()) return;
-      navigator.sendBeacon('/api/quick-note', new Blob([body()], { type: 'text/plain' }));
+      if (helper) { const n = note(); navigator.sendBeacon('/api/quick-note', new Blob([JSON.stringify({ text: n.text, tag, starred })], { type: 'text/plain' })); } else toInbox();
     });
     $('#text').focus();
   })();

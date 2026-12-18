@@ -3,6 +3,16 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.40.0
+Tables in notes:
+- A second row of buttons appears when a note has a table: add a row above or below, add a column left or right, delete rows, columns or the whole table
+- Drag across cells to pick several, then color, highlight, format, copy or clear them all at once. With the cursor in one cell, Highlight colors that cell
+- A new table no longer has its first row highlighted. The Header button turns that on
+
+Fixes:
+- Quick Sticky (Ctrl+Alt+N) saves to your account again. It was still saving to the old copy on the PC. Run tools/quick-sticky-shortcut.ps1 again to update the hotkey
+- Keyboard shortcuts window: every one-line row is the same height, with keys and text centered
+
 ## 1.39.0
 Formatting in full notes, with a row of buttons over the open note:
 - Bold, italic, underline and strikethrough (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Shift+X)

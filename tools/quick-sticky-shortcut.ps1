@@ -5,11 +5,12 @@
 #   powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1 -Hotkey "CTRL+ALT+S"
 #   powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1 -Remove
 #
-# The Tally helper must be running (it is if it starts with Windows). The sticky
-# lands in Notes > Unfiled; an open Tally tab picks it up within a few seconds.
+# It opens the window from the live site, so the sticky goes where your Tally is:
+# Notes > Unfiled, synced to your account. Sign in to Tally in this browser first.
+# Using the PC helper without an account instead? Add -Url http://127.0.0.1:8765/quick.html
 param(
   [string]$Hotkey = "CTRL+ALT+N",
-  [int]$Port = 8765,
+  [string]$Url = "https://jackrwilson.github.io/Tally/quick.html",
   [switch]$Remove
 )
 
@@ -32,7 +33,7 @@ if (-not $browser) { throw "Couldn't find Chrome or Edge." }
 $shell = New-Object -ComObject WScript.Shell
 $s = $shell.CreateShortcut($link)
 $s.TargetPath = $browser
-$s.Arguments = "--app=http://127.0.0.1:$Port/quick.html --window-size=460,380"
+$s.Arguments = "--app=$Url --window-size=460,380"
 $s.Hotkey = $Hotkey
 $s.Description = 'Tally Quick Sticky'
 $s.IconLocation = "$browser,0"

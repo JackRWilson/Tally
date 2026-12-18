@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.39.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.40.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -3293,12 +3293,29 @@
       const cell = ed.look().table;
       popMenu(b, 'fmt-table', cell ? tableMenu(cell) : [tablePicker()]);
     });
+    // A second row for tables, there whenever the note has one; it works on the cell with the cursor or the picked cells.
+    const word = (label, title, fn, cls = '') => btn(title, label, run(fn), 'fmt-word ' + cls);
+    const name = (t) => el('span', { class: 'fmt-name' }, t);
+    const cellInk = menuBtn('Color the cell, or the cells you dragged across', '<span class="fmt-cell"></span>Color', (b) => {
+      const now = ed.look().fill;
+      popMenu(b, 'fmt-cell', [el('div', { class: 'folder-menu-label' }, 'Cell color'),
+        fmtSwatches(MARKERS.map(([n, hex]) => [n, hex, hex]), now, 'No color', ed.fill),
+        el('div', { class: 'fmt-hint' }, 'Drag across cells to color several at once.')]);
+    }, 'fmt-word');
+    const headBtn = word('Header', 'Make the first row a header', () => ed.table('head'));
+    const tableRow = el('div', { class: 'fmt-table', role: 'group', 'aria-label': 'Table', hidden: true },
+      name('Row'), word('+ Above', 'Add a row above', () => ed.table('rowAbove')), word('+ Below', 'Add a row below', () => ed.table('rowBelow')),
+      word('Delete', 'Delete the row (or the rows you dragged across)', () => ed.table('delRow'), 'danger'), gap(),
+      name('Column'), word('+ Left', 'Add a column to the left', () => ed.table('colLeft')), word('+ Right', 'Add a column to the right', () => ed.table('colRight')),
+      word('Delete', 'Delete the column (or the columns you dragged across)', () => ed.table('delCol'), 'danger'), gap(),
+      name('Cells'), cellInk, headBtn, gap(),
+      word('Delete table', 'Delete the whole table', () => ed.table('del'), 'danger'));
     const bar = el('div', { class: 'fmt-tools', role: 'toolbar', 'aria-label': 'Formatting' },
       size, gap(), bold, ital, under, strike, gap(), ink, mark, gap(),
       btn('Bullets', fmtSvg('<path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><circle cx="4.7" cy="6.5" r="1.2"/><circle cx="4.7" cy="12" r="1.2"/><circle cx="4.7" cy="17.5" r="1.2"/>'), run(() => toggleList(text, '•'))),
       btn('Checklist', fmtSvg('<rect x="3.5" y="4" width="6" height="6" rx="1"/><path d="m4.9 7 1.2 1.2 2-2.4M13 7h7.5M13 17h7.5"/><rect x="3.5" y="14" width="6" height="6" rx="1"/>'), run(() => toggleList(text, '☐'))),
       table, gap(),
-      btn('Clear formatting', fmtSvg('<path d="M6 5h12M12 5l-2.2 11M7.5 19.5h5"/><path d="m16 15 4.5 4.5M20.5 15 16 19.5"/>'), run(() => ed.clear())));
+      btn('Clear formatting', fmtSvg('<path d="M6 5h12M12 5l-2.2 11M7.5 19.5h5"/><path d="m16 15 4.5 4.5M20.5 15 16 19.5"/>'), run(() => ed.clear())), tableRow);
     bar.addEventListener('mousedown', (e) => e.preventDefault()); // the cursor stays in the note
 
     function fmtItem(label, fn, on, cls) {
@@ -3356,11 +3373,17 @@
         b.classList.toggle('on', !!on);
         if (b !== table) b.setAttribute('aria-pressed', String(!!on));
       }
+      tableRow.hidden = !text.querySelector('table');
+      for (const b of tableRow.querySelectorAll('button')) b.disabled = !k.table;
+      headBtn.classList.toggle('on', !!(k.table && k.table.head));
+      bar.style.setProperty('--fmt-cell', k.fill ? k.fill + '73' : 'transparent');
       size.querySelector('.fmt-size').textContent = (TEXT_SIZES.find((s) => s[0] === k.z) || ['', 'Normal'])[1];
       const shade = INKS.find((c) => c[1] === k.c);
       bar.style.setProperty('--fmt-ink', shade ? `var(--ink-${shade[2]})` : k.c || 'var(--text)');
       bar.style.setProperty('--fmt-mark', k.h || 'var(--text-dim)');
     };
+    text.addEventListener('input', refresh);
+    refresh();
     return bar;
   }
 
@@ -4285,6 +4308,28 @@
     else if (e.key === 'F3' && ns.q) { e.preventDefault(); stepNotesMatch(e.shiftKey ? -1 : 1); }
   }
 
+  // ----- Stickies from the Quick Sticky hotkey (quick.html) wait in an inbox -----
+  // The lock tells that window a Tally tab is open and will take them.
+  let leaveTab = () => {};
+  const holdTab = () => { if (navigator.locks) navigator.locks.request('tally.open', { mode: 'shared' }, () => new Promise((done) => { leaveTab = done; })); };
+  holdTab();
+  window.addEventListener('pagehide', () => leaveTab()); // gone to another page: not open anymore
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { holdTab(); takeInbox(); } });
+  const INBOX = 'tally.inbox';
+  let inboxTimer = null;
+  function takeInbox() {
+    clearTimeout(inboxTimer);
+    if (!localStorage.getItem(INBOX)) return;
+    if (syncOpts.isBusy()) { inboxTimer = setTimeout(takeInbox, 2000); return; } // don't redraw under typing
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(INBOX)); } catch { /* nothing readable in it */ }
+    localStorage.removeItem(INBOX);
+    list = (Array.isArray(list) ? list : []).filter((n) => n && n.id && typeof n.text === 'string' && !noteById(n.id));
+    if (list.length) mutate(() => { state.notes.items.push(...list); }, 'Quick sticky saved to Unfiled');
+  }
+  window.addEventListener('storage', (e) => { if (e.key === INBOX && e.newValue) takeInbox(); });
+  window.addEventListener('focus', takeInbox);
+
   // ---------- Start ----------
   (async () => {
     // Save right away so any data-format upgrade (migrate) sticks.
@@ -4304,6 +4349,7 @@
     renderAccount();
     renderBackupStatus();
     startSync();
+    takeInbox();
     // First visit with the cloud set up: offer to sign in (once).
     if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) $('#signin-dialog').showModal();
     else maybeTour();

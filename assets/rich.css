@@ -29,5 +29,8 @@ font[color="#010101"] { color: var(--text); } /* back to automatic */
   line-height: 1.45; text-align: left;
 }
 .rt-table.head tr:first-child td { font-weight: 700; background: color-mix(in srgb, var(--month) 22%, transparent); }
+/* Cells picked by dragging across them */
+.rich td.rt-picked { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 26%, transparent); }
+.rich.rt-picking ::selection { background: transparent; }
 .rich.rt-col, .rich.rt-col * { cursor: col-resize; }
 .rich.rt-row, .rich.rt-row * { cursor: row-resize; }
