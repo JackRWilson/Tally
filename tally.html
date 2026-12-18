@@ -34,10 +34,10 @@
     <div class="topbar-left">
       <span class="brand"><svg class="brand-logo" viewBox="160 26 344 264" aria-hidden="true"><path class="t" d="M177 62h119a12 12 0 0 1 12 12v199a12 12 0 0 1-12 12h-36a12 12 0 0 1-12-12V117h-71a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12z"/><clipPath id="tally-leg"><rect x="322" y="0" width="200" height="300"/></clipPath><path class="tl" clip-path="url(#tally-leg)" d="M300 89.5h36l46 41" fill="none" stroke-width="55" stroke-linejoin="round"/><path class="cl" d="M384 131l88-72" fill="none" stroke-width="55" stroke-linecap="round"/></svg>Tally</span>
       <div class="seg page-switch" role="group" aria-label="Page">
-        <button id="page-calendar" class="seg-btn" aria-label="Calendar" data-tip="Calendar">
+        <button id="page-calendar" class="seg-btn" aria-label="Calendar" data-tip="Calendar (` switches)">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
         </button>
-        <button id="page-notes" class="seg-btn" aria-label="Notes" data-tip="Notes">
+        <button id="page-notes" class="seg-btn" aria-label="Notes" data-tip="Notes (` switches)">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5h13a2 2 0 0 1 2 2v9l-6 6h-9a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M20.5 14.5h-4a2 2 0 0 0-2 2v4M8 8.5h8M8 12.5h5"/></svg>
         </button>
       </div>
@@ -435,6 +435,7 @@
       <section class="settings-section">
         <h3>Moving around</h3>
         <table class="shortcuts">
+          <tr><td><div class="combo"><kbd>`</kbd></div><div class="combo"><kbd>Ctrl</kbd> + <kbd>`</kbd></div></td><td>Switch to Notes and back (the key above Tab). With Ctrl it works while typing too</td></tr>
           <tr><td><kbd>←&#xFE0E;</kbd> <span class="or">or</span> <kbd>→&#xFE0E;</kbd></td><td>Previous / next month, week or year (when no task is highlighted)</td></tr>
           <tr><td><kbd>T</kbd></td><td>Go to today</td></tr>
           <tr><td><kbd>Q</kbd></td><td>Quick sticky: jot something down without leaving the calendar (saved to Unfiled in Notes)</td></tr>
@@ -500,6 +501,7 @@
       <section class="settings-section">
         <h3>Making notes</h3>
         <table class="shortcuts">
+          <tr><td><div class="combo"><kbd>`</kbd></div><div class="combo"><kbd>Ctrl</kbd> + <kbd>`</kbd></div></td><td>Switch to the calendar and back (the key above Tab). With Ctrl it works while typing too</td></tr>
           <tr><td><kbd>N</kbd></td><td>New full note in the open folder (the first line is its title)</td></tr>
           <tr><td><kbd>S</kbd></td><td>New sticky note in the open folder</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Stop typing in a note; press again to close a full note</td></tr>

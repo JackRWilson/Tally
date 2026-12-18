@@ -45,7 +45,7 @@ Tally then opens full screen like an app, works offline, and syncs whenever it's
 
 ### Notes
 - **Stickies** for quick thoughts and **full notes** for longer writing.
-- **Formatting in full notes:** bold, italic, underline, strikethrough, text sizes and colors, highlights, and tables with columns and rows you can drag to size. Paste from Word, Google Docs or Excel and it comes along.
+- **Formatting in full notes:** bold, italic, underline, strikethrough, text sizes and colors, highlights, alignment, and tables with columns and rows you can drag to size. Paste from Word, Google Docs or Excel and it comes along.
 - **Folders:** nested, renamable and colored. Notes outside a folder show under **Unfiled**.
 - **Stars, tags, colors and sorting**, plus automatic bullets and checklists, autocorrect, links and headings.
 - **Quick Sticky:** press `Q` on the calendar to jot a note without leaving it.
@@ -150,7 +150,7 @@ After updating Tally, restart the helper (sign out and back in, or end `pythonw.
 <details>
 <summary><b>Quick Sticky hotkey</b></summary>
 
-Jot a sticky from anywhere on your PC with **Ctrl+Alt+N**, even when Tally isn't open. It goes to **Notes → Unfiled** and syncs to your account. Sign in to Tally in the same browser first.
+Jot a sticky from anywhere on your PC with **Ctrl+Alt+N**, even when Tally isn't open. It goes to **Notes → Unfiled** and syncs to your account. The window opens in Chrome or Edge; the first time, click **Sign in with Google** in it (even if you use Tally in another browser).
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1

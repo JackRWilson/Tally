@@ -6,7 +6,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools\quick-sticky-shortcut.ps1 -Remove
 #
 # It opens the window from the live site, so the sticky goes where your Tally is:
-# Notes > Unfiled, synced to your account. Sign in to Tally in this browser first.
+# Notes > Unfiled, synced to your account. The window needs Chrome or Edge (other
+# browsers can't open a small one); click "Sign in with Google" in it once.
 # Using the PC helper without an account instead? Add -Url http://127.0.0.1:8765/quick.html
 param(
   [string]$Hotkey = "CTRL+ALT+N",

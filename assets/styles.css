@@ -1083,16 +1083,17 @@ body[data-page="notes"] .title-wrap, body[data-page="notes"] .sb-progress { visi
 .fmt-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .fmt-btn svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fmt-btn circle { fill: currentColor; stroke: none; }
-.fmt-table {
-  flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
-  margin-top: 5px; padding: 5px 0 0 6px; border-top: 1px solid var(--grid);
+.fmt-table { /* pops up at the table the cursor is in */
+  position: absolute; z-index: 3; display: flex; align-items: center; gap: 1px; padding: 3px 5px;
+  background: var(--surface); border: 1px solid var(--day-border); border-radius: 9px; box-shadow: var(--shadow);
 }
+.fmt-table .fmt-btn { min-width: 28px; padding: 0 4px; }
+.fmt-table .fmt-gap { margin: 0 3px; }
 .fmt-table[hidden] { display: none; }
-.fmt-name { margin-right: 3px; font-size: 12px; color: var(--text-dim); }
-.fmt-word { height: 25px; font-size: 12.5px; }
-.fmt-word.danger { color: var(--danger); }
-.fmt-word:disabled { opacity: .4; cursor: default; background: none; }
-.fmt-cell { width: 14px; height: 14px; margin-right: 5px; border: 1px solid var(--text-dim); border-radius: 3px; background: var(--fmt-cell, transparent); }
+.fmt-btn svg .fmt-red { stroke: var(--danger); }
+.fmt-btn svg .fmt-solid { fill: currentColor; opacity: .55; stroke: none; }
+.fmt-picks { display: flex; gap: 4px; padding: 2px 8px 6px; }
+.fmt-cell { width: 15px; height: 15px; border: 1px solid var(--text-dim); border-radius: 3px; background: var(--fmt-cell, transparent); }
 .fmt-serif { font-family: Georgia, serif; }
 .fmt-menu::after { content: ""; margin-left: 5px; border: 3.5px solid transparent; border-top-color: var(--text-dim); border-bottom: 0; }
 .fmt-size { min-width: 46px; text-align: left; font-size: 13px; }

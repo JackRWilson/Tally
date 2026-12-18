@@ -29,6 +29,11 @@ font[color="#010101"] { color: var(--text); } /* back to automatic */
   line-height: 1.45; text-align: left;
 }
 .rt-table.head tr:first-child td { font-weight: 700; background: color-mix(in srgb, var(--month) 22%, transparent); }
+/* The whole note in the middle or at the bottom of its page (a long one just starts at the top) */
+.rich[data-va="m"], .rich[data-va="b"] { display: flex; flex-direction: column; justify-content: safe center; }
+.rich[data-va="b"] { justify-content: safe flex-end; }
+.rich[data-va="m"] > *, .rich[data-va="b"] > * { flex: none; }
+.rich[data-va="m"] > .rt-seg:last-child, .rich[data-va="b"] > .rt-seg:last-child { min-height: 1em; }
 /* Cells picked by dragging across them */
 .rich td.rt-picked { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 26%, transparent); }
 .rich.rt-picking ::selection { background: transparent; }

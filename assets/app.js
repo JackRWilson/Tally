@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.40.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.41.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -1836,6 +1836,7 @@
   const settingsDialog = $('#settings-dialog');
 
   function openSettings() {
+    $('#settings-dialog h2').after($('#account-section')); // (the notes settings borrow it)
     $('#set-theme').value = state.settings.theme || 'system';
     $('#set-min-rows').value = state.settings.minRows;
     $('#set-continuous').checked = !!state.settings.continuous;
@@ -2632,6 +2633,17 @@
   }
 
   // ---------- Keyboard ----------
+  // ` switches between the calendar and the notes; Ctrl+` does it even while typing.
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Backquote' || e.altKey || e.shiftKey || e.isComposing || document.querySelector('dialog[open]')) return;
+    const typing = e.target instanceof Element && e.target.matches('input, select, textarea, [contenteditable]');
+    if (typing && !e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // saves what's being typed
+    setPage(page === 'notes' ? 'calendar' : 'notes');
+  }, true);
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     const typing = (t instanceof Element && t.matches('input, select, textarea, [contenteditable]')) || document.querySelector('dialog[open]');
@@ -3129,6 +3141,7 @@
       class: 'note-text ' + cls, contenteditable: 'plaintext-only', spellcheck: 'true',
       role: 'textbox', 'aria-multiline': 'true', 'aria-label': label,
     });
+    if (cls === 'page-text' && n.va) t.dataset.va = n.va; // the whole note in the middle or at the bottom
     if (cls === 'page-text') t.tally = TallyRich.mount(t, TallyRich.forNote(n)); // full notes take formatting
     else t.textContent = n.text;
     wireWritingHelp(t);
@@ -3232,6 +3245,7 @@
       noteStar(n),
       formatBar(text),
       text,
+      text.tableBar,
       el('div', { class: 'note-foot' }, date, noteMenuBtn(n), noteDelBtn(n), noteTagDot(n)));
     wireEditing(text, paper, n, date, () => closePage());
     if (n.text === '') text.classList.add('empty');
@@ -3293,29 +3307,65 @@
       const cell = ed.look().table;
       popMenu(b, 'fmt-table', cell ? tableMenu(cell) : [tablePicker()]);
     });
-    // A second row for tables, there whenever the note has one; it works on the cell with the cursor or the picked cells.
-    const word = (label, title, fn, cls = '') => btn(title, label, run(fn), 'fmt-word ' + cls);
-    const name = (t) => el('span', { class: 'fmt-name' }, t);
-    const cellInk = menuBtn('Color the cell, or the cells you dragged across', '<span class="fmt-cell"></span>Color', (b) => {
+    // The table buttons pop up at the table while the cursor is in it (or cells are picked).
+    const X = (x, y) => `<path class="fmt-red" d="m${x - 2.6} ${y - 2.6} 5.2 5.2m0-5.2-5.2 5.2"/>`, P = (x, y) => `<path d="M${x - 3} ${y}h6M${x} ${y - 3}v6"/>`;
+    const ICONS = {
+      rowAbove: P(12, 5) + '<rect x="3.5" y="11" width="17" height="9" rx="1.2"/><path d="M3.5 15.5h17"/>',
+      rowBelow: '<rect x="3.5" y="4" width="17" height="9" rx="1.2"/><path d="M3.5 8.5h17"/>' + P(12, 19),
+      delRow: '<rect x="3" y="4" width="18" height="6" rx="1.2"/><path d="M9 4v6M15 4v6"/>' + X(12, 17),
+      colLeft: P(5, 12) + '<rect x="11" y="3.5" width="9" height="17" rx="1.2"/><path d="M15.5 3.5v17"/>',
+      colRight: '<rect x="4" y="3.5" width="9" height="17" rx="1.2"/><path d="M8.5 3.5v17"/>' + P(19, 12),
+      delCol: '<rect x="4" y="3" width="6" height="18" rx="1.2"/><path d="M4 9h6M4 15h6"/>' + X(17, 12),
+      head: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path class="fmt-solid" d="M3.5 6A1.5 1.5 0 0 1 5 4.5h14A1.5 1.5 0 0 1 20.5 6v4h-17z"/><path d="M12 10v9.5M3.5 14.7h17"/>',
+      even: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M12 4.5v15M6 12h3.5M14.5 12H18"/>',
+      del: '<path class="fmt-red" d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10 11v6M14 11v6"/>',
+    };
+    const tool = (op, title) => btn(title, fmtSvg(ICONS[op]), run(() => ed.table(op)));
+    const cellInk = menuBtn('Cell color', '<span class="fmt-cell"></span>', (b) => {
       const now = ed.look().fill;
       popMenu(b, 'fmt-cell', [el('div', { class: 'folder-menu-label' }, 'Cell color'),
         fmtSwatches(MARKERS.map(([n, hex]) => [n, hex, hex]), now, 'No color', ed.fill),
         el('div', { class: 'fmt-hint' }, 'Drag across cells to color several at once.')]);
-    }, 'fmt-word');
-    const headBtn = word('Header', 'Make the first row a header', () => ed.table('head'));
-    const tableRow = el('div', { class: 'fmt-table', role: 'group', 'aria-label': 'Table', hidden: true },
-      name('Row'), word('+ Above', 'Add a row above', () => ed.table('rowAbove')), word('+ Below', 'Add a row below', () => ed.table('rowBelow')),
-      word('Delete', 'Delete the row (or the rows you dragged across)', () => ed.table('delRow'), 'danger'), gap(),
-      name('Column'), word('+ Left', 'Add a column to the left', () => ed.table('colLeft')), word('+ Right', 'Add a column to the right', () => ed.table('colRight')),
-      word('Delete', 'Delete the column (or the columns you dragged across)', () => ed.table('delCol'), 'danger'), gap(),
-      name('Cells'), cellInk, headBtn, gap(),
-      word('Delete table', 'Delete the whole table', () => ed.table('del'), 'danger'));
+    });
+    const headBtn = tool('head', 'Header row');
+    const tableBar = text.tableBar = el('div', { class: 'fmt-table', role: 'toolbar', 'aria-label': 'Table', hidden: true },
+      tool('rowAbove', 'Add a row above'), tool('rowBelow', 'Add a row below'), tool('delRow', 'Delete row'), gap(),
+      tool('colLeft', 'Add a column to the left'), tool('colRight', 'Add a column to the right'), tool('delCol', 'Delete column'), gap(),
+      cellInk, headBtn, tool('even', 'Even out column widths'), gap(), tool('del', 'Delete table'));
+    tableBar.addEventListener('mousedown', (e) => e.preventDefault()); // the cursor stays in the cell
+    /** Just above the table, or under it when there's no room; it stays in view as the note scrolls. */
+    function placeTableBar() {
+      const t = tableNow && tableNow.isConnected && tableNow.getBoundingClientRect();
+      if (!t) return;
+      const paper = tableBar.offsetParent.getBoundingClientRect(), view = text.getBoundingClientRect(), h = tableBar.offsetHeight, w = tableBar.offsetWidth;
+      let top = t.top - h - 5;
+      if (top < view.top + 3) top = t.bottom + 5 + h < view.bottom ? t.bottom + 5 : view.top + 3;
+      const left = Math.max(view.left + 8, Math.min(Math.min(t.right, view.right - 14) - w, view.right - w - 14));
+      tableBar.style.top = `${Math.min(top, view.bottom - h - 3) - paper.top - tableBar.offsetParent.clientTop}px`;
+      tableBar.style.left = `${left - paper.left - tableBar.offsetParent.clientLeft}px`;
+    }
+    let tableNow = null, pressing = false;
+
+    // Alignment: side to side for lines, up and down for the note; in a table, both for its cells.
+    const LINES = { left: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', right: 'M4 6h16M10 10h10M4 14h16M10 18h10' };
+    const UPDOWN = { top: 'M4 4.5h16M12 20V9M8 13l4-4 4 4', middle: 'M4 12h16M12 3v5.5M9.5 6 12 8.5 14.5 6M12 21v-5.5M9.5 18l2.5-2.5 2.5 2.5', bottom: 'M4 19.5h16M12 4v11M8 11l4 4 4-4' };
+    const path = (d) => fmtSvg(`<path d="${d}"/>`);
+    const alignBtn = menuBtn('Align', path(LINES.left), (b) => {
+      const k = ed.look();
+      const pick = (title, d, on, fn) => btn(title, path(d), () => { hideFolderMenu(); run(fn)(); }, on ? 'on' : '');
+      popMenu(b, 'fmt-align', [
+        el('div', { class: 'folder-menu-label' }, 'Side to side'),
+        el('div', { class: 'fmt-picks' }, pick('Left', LINES.left, !k.a, () => ed.align(null)), pick('Center', LINES.center, k.a === 'c', () => ed.align('c')), pick('Right', LINES.right, k.a === 'r', () => ed.align('r'))),
+        el('div', { class: 'folder-menu-label' }, 'Up and down'),
+        el('div', { class: 'fmt-picks' }, pick('Top', UPDOWN.top, !k.v, () => ed.valign(null)), pick('Middle', UPDOWN.middle, k.v === 'm', () => ed.valign('m')), pick('Bottom', UPDOWN.bottom, k.v === 'b', () => ed.valign('b'))),
+        el('div', { class: 'fmt-hint' }, k.table ? 'For this cell, or the cells you dragged across.' : 'Side to side is for the selected lines, up and down for the whole note.')]);
+    });
     const bar = el('div', { class: 'fmt-tools', role: 'toolbar', 'aria-label': 'Formatting' },
       size, gap(), bold, ital, under, strike, gap(), ink, mark, gap(),
       btn('Bullets', fmtSvg('<path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><circle cx="4.7" cy="6.5" r="1.2"/><circle cx="4.7" cy="12" r="1.2"/><circle cx="4.7" cy="17.5" r="1.2"/>'), run(() => toggleList(text, '•'))),
       btn('Checklist', fmtSvg('<rect x="3.5" y="4" width="6" height="6" rx="1"/><path d="m4.9 7 1.2 1.2 2-2.4M13 7h7.5M13 17h7.5"/><rect x="3.5" y="14" width="6" height="6" rx="1"/>'), run(() => toggleList(text, '☐'))),
-      table, gap(),
-      btn('Clear formatting', fmtSvg('<path d="M6 5h12M12 5l-2.2 11M7.5 19.5h5"/><path d="m16 15 4.5 4.5M20.5 15 16 19.5"/>'), run(() => ed.clear())), tableRow);
+      alignBtn, table, gap(),
+      btn('Clear formatting', fmtSvg('<path d="M6 5h12M12 5l-2.2 11M7.5 19.5h5"/><path d="m16 15 4.5 4.5M20.5 15 16 19.5"/>'), run(() => ed.clear())));
     bar.addEventListener('mousedown', (e) => e.preventDefault()); // the cursor stays in the note
 
     function fmtItem(label, fn, on, cls) {
@@ -3373,17 +3423,28 @@
         b.classList.toggle('on', !!on);
         if (b !== table) b.setAttribute('aria-pressed', String(!!on));
       }
-      tableRow.hidden = !text.querySelector('table');
-      for (const b of tableRow.querySelectorAll('button')) b.disabled = !k.table;
+      tableNow = k.table ? k.table.td.closest('table') : null;
+      if (!tableNow) tableBar.hidden = true;
+      else if (!pressing || !tableBar.hidden) { tableBar.hidden = false; placeTableBar(); } // (not in the middle of dragging across cells)
+      alignBtn.querySelector('path').setAttribute('d', LINES[{ c: 'center', r: 'right' }[k.a] || 'left']);
       headBtn.classList.toggle('on', !!(k.table && k.table.head));
-      bar.style.setProperty('--fmt-cell', k.fill ? k.fill + '73' : 'transparent');
+      tableBar.style.setProperty('--fmt-cell', k.fill ? k.fill + '73' : 'transparent');
       size.querySelector('.fmt-size').textContent = (TEXT_SIZES.find((s) => s[0] === k.z) || ['', 'Normal'])[1];
       const shade = INKS.find((c) => c[1] === k.c);
       bar.style.setProperty('--fmt-ink', shade ? `var(--ink-${shade[2]})` : k.c || 'var(--text)');
       bar.style.setProperty('--fmt-mark', k.h || 'var(--text-dim)');
     };
     text.addEventListener('input', refresh);
-    refresh();
+    // The cursor can move without the browser saying so (an emptied cell, say): look again after every click and key.
+    const later = () => setTimeout(refresh, 0);
+    for (const ev of ['focus', 'blur', 'keyup', 'click', 'cut', 'paste']) text.addEventListener(ev, later);
+    text.addEventListener('mousedown', () => {
+      pressing = true;
+      document.addEventListener('mouseup', () => { pressing = false; later(); }, { once: true });
+    });
+    text.addEventListener('scroll', placeTableBar, { passive: true });
+    new ResizeObserver(placeTableBar).observe(text);
+    bar.style.setProperty('--fmt-ink', 'var(--text)');
     return bar;
   }
 
@@ -3420,7 +3481,7 @@
       left empty disappears; a new full note left empty too. */
   function wireEditing(text, card, n, date, onRemoved) {
     let before = null, startText = '', held = false;
-    const stamp = (x) => JSON.stringify([x.text, x.rich]);
+    const stamp = (x) => JSON.stringify([x.text, x.rich, x.va]);
     text.addEventListener('focus', () => {
       if (held) { held = false; return; } // back from picking a color
       before = JSON.stringify(state);
@@ -3430,7 +3491,10 @@
     text.addEventListener('input', () => {
       const item = noteById(n.id);
       if (!item) return;
-      if (text.tally) TallyRich.store(item, TallyRich.read(text));
+      if (text.tally) {
+        TallyRich.store(item, TallyRich.read(text));
+        if (text.dataset.va) item.va = text.dataset.va; else delete item.va;
+      }
       else item.text = text.innerText.replace(/\n$/, '');
       item.updated = new Date().toISOString();
       date.textContent = noteDate(item.updated);
@@ -3728,11 +3792,13 @@
     r.setEnd(sel.focusNode, sel.focusOffset);
     return r.toString().length;
   }
+  const lastText = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n = null; while (w.nextNode()) n = w.currentNode; return n; };
   function selectOffsets(el, a, b = a) {
+    const boxed = !!el.querySelector('.rt-al'); // centered lines start in a box of their own, not at the end of the line before
     const at = (off) => {
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) {
-        if (off <= n.data.length) return [n, off];
+        if (off < n.data.length || (off === n.data.length && !(boxed && n.data.endsWith('\n') && n !== lastText(el)))) return [n, off];
         off -= n.data.length;
       }
       return [el, el.childNodes.length];
@@ -3912,6 +3978,7 @@
 
   // ----- Notes settings (its own window, separate from the calendar's) -----
   function openNotesSettings() {
+    $('#notes-settings-dialog h2').after($('#account-section')); // one account, shown in whichever settings are open
     $('#nset-autocorrect').checked = state.settings.notesAutocorrect !== false;
     $('#nset-autocap').checked = state.settings.notesAutoCap !== false;
     $('#nset-bullets').checked = state.settings.notesBullets !== false;

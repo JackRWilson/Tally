@@ -3,17 +3,20 @@
 
    A note always keeps its plain `text` (search, titles, export and older copies
    of Tally use it). A note with formatting also has `rich`, a list of blocks:
-     text block:  [run, run, …]   a run is "text" or { t: "text", b, i, u, s, c, h, z }
-                  (bold, italic, underline, strike, color, highlight, size 1-7)
-     table block: { w: [column widths], h: [row heights, 0 = auto], head, rows: [[cell, …], …], f }
-                  where a cell is a list of runs and f (if any cell is filled) the cells' colors, row by row
+     text block:  [run, run, …]   a run is "text" or { t: "text", b, i, u, s, c, h, z, a }
+                  (bold, italic, underline, strike, color, highlight, size 1-7, and
+                  a: the line is centered "c" or on the right "r")
+     table block: { w: [column widths], h: [row heights, 0 = auto], head, rows: [[cell, …], …], f, x, y }
+                  where a cell is a list of runs; f, x and y (only when used) hold each cell's
+                  color, side-to-side "c"/"r" and up-and-down "m"/"b" alignment, row by row
    It's data, never HTML: the page is built from it piece by piece, so nothing
    that was pasted or synced can run. Lines are "\n" characters inside a block.
    A note always starts and ends with a text block, so there's room to type. */
 (() => {
   'use strict';
 
-  const KEYS = ['b', 'i', 'u', 's', 'c', 'h', 'z'];
+  const KEYS = ['b', 'i', 'u', 's', 'c', 'h', 'z', 'a'];
+  const MATS = { f: (v) => typeof v === 'string' && HEX.test(v.toLowerCase()) && v.toLowerCase(), x: (v) => (v === 'c' || v === 'r') && v, y: (v) => (v === 'm' || v === 'b') && v };
   const HEX = /^#[0-9a-f]{6}$/;
   const AUTO = '#010101'; // "automatic" text color: dropped when read back
   const COL_W = 130, MIN_W = 36, MAX_W = 1600, MAX_H = 800, MAX_ROWS = 300, MAX_COLS = 30;
@@ -32,6 +35,7 @@
       let v = marks[k];
       if (k === 'c' || k === 'h') { v = typeof v === 'string' ? v.toLowerCase() : null; if (!HEX.test(v || '')) v = null; }
       else if (k === 'z') v = Number.isInteger(v) && v >= 1 && v <= 7 && v !== 3 ? v : null;
+      else if (k === 'a') v = v === 'c' || v === 'r' ? v : null;
       else v = v ? 1 : null;
       if (v) { out[k] = v; any = true; }
     }
@@ -60,6 +64,26 @@
     return out;
   }
 
+  /** Give the lines from a to b (whole lines) this alignment; null is the usual left. */
+  function alignLines(runs, a, b, how) {
+    const t = runsText(runs), from = t.lastIndexOf('\n', a - 1) + 1, nl = t.indexOf('\n', b), to = nl < 0 ? t.length : nl + 1;
+    return [...sliceRuns(runs, 0, from), ...sliceRuns(runs, from, to).map((r) => makeRun(textOf(r), { ...marksOf(r), a: how })), ...sliceRuns(runs, to)];
+  }
+  /** Runs with every line aligned one way: the way it starts. */
+  function evenLines(runs) {
+    if (!runs.some((r) => marksOf(r).a)) return runs;
+    const out = [];
+    let a = null, fresh = true;
+    for (const r of runs) {
+      for (const piece of textOf(r).split(/(?<=\n)/)) {
+        if (fresh) a = marksOf(r).a;
+        out.push(makeRun(piece, { ...marksOf(r), a }));
+        fresh = piece.endsWith('\n');
+      }
+    }
+    return cleanRuns(out);
+  }
+
   // ---------- The whole note ----------
   /** A valid model from anything: regular tables, text blocks around them. */
   function clean(m) {
@@ -67,8 +91,8 @@
     for (const b of Array.isArray(m) ? m : []) {
       const last = out[out.length - 1];
       if (Array.isArray(b)) {
-        const runs = cleanRuns(b);
-        if (last && !isTable(last)) out[out.length - 1] = cleanRuns([...last, '\n', ...runs]);
+        const runs = evenLines(cleanRuns(b));
+        if (last && !isTable(last)) out[out.length - 1] = evenLines(cleanRuns([...last, '\n', ...runs]));
         else out.push(runs);
       } else if (b && Array.isArray(b.rows)) {
         const rows = b.rows.filter((r) => Array.isArray(r) && r.length).slice(0, MAX_ROWS);
@@ -78,17 +102,21 @@
         const t = {
           w: Array.from({ length: n }, (_, i) => clamp(Number(b.w && b.w[i]) || COL_W, MIN_W, MAX_W)),
           h: rows.map((_, i) => clamp(Number(b.h && b.h[i]) || 0, 0, MAX_H)),
-          rows: rows.map((r) => Array.from({ length: n }, (_, i) => cleanRuns(r[i]))),
+          rows: rows.map((r) => Array.from({ length: n }, (_, i) => noAlign(cleanRuns(r[i])))),
         };
         if (b.head) t.head = 1;
-        const f = t.rows.map((r, i) => r.map((_, c) => { const v = b.f && b.f[i] && b.f[i][c]; return typeof v === 'string' && HEX.test(v.toLowerCase()) ? v.toLowerCase() : 0; }));
-        if (f.some((r) => r.some(Boolean))) t.f = f;
+        for (const [k, ok] of Object.entries(MATS)) {
+          const mat = t.rows.map((r, i) => r.map((_, c) => (b[k] && b[k][i] && ok(b[k][i][c])) || 0));
+          if (mat.some((r) => r.some(Boolean))) t[k] = mat;
+        }
         out.push(t);
       }
     }
     if (!out.length || isTable(out[out.length - 1])) out.push([]);
     return out;
   }
+  /** (A cell is aligned as a whole, not line by line.) */
+  const noAlign = (runs) => (runs.some((r) => marksOf(r).a) ? cleanRuns(runs.map((r) => makeRun(textOf(r), { ...marksOf(r), a: 0 }))) : runs);
   const blockText = (b) => (isTable(b) ? b.rows.map((r) => r.map((c) => runsText(c).replace(/\n/g, ' ')).join(' | ')).join('\n') : runsText(b));
   /** The same note as plain text; a table row reads "a | b | c". */
   const plain = (m) => m.map(blockText).join('\n');
@@ -210,11 +238,19 @@
   }
   const HL_ALPHA = '73'; // see-through, so a highlight works on light and dark pages
   function fillScope(el, runs) {
-    el.append(...runs.map(runNode));
+    // Centered and right-hand lines sit in a box of their own (with their line breaks, so the text stays whole).
+    let box = el, a;
+    for (const r of runs) {
+      if (marksOf(r).a !== a) { a = marksOf(r).a; box = a ? alignBox(a) : el; if (a) el.append(box); }
+      box.append(runNode(r));
+    }
     const t = runsText(runs);
-    if (!t || t.endsWith('\n')) el.append(make('br')); // an empty last line needs something in it to show
+    if (!t || t.endsWith('\n')) box.append(make('br')); // an empty last line needs something in it to show
     return el;
   }
+  const CSS_X = { c: 'center', r: 'right' }, CSS_Y = { m: 'middle', b: 'bottom' };
+  const keyOf = (map, v) => Object.keys(map).find((k) => map[k] === v) || 0;
+  const alignBox = (a) => { const d = make('div', 'rt-al'); d.style.textAlign = CSS_X[a]; return d; };
   function tableNode(b) {
     const t = make('table', 'rt-table' + (b.head ? ' head' : ''));
     const cols = make('colgroup'), tb = make('tbody');
@@ -225,7 +261,9 @@
       if (b.h[i]) tr.style.height = `${b.h[i]}px`;
       tr.append(...r.map((c, x) => {
         const td = fillScope(make('td'), c);
-        if (b.f && b.f[i] && b.f[i][x]) td.style.backgroundColor = b.f[i][x] + HL_ALPHA;
+        if (b.f && b.f[i][x]) td.style.backgroundColor = b.f[i][x] + HL_ALPHA;
+        if (b.x && b.x[i][x]) td.style.textAlign = CSS_X[b.x[i][x]];
+        if (b.y && b.y[i][x]) td.style.verticalAlign = CSS_Y[b.y[i][x]];
         return td;
       }));
       tb.append(tr);
@@ -264,6 +302,7 @@
     const deco = `${st.textDecorationLine} ${st.textDecoration}`;
     if (/underline/.test(deco) && tag !== 'A') k.u = 1;
     if (/line-through/.test(deco)) k.s = 1;
+    if (foreign ? BLOCKS.has(tag) && (st.textAlign || el.align) : el.className === 'rt-al') k.a = keyOf(CSS_X, st.textAlign || el.align);
     if (tag === 'FONT' && !foreign && el.size) k.z = Number(el.size);
     // Outside colors count only when they're really colors: black, white and grays
     // are just that page's theme.
@@ -308,6 +347,12 @@
             const t = readTable(c, k, foreign);
             if (t) { flush(); out.push(t); continue; }
           }
+          if (!foreign && c.className === 'rt-al') { // lines of their own, line breaks included
+            const line = () => { if (cur.length && !runsText(cur).endsWith('\n')) cur.push('\n'); };
+            line(); walk(c, k, p, inCell);
+            if (c.nextSibling) line();
+            continue;
+          }
           if (!BLOCKS.has(tag)) { walk(c, k, p, inCell); continue; }
           flush();
           if (foreign && tag === 'LI') cur.push('• ');
@@ -321,22 +366,24 @@
     return out;
   }
   function readTable(el, marks, foreign) {
-    const rows = [], h = [], f = [];
+    const rows = [], h = [], f = [], x = [], y = [];
     for (const tr of el.rows) {
-      const row = [], fr = [];
+      const row = [], fr = [], xr = [], yr = [];
       for (const td of tr.cells) {
         row.push(readCell(td, marks, foreign));
         const bg = parseColor(td.style.backgroundColor || (foreign ? td.getAttribute('bgcolor') || td.style.background : ''));
+        xr.push(keyOf(CSS_X, td.style.textAlign || (foreign && td.align)));
+        yr.push(keyOf(CSS_Y, td.style.verticalAlign || (foreign && td.vAlign)));
         fr.push(bg && bg.a && (!foreign || bg.sat > 40) ? bg.hex : 0);
-        for (let i = 1; i < Math.min(td.colSpan, MAX_COLS); i++) { row.push([]); fr.push(0); }
+        for (let i = 1; i < Math.min(td.colSpan, MAX_COLS); i++) { row.push([]); fr.push(0); xr.push(0); yr.push(0); }
       }
-      if (row.length) { rows.push(row); f.push(fr); h.push(foreign ? 0 : parseFloat(tr.style.height) || 0); }
+      if (row.length) { rows.push(row); f.push(fr); x.push(xr); y.push(yr); h.push(foreign ? 0 : parseFloat(tr.style.height) || 0); }
     }
     if (!rows.length || (foreign && rows.length === 1 && rows[0].length === 1)) return null; // used for layout, not a table
     const w = foreign ? [] : [...el.querySelectorAll('col')].map((c) => parseFloat(c.style.width));
     const head = foreign ? [...el.rows[0].cells].every((c) => c.tagName === 'TH') || !!el.tHead : el.classList.contains('head');
     if (foreign && head) rows[0] = rows[0].map((c) => c.map((r) => makeRun(textOf(r), { ...marksOf(r), b: 0 }))); // the header is bold already
-    return { w, h, head: head ? 1 : 0, rows, f };
+    return { w, h, head: head ? 1 : 0, rows, f, x, y };
   }
   function readCell(td, marks, foreign) {
     const box = make('div');
@@ -398,8 +445,8 @@
     const w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     let last = null;
     for (let n = w.nextNode(); n; n = w.nextNode()) {
-      if (off <= n.data.length) return [n, off];
-      off -= n.data.length;
+      if (off < n.data.length || (off === n.data.length && !n.data.endsWith('\n'))) return [n, off];
+      off -= n.data.length; // (just after a line break is the start of what follows it)
       last = n;
     }
     return last ? [last, last.data.length] : [scope, 0];
@@ -437,7 +484,7 @@
     if (lo[0] === hi[0]) return clean([sliceRuns(getRuns(m, A), lo[1], hi[1])]);
     if (A.b === B.b) { // some cells of one table
       const t = m[A.b], c0 = Math.min(A.c, B.c), c1 = Math.max(A.c, B.c) + 1;
-      return clean([{ ...t, w: t.w.slice(c0, c1), h: t.h.slice(A.r, B.r + 1), head: t.head && !A.r, rows: t.rows.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)), f: t.f && t.f.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)) }]);
+      return clean([{ ...t, w: t.w.slice(c0, c1), h: t.h.slice(A.r, B.r + 1), head: t.head && !A.r, rows: t.rows.slice(A.r, B.r + 1).map((r) => r.slice(c0, c1)), ...Object.fromEntries(Object.keys(MATS).map((k) => [k, t[k] && t[k].slice(A.r, B.r + 1).map((r) => r.slice(c0, c1))])) }]);
     }
     return clean(m.slice(A.b, B.b + 1).map((b, i, all) => (isTable(b) ? b
       : i === 0 ? sliceRuns(b, lo[1]) : i === all.length - 1 ? sliceRuns(b, 0, hi[1]) : b)));
@@ -464,25 +511,26 @@
   // Each takes the table and the picked cells (g: rows r0-r1, columns c0-c1; one
   // cell when nothing is picked) and returns where the cursor goes, or null when the table is gone.
   const TABLE_OPS = {
-    rowAbove: (t, g) => { addRow(t, g.r0); return [g.r0, g.c0]; },
-    rowBelow: (t, g) => { addRow(t, g.r1 + 1); return [g.r1 + 1, g.c0]; },
+    rowAbove: (t, g) => { addRow(t, g.r0, g.r0); return [g.r0, g.c0]; },
+    rowBelow: (t, g) => { addRow(t, g.r1 + 1, g.r1); return [g.r1 + 1, g.c0]; },
     colLeft: (t, g) => { addCol(t, g.c0, g.c0); return [g.r0, g.c0]; },
     colRight: (t, g) => { addCol(t, g.c1 + 1, g.c1); return [g.r0, g.c1 + 1]; },
     delRow: (t, g) => {
-      for (const a of [t.rows, t.h, t.f]) a.splice(g.r0, g.r1 - g.r0 + 1);
+      for (const a of [t.rows, t.h, t.f, t.x, t.y]) a.splice(g.r0, g.r1 - g.r0 + 1);
       return t.rows.length ? [Math.min(g.r0, t.rows.length - 1), g.c0] : null;
     },
     delCol: (t, g) => {
-      for (const a of [...t.rows, ...t.f, t.w]) a.splice(g.c0, g.c1 - g.c0 + 1);
+      for (const a of [...t.rows, ...t.f, ...t.x, ...t.y, t.w]) a.splice(g.c0, g.c1 - g.c0 + 1);
       return t.w.length ? [g.r0, Math.min(g.c0, t.w.length - 1)] : null;
     },
     head: (t, g) => { t.head = t.head ? 0 : 1; return [g.r0, g.c0]; },
     even: (t, g) => { const w = t.w.reduce((x, y) => x + y, 0) / t.w.length; t.w = t.w.map(() => w); t.h = t.h.map(() => 0); return [g.r0, g.c0]; },
     del: () => null,
   };
-  const fills = (t) => { if (!t.f) t.f = t.rows.map((r) => r.map(() => 0)); return t; }; // (clean drops it again if it's empty)
-  const addRow = (t, i) => { if (t.rows.length < MAX_ROWS) { t.rows.splice(i, 0, t.w.map(() => [])); t.h.splice(i, 0, 0); t.f.splice(i, 0, t.w.map(() => 0)); } };
-  const addCol = (t, i, like) => { if (t.w.length < MAX_COLS) { t.rows.forEach((r) => r.splice(i, 0, [])); t.f.forEach((r) => r.splice(i, 0, 0)); t.w.splice(i, 0, t.w[like]); } };
+  const fills = (t) => { for (const k in MATS) if (!t[k]) t[k] = t.rows.map((r) => r.map(() => 0)); return t; }; // (clean drops the empty ones again)
+  // New rows and columns are aligned like the one beside them, but not colored.
+  const addRow = (t, i, like) => { if (t.rows.length < MAX_ROWS) { for (const k of ['x', 'y']) t[k].splice(i, 0, t[k][like].slice()); t.rows.splice(i, 0, t.w.map(() => [])); t.h.splice(i, 0, 0); t.f.splice(i, 0, t.w.map(() => 0)); } };
+  const addCol = (t, i, like) => { if (t.w.length < MAX_COLS) { for (const k of ['x', 'y']) t[k].forEach((r) => r.splice(i, 0, r[like])); t.rows.forEach((r) => r.splice(i, 0, [])); t.f.forEach((r) => r.splice(i, 0, 0)); t.w.splice(i, 0, t.w[like]); } };
   const eachCell = (g, fn) => { for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) fn(r, c); };
 
   // ---------- The editor ----------
@@ -496,13 +544,13 @@
     let ours = false; // an input event we fired ourselves
 
     // ----- Undo: whole steps, so typing, colors and table changes all come back the same way -----
-    const hist = [{ m: JSON.stringify(read(root)), pos: null }];
+    const hist = [{ m: JSON.stringify(read(root)), pos: null, va: root.dataset.va || '' }];
     let at = 0, timer = null, lastType = '', lastTime = 0, pendType = '';
-    const snap = () => { const s = selection(root); return { m: JSON.stringify(read(root)), pos: s && [s.a, s.f] }; };
+    const snap = () => { const s = selection(root); return { m: JSON.stringify(read(root)), pos: s && [s.a, s.f], va: root.dataset.va || '' }; };
     function record() {
       clearTimeout(timer); timer = null;
       const now = snap();
-      if (now.m === hist[at].m) { hist[at].pos = now.pos; return; }
+      if (now.m === hist[at].m && now.va === hist[at].va) { hist[at].pos = now.pos; return; }
       const t = Date.now();
       // Typing in one go is one step.
       if (pendType && pendType === lastType && t - lastTime < 900 && at === hist.length - 1 && at > 0) hist[at] = now;
@@ -517,6 +565,7 @@
       lastType = '';
       const h = hist[at];
       render(root, JSON.parse(h.m));
+      root.dataset.va = h.va;
       const p = h.pos || where;
       if (p) select(root, ...p);
       changed();
@@ -536,7 +585,8 @@
     function tidy(force) {
       const kids = [...root.childNodes];
       const ok = !force && kids.length % 2 === 1 && kids.every((k, i) => (i % 2 ? k.tagName === 'TABLE' : k.tagName === 'DIV' && k.className === 'rt-seg'))
-        && !root.querySelector('.rt-seg :not(b,strong,i,em,u,s,strike,font,span,br), td :not(b,strong,i,em,u,s,strike,font,span,br)')
+        && !root.querySelector('.rt-seg :not(b,strong,i,em,u,s,strike,font,span,br,.rt-al), .rt-al .rt-al, .rt-al:empty, td :not(b,strong,i,em,u,s,strike,font,span,br)')
+        && [...root.querySelectorAll('.rt-al')].every((d) => (!d.nextSibling || d.textContent.endsWith('\n')) && (!d.previousSibling || d.previousSibling.textContent.endsWith('\n')))
         && [...root.querySelectorAll('table')].every((t) => { const n = t.querySelectorAll('col').length; return t.rows.length && [...t.rows].every((r) => r.cells.length === n); });
       if (ok) return;
       const sel = getSelection(), MARK = '\ue000';
@@ -590,6 +640,8 @@
     let shown = false;
     doc.addEventListener('selectionchange', onSelection);
     /** Delete what's selected from m (picked cells are emptied). Returns the caret's place. */
+    const overLines = (s) => { const el = scopesOf(root)[s.lo[0]]; return el.querySelector('.rt-al') && el.textContent.slice(s.lo[1], s.hi[1]).includes('\n'); };
+    const ownCut = (s) => s.lo[0] !== s.hi[0] || overLines(s);
     function cutOut(m, s) {
       const g = picked(s);
       if (!g) return cut(m, s.lo, s.hi);
@@ -600,7 +652,7 @@
     /** A selection that runs over more than one block or cell is deleted here, not by the browser. */
     function cutAcross() {
       const s = selection(root);
-      if (!s || s.lo[0] === s.hi[0]) return false;
+      if (!s || !ownCut(s)) return false;
       const m = read(root);
       apply(m, cutOut(m, s));
       return true;
@@ -612,7 +664,7 @@
       if (/^insert(OrderedList|UnorderedList|HorizontalRule|Link)/.test(t)) { e.preventDefault(); return; }
       const s = selection(root);
       if (!s) return;
-      if (s.lo[0] !== s.hi[0]) {
+      if (ownCut(s)) {
         if (!/^(delete|insert)/.test(t) || t === 'insertFromDrop' || t === 'deleteByDrag') return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -625,7 +677,18 @@
       if (s.lo[1] !== s.hi[1] || !/^delete/.test(t)) return;
       // At the very start or end of a block: never pull a table apart, step into it instead.
       const all = scopesOf(root), el = all[s.lo[0]];
-      const back = /Backward/.test(t), end = el.textContent.replace(/\n$/, '').length;
+      const back = /Backward/.test(t), all_ = el.textContent;
+      // Joining lines where one is centered or on the right: done in the note's data, the browser would leave pieces.
+      if (el.querySelector('.rt-al')) {
+        const x = back ? s.lo[1] - 1 : s.lo[1];
+        if (all_[x] === '\n' && (back || x < all_.length - 1)) {
+          e.preventDefault();
+          const m = read(root);
+          apply(m, cut(m, [s.lo[0], x], [s.lo[0], x + 1]));
+          return;
+        }
+      }
+      const end = el.textContent.replace(/\n$/, '').length;
       if (back && s.lo[1] === 0) {
         e.preventDefault();
         if (el.tagName !== 'TD' && s.lo[0] > 0) select(root, [s.lo[0] - 1, all[s.lo[0] - 1].textContent.length]);
@@ -726,6 +789,36 @@
       eachCell(g, (r, c) => { t.f[r][c] = hex || 0; });
       apply(m, s.a, s.f);
     }
+    /** Side to side: 'c', 'r' or null (left), for the cells here or the selected lines. */
+    function align(how) {
+      const s = selection(root), g = cellsHere();
+      if (!s) return;
+      const m = read(root);
+      if (g) { const t = fills(m[g.b]); eachCell(g, (r, c) => { t.x[r][c] = how || 0; }); return apply(m, s.a, s.f); }
+      const L = locs(m);
+      for (let i = s.lo[0]; i <= s.hi[0]; i++) {
+        const l = L[i], runs = getRuns(m, l);
+        if (l.r !== undefined) { fills(m[l.b]).x[l.r][l.c] = how || 0; continue; }
+        setRuns(m, l, alignLines(runs, i === s.lo[0] ? s.lo[1] : 0, i === s.hi[0] ? s.hi[1] : Infinity, how));
+      }
+      apply(m, s.a, s.f);
+      // An empty last line has no text to carry it yet: set the line itself, and what's typed takes it.
+      const el = scopesOf(root)[s.f[0]], t = el.textContent, br = el.querySelector('br');
+      if (s.f[1] < t.length || (t && !t.endsWith('\n')) || !br) return;
+      const box = how ? alignBox(how) : null;
+      br.remove();
+      if (box) { box.append(br); el.append(box); } else el.append(br);
+      getSelection().collapse(box || el, box ? 0 : el.childNodes.length - 1);
+    }
+    /** Up and down: 'm', 'b' or null (top), for the cells here, or the whole note outside a table. */
+    function valign(how) {
+      const s = selection(root), g = cellsHere();
+      if (g) { const m = read(root), t = fills(m[g.b]); eachCell(g, (r, c) => { t.y[r][c] = how || 0; }); return apply(m, s.a, s.f); }
+      if (timer) record();
+      root.dataset.va = how || '';
+      record();
+      changed();
+    }
     function format(cmd, val) {
       const g = picked();
       if (g) { if (MARK_OF[cmd]) formatCells(g, MARK_OF[cmd], val); return; }
@@ -756,7 +849,7 @@
       const m = read(root), L = locs(m), g = picked(s);
       if (g) {
         const t = fills(m[g.b]);
-        eachCell(g, (r, c) => { t.rows[r][c] = [runsText(t.rows[r][c])]; t.f[r][c] = 0; });
+        eachCell(g, (r, c) => { t.rows[r][c] = [runsText(t.rows[r][c])]; t.f[r][c] = t.x[r][c] = t.y[r][c] = 0; });
         apply(m, s.a, s.f);
         return;
       }
@@ -778,7 +871,9 @@
       let k = {};
       for (const el of chain) k = elMarks(el, k, false);
       const bg = out.table && parseColor(out.table.td.style.backgroundColor), cell = bg ? bg.hex : null;
-      return Object.assign(out, { c: k.c || null, h: (out.table && (picked() || sel.isCollapsed) ? cell : k.h) || null, fill: cell, z: k.z || 3 });
+      return Object.assign(out, { c: k.c || null, h: (out.table && (picked() || sel.isCollapsed) ? cell : k.h) || null, fill: cell, z: k.z || 3,
+        a: (out.table ? keyOf(CSS_X, out.table.td.style.textAlign) : k.a) || null,
+        v: (out.table ? keyOf(CSS_Y, out.table.td.style.verticalAlign) : root.dataset.va) || null });
     }
     function nextText(node) {
       const w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -825,10 +920,10 @@
       const td = e.target.closest && e.target.closest('td');
       if (!td || !root.contains(td)) return null;
       const b = td.getBoundingClientRect(), tr = td.parentElement, t = td.closest('table');
-      if (b.right - e.clientX < 6) return { t, col: td.cellIndex };
-      if (e.clientX - b.left < 4 && td.cellIndex) return { t, col: td.cellIndex - 1 };
-      if (b.bottom - e.clientY < 5) return { t, row: tr.rowIndex };
-      if (e.clientY - b.top < 3 && tr.rowIndex) return { t, row: tr.rowIndex - 1 };
+      if (b.right - e.clientX < 6) return { t, td, col: td.cellIndex };
+      if (e.clientX - b.left < 4 && td.cellIndex) return { t, td, col: td.cellIndex - 1 };
+      if (b.bottom - e.clientY < 5) return { t, td, row: tr.rowIndex };
+      if (e.clientY - b.top < 3 && tr.rowIndex) return { t, td, row: tr.rowIndex - 1 };
       return null;
     }
     root.addEventListener('mousemove', (e) => {
@@ -847,7 +942,10 @@
       if (timer) record();
       const cols = [...g.t.querySelectorAll('col')], tr = g.t.rows[g.row];
       drag = { ...g, cols, tr, x: e.clientX, y: e.clientY, w: g.col !== undefined && parseFloat(cols[g.col].style.width), h: tr && tr.getBoundingClientRect().height };
+      let moved = false;
       const move = (ev) => {
+        if (!moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 3) return;
+        moved = true;
         if (drag.col !== undefined) {
           cols[drag.col].style.width = `${clamp(drag.w + ev.clientX - drag.x, MIN_W, MAX_W)}px`;
           drag.t.style.width = `${cols.reduce((x, c) => x + parseFloat(c.style.width), 0)}px`;
@@ -857,6 +955,7 @@
         doc.removeEventListener('mousemove', move);
         doc.removeEventListener('mouseup', up);
         drag = null;
+        if (!moved) { select(root, [scopesOf(root).indexOf(g.td), g.td.textContent.length]); return; } // just a click: the cursor goes in the cell
         pendType = '';
         record();
         changed();
@@ -865,7 +964,7 @@
       doc.addEventListener('mouseup', up);
     });
 
-    return { format, color, highlight, fill, size, clear, look, table, addTable, nextLook, setLook };
+    return { format, color, highlight, fill, align, valign, size, clear, look, table, addTable, nextLook, setLook };
   }
 
   window.TallyRich = {

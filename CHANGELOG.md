@@ -3,6 +3,19 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.41.0
+- Press ` (the key above Tab) to switch between the calendar and notes. Ctrl+` does it even while typing
+- The account (sign in, sign out) is in the Notes settings too
+
+Notes:
+- Align text: left, center or right for the selected lines, and top, middle or bottom for the whole note. In a table, both work on the cell, or on every cell you drag across
+- The table buttons are icons now, and pop up at the table when you click anywhere in it
+- Fixed: the table buttons could stay greyed out after cutting, or when clicking an empty cell or near a cell's border
+
+Quick Sticky (Ctrl+Alt+N):
+- The window signs in for itself, so stickies reach your account even when it opens in another browser than the one you use Tally in. Until then it says so, and keeps them
+- Save is at the bottom right, Discard at the bottom left
+
 ## 1.40.0
 Tables in notes:
 - A second row of buttons appears when a note has a table: add a row above or below, add a column left or right, delete rows, columns or the whole table

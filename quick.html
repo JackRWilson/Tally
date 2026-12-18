@@ -32,10 +32,13 @@
     .chip.on { background: var(--c); color: #fff; }
     .star { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--dim); padding: 0 4px; }
     .star.on { color: #e0a43a; }
-    .spacer { flex: 1; }
+    .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .account { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .account[hidden] { display: none; }
+    .account .btn { flex: none; margin-left: auto; border-color: var(--accent); }
     .btn { border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; background: transparent; color: var(--text); }
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    .hint { font-size: 12px; color: var(--dim); }
+    .hint { font-size: 12px; color: var(--dim); text-align: center; }
     .msg { font-size: 13px; color: #c5221f; }
     :root[data-theme="dark"] .msg { color: #f28b82; }
   </style>
@@ -47,11 +50,14 @@
     <button id="star" class="star" type="button" aria-pressed="false" title="Star">★</button>
     <div id="tags" class="opts"></div>
   </div>
-  <div class="opts">
-    <span class="hint" id="hint">Ctrl+Enter or Esc saves it to Unfiled</span>
-    <span class="spacer"></span>
-    <span id="msg" class="msg" hidden></span>
+  <div id="account" class="account" hidden>
+    <span id="account-text"></span>
+    <button id="signin" class="btn" type="button">Sign in with Google</button>
+  </div>
+  <span id="msg" class="msg" hidden></span>
+  <div class="foot">
     <button id="discard" class="btn" type="button">Discard</button>
+    <span class="hint" id="hint">Ctrl+Enter or Esc saves it to Unfiled</span>
     <button id="save" class="btn primary" type="button">Save</button>
   </div>
   <script src="assets/core.js"></script>
@@ -82,7 +88,16 @@
       // Opened from the PC helper with no account: that shared copy is the one to add to.
       const viaHelper = onPc && !user && await fetch('/api/sync', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null)).then((doc) => { if (doc && doc.state) useSettings(doc.state.settings); return !!(doc && doc.state); }).catch(() => false);
-      if (!viaHelper && !load(STATE)) $('#hint').textContent = 'Open Tally in this browser once, and your stickies go to Unfiled there.';
+      // This window can open in another browser than the one Tally is used in. It
+      // signs in for itself then, so the stickies reach the account either way.
+      if (cloud && !user && !viaHelper) {
+        const waiting = (load(INBOX) || []).length;
+        $('#account-text').textContent = load(STATE) ? 'Not signed in: stickies stay in this browser.'
+          : waiting ? `Not signed in here. ${waiting === 1 ? '1 sticky is' : `${waiting} stickies are`} waiting to reach your account.` : 'Not signed in here, so stickies can’t reach your account yet.';
+        $('#account').hidden = false;
+      }
+      // Just signed in (or an earlier one couldn't be sent): send what's waiting.
+      if (user && load(INBOX)) deliver(user).then((sent) => { if (sent) $('#hint').textContent = 'Earlier stickies sent to Unfiled.'; });
       return { user, viaHelper };
     })();
     function applyTheme() {
@@ -100,6 +115,12 @@
       }));
     }
     useSettings((load(STATE) || {}).settings);
+    $('#signin').addEventListener('click', async () => {
+      if ($('#text').value.trim()) { toInbox(); done = true; } // signing in leaves this page: keep what's written
+      const { error } = await cloud.signInWithGoogle();
+      if (error) $('#text').value = ''; // it's kept, and goes up after signing in
+      if (error) problem('Couldn’t start the Google sign-in. Check your connection and try again.');
+    });
     $('#star').addEventListener('click', () => {
       starred = !starred;
       $('#star').classList.toggle('on', starred); $('#star').setAttribute('aria-pressed', String(starred));
@@ -117,27 +138,42 @@
     const close = () => { done = true; window.close(); };
     function problem(text) { $('#msg').textContent = text; $('#msg').hidden = false; }
 
-    /** With no Tally tab open, put the inbox into the saved notes here and sync it, so the phone has it too. */
-    async function deliver(user) {
+    /** With no Tally tab open, put the inbox into the saved notes here and sync it, so the phone has it too.
+        True when it reached the account, or Tally here will see to it. */
+    let sending = null;
+    const deliver = (user) => (sending = (sending || Promise.resolve()).then(() => deliverNow(user)));
+    async function deliverNow(user) {
       const open = navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'tally.open');
-      if (!navigator.locks || open) return; // the open tab takes it from the inbox
+      if (!navigator.locks || open) return true; // the open tab takes it from the inbox
       let state = load(STATE);
-      if (!state || !state.notes) return; // Tally was never opened here: it waits in the inbox
+      const blank = !state || !state.notes; // Tally was never opened in this browser
+      if (blank && !user) return false; // it waits in the inbox
       const last = localStorage.getItem('tally.cloudUser');
-      if (user && last && last !== user.id) return; // what's saved here is someone else's: leave it for Tally to sort out
+      if (!blank && user && last && last !== user.id) return false; // what's saved here is someone else's: leave it for Tally to sort out
+      if (blank) {
+        // Nothing here yet: add to the account's own copy. No leftovers from an
+        // earlier sync, or missing tasks would look like deleted ones.
+        for (const k of ['tally.cloud.syncBase', 'tally.cloud.syncVersion', 'tally.cloudUser']) localStorage.removeItem(k);
+        state = { tasks: {}, recurring: [], settings: {}, meta: {}, notes: { folders: [], items: [], trash: [] } };
+      }
       const have = new Set((state.notes.items || []).map((n) => n.id));
       state.notes.items = [...(state.notes.items || []), ...(load(INBOX) || []).filter((n) => !have.has(n.id))];
-      localStorage.setItem(STATE, JSON.stringify(state));
-      localStorage.removeItem(INBOX);
-      if (!user) return;
-      await new Promise((resolve) => {
-        setTimeout(resolve, 6000); // no connection: it's saved here and syncs when Tally opens
-        cloud.startSync({
+      if (!blank) { localStorage.setItem(STATE, JSON.stringify(state)); localStorage.removeItem(INBOX); }
+      if (!user) return true;
+      let ok = false;
+      const sync = await new Promise((resolve) => {
+        let s = null;
+        setTimeout(() => resolve(s), 6000); // no connection: it's kept here and goes up next time
+        s = cloud.startSync({
+          pullFirst: blank, // an account with nothing in it yet is left for Tally to fill
           getState: () => state,
           setState: (s) => { state = s; localStorage.setItem(STATE, JSON.stringify(s)); },
-          onStatus: (st) => { if (st === 'synced' || st === 'offline' || st === 'error') setTimeout(resolve, 0); },
+          onStatus: (st) => { if (st !== 'syncing') { ok = st === 'synced'; setTimeout(() => resolve(s), 0); } },
         });
       });
+      if (sync) sync.stop();
+      if (ok && blank) localStorage.removeItem(INBOX);
+      return ok || !blank;
     }
     let saving = false;
     async function save() {
@@ -154,7 +190,15 @@
         } else {
           toInbox();
           done = true; // it's safe from here on, even if the window is closed
-          await deliver(user);
+          if (!await deliver(user) && !user) {
+            // Nowhere for it to go yet: say so instead of closing as if all is well.
+            $('#text').value = '';
+            $('#account-text').textContent = 'Saved here. Sign in once and it goes to your account.';
+            $('#account').hidden = false;
+            $('#save').textContent = 'Save';
+            done = saving = false;
+            return;
+          }
         }
         close();
       } catch (e) {
