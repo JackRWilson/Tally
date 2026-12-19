@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.42.0
+The little buddy:
+- Three new special acts for every month, 36 in all: the snowman loses its head, the pumpkin meets a spider, the turkey plays dead, the firework counts down badly
+- While you're away it doesn't only sleep. After a minute or two it may read, fish, stargaze, work out, have a picnic, juggle a ball or chase a butterfly, or do something of its month's own, like building an igloo or digging itself in. Come back and it drops everything
+- Small moments now and then: it trips and checks if anyone saw, gets blown backward, inspects an ant, dances, overstretches, checks its watch, and jumps when the cursor whizzes over it
+- Bigger acts are rarer, and an act rests for a while before it can come back
+
 ## 1.41.1
 - Alt+` switches between the calendar and notes while typing. Ctrl+` is taken by Opera, for its own tabs
 

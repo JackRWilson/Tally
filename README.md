@@ -58,7 +58,7 @@ Tally then opens full screen like an app, works offline, and syncs whenever it's
 - Jot and edit sticky notes.
 
 ### And a little buddy
-A small character sits on the bottom bar, a different one each month. It has coffee in the morning, wears a night cap at night, dozes when you're away and cheers when today's tasks are done. Click it and it hops; pick it up, swing it and toss it. On the phone it hangs out on empty days. You can turn it off in Settings.
+A small character sits on the bottom bar, a different one each month. It has coffee in the morning, wears a night cap at night, dozes or finds something to do when you're away (fishing, reading, building an igloo) and cheers when today's tasks are done. Click it and it hops; pick it up, swing it and toss it. On the phone it hangs out on empty days. You can turn it off in Settings.
 
 ---
 
@@ -203,7 +203,7 @@ Personal data is never committed: spreadsheets, `assets/import-data.js`, `backup
 | `assets/sync.js` | Three-way merge sync between devices |
 | `assets/cloud.js` | Google sign-in and syncing through Supabase |
 | `assets/tour.js` | The first-time tour |
-| `assets/buddy.js` | The little buddy |
+| `assets/buddy.js`, `assets/buddy-acts.js` | The little buddy, and its library of acts |
 | `assets/holidays.js` | Holiday dates and their border art |
 | `assets/vendor/supabase.js` | supabase-js (MIT), included so the site loads no outside scripts |
 | `.github/workflows/keep-supabase-awake.yml` | Daily ping that keeps the free Supabase project awake |

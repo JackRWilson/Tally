@@ -4,8 +4,9 @@
    its legs, turns to look at the tasks) plus at least four specials of its own each
    month (June's beach ball springs a leak; November's turkey goes in disguise).
    The older specials are steps in calmStep; the rest are little scenes in TRICKS.
-   It has coffee in the morning, a night cap at night, dozes off when you're
-   away, cheers when today's tasks are all done, and holds a sticky note on the
+   More scenes live in buddy-acts.js: extra specials, small idle moments, and what it
+   gets up to while you're away (or it just dozes off).
+   It has coffee in the morning, a night cap at night, cheers when today's tasks are all done, and holds a sticky note on the
    Notes page. Grab it and it dangles
    from where you hold it (spin it and it swings out); throw it and it flies,
    bounces, flails and gets back up. Click it and it hops. Settings can turn it off. */
@@ -182,7 +183,7 @@
       <g class="bd-back"></g>
       <g class="bd-leg">${LEG_SVG}</g><g class="bd-leg">${LEG_SVG}</g>
       <g class="bd-body"></g>
-      <g class="bd-hat"></g>
+      <g class="bd-top"><g class="bd-hat"></g>
       <g class="bd-face"></g>
       <g class="bd-extra"></g>
       <g class="bd-shades"><path d="M-6.4 -2.8 h5.2 v1.2 q0 2.8 -2.6 2.8 q-2.6 0 -2.6 -2.8z M1.2 -2.8 h5.2 v1.2 q0 2.8 -2.6 2.8 q-2.6 0 -2.6 -2.8z" fill="#1d1d22"/>
@@ -190,13 +191,13 @@
       <g class="bd-cap"><path d="M-7 0 Q-6 -9 4 -12 Q9 -13 11 -7.5 Q6 -9 7 0Z" fill="#5b6fd0" stroke="#3f4fa8" stroke-width=".6"/>
         <path d="M-3.5 -5.5 Q1 -8.5 5.5 -9.6" stroke="#8fa0ea" stroke-width="1.2" fill="none"/>
         <rect x="-7.6" y="-1.6" width="15.2" height="3.2" rx="1.6" fill="#f4f1ea"/><circle cx="11" cy="-7.5" r="2.1" fill="#f4f1ea"/></g>
-      <g class="bd-trick-hat"></g><g class="bd-wear"></g>
+      <g class="bd-trick-hat"></g></g><g class="bd-wear"></g>
       <g class="bd-arm">${ARM_SVG}<g class="bd-props-l">${MUG_SVG('bd-mug-l')}</g></g><g class="bd-arm">${ARM_SVG}<g class="bd-props">${PROPS_SVG}</g></g>
       <circle class="bd-hit" cx="0" cy="-1" r="24"/>
     </g><g class="bd-scene-front"></g>`;
   const $ = (s) => svg.querySelector(s);
   const root = $('.bd-root'), bodyG = $('.bd-body'), backG = $('.bd-back'), hatG = $('.bd-hat'), faceG = $('.bd-face');
-  const extraG = $('.bd-extra'), shadesG = $('.bd-shades'), capG = $('.bd-cap'), propsG = $('.bd-props'), hit = $('.bd-hit');
+  const topG = $('.bd-top'), extraG = $('.bd-extra'), shadesG = $('.bd-shades'), capG = $('.bd-cap'), propsG = $('.bd-props'), hit = $('.bd-hit');
   const mugG = $('.bd-mug'), stickyG = $('.bd-sticky'), propsLG = $('.bd-props-l'), mugLG = $('.bd-mug-l');
   const arms = [...svg.querySelectorAll('.bd-arm')], legs = [...svg.querySelectorAll('.bd-leg')];
   // For the month tricks: scenery behind and in front, things worn, held and on its head.
@@ -247,7 +248,7 @@
     shadesGoal = 0; shadesAmt = 0;
     if (!first) {
       squashV -= 5; setFace('happy', 1); // a new face for a new month
-      if (mode === 'calm' && SPECIALS.includes(act)) { plan = []; advance(); }
+      if (mode === 'calm' && (SPECIALS.includes(act) || trick?.afk)) { plan = []; advance(); }
     }
   }
 
@@ -264,6 +265,7 @@
   // Calm life on the bar: a plan of small steps (walk, pause, wave, sit…).
   let plan = [], act = 'sit', actT = 0, actDur = 6;
   let sit = 1, sitGoal = 1, lean = -0.22, leanGoal = -0.22;
+  let mishapAt = 0;                                   // where on this walk it trips or gets blown back (0: nowhere)
   let walking = false, targetX = 0, walkPhase = 0, hopY = 0;
   let swing = 0, swingUntil = 0, swingPhase = 0, turn = 0, twirl = 0, wasNear = false, nearLeftAt = -99;
   let shadesAmt = 0, shadesGoal = 0, shadesUntil = 0;
@@ -274,7 +276,8 @@
   // page (sticky) never takes away the cap or the coffee.
   let prop = null, propL = null, capOn = false, lastActive = performance.now();
 
-  const SPECIALS = ['unshades', ...CHARACTERS.flatMap((c) => c.special)];
+  const SPECIALS = ['unshades', // (buddy-acts.js adds to these)
+    ...CHARACTERS.flatMap((c) => c.special)];
   const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -476,13 +479,18 @@
   //   go(T, dt, once)  moves things: `pose` for the body, K.name for [data-k=name]
   //   arms(T, to)      [left arm, right arm, left leg, right leg]; gaps stay as they are
   //   gaze(T)          where it looks
-  // pose.s is its size: one number, so it always keeps its proportions.
+  // pose.s is its size: one number, so it always keeps its proportions. pose.sx and
+  // pose.sy are for squashing and stretching on purpose, pose.y lifts it (below 0 it
+  // sinks: use sink: true to hide what's under the floor), pose.o fades it, pose.twirl
+  // turns it round, pose.top moves its head. Also: way (face the way it was walking),
+  // rarity ('uncommon' or 'rare'), afk (for when you're away).
   // S is the trick's own notebook, emptied each time.
-  let trick = null, dir = 1, originX = 0, K = {}, S = {};
+  const K = {}, S = {};
+  let trick = null, dir = 1, originX = 0;
   let loose = false, tumble = 0;             // crashed out of its own trick (the scenery plays on); 1: flying, 2: has hit something
   let far = 0, rear = 0, tall = 0, D = 0;   // px to the far end, px behind it, height of the sky, length of the trick
   const pose = {};
-  const resetPose = () => Object.assign(pose, { x: 0, r: 0, s: 1, tint: '', tuck: 0 });
+  const resetPose = () => Object.assign(pose, { x: 0, y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1, twirl: 0, top: '', glow: false, tint: '', tuck: 0 });
   resetPose();
   const TAU = Math.PI * 2, HALF = Math.PI / 2;
   const span = (T, p, q) => Math.min(1, Math.max(0, (T - p) / (q - p)));            // 0 to 1 between two times
@@ -519,7 +527,7 @@
   function letGo() {
     const [cvx, up, spin] = S.crash;
     S.crash = null; loose = true; tumble = 1; mode = 'air';
-    x = originX + dir * pose.x; y = base() - 20 - hopY; a = wrap(dir * pose.r);
+    x = originX + dir * pose.x; y = base() - 20 - hopY - pose.y; a = wrap(dir * pose.r);
     vx = dir * cvx; vy = -up; w = dir * spin;
     sit = 0; lean = 0; tailGoal = 0; flail = 1; setFace('normal');
     resetPose(); hopY = 0; twirl = 0;
@@ -1365,9 +1373,31 @@
       gaze: () => [1.2, 0],
     },
   };
+  // The scenes in buddy-acts.js work with the same tools.
+  const moved = new Map(); // body parts a scene has moved, and how they were
+  const kit = {
+    K, S, pose, TAU, HALF, SPARK, SNOW, PINK, FALL, GOLD, CANDY, PARTY, rays, cloud, leafPile,
+    span, ease, pop, put, at, fx, say, burst, hops, rand, pick, every, setFace, puff, emit, confetti, boom, sparks,
+    crash, panic, handSpot, trip, glide, toWorld,
+    get far() { return far; }, get rear() { return rear; }, get tall() { return tall; }, get D() { return D; }, get dir() { return dir; },
+    squish: (v) => { squashV -= v; }, daze: (secs) => { dizzy = secs; }, wobble: (v) => { flail = Math.max(flail, v); },
+    char: (secs) => { charUntil = t + secs; }, fan: (v) => { tailGoal = v; }, noShades: () => { shadesGoal = 0; },
+    bodyPart: (sel) => bodyG.querySelector(sel),
+    /** Move one of the body's pieces (put back when the scene ends). */
+    part(i, tr) { const n = bodyG.children[i]; if (!n) return; if (!moved.has(n)) moved.set(n, n.getAttribute('transform')); n.setAttribute('transform', tr); },
+  };
+  const ACTS = window.TallyBuddyActs ? window.TallyBuddyActs(kit) : { specials: [], ambient: {}, afk: {}, afkMonths: [] };
+  ACTS.specials.forEach((set, m) => { Object.assign(TRICKS, set); CHARACTERS[m].special.push(...Object.keys(set)); SPECIALS.push(...Object.keys(set)); });
+  for (const set of [ACTS.afk, ...ACTS.afkMonths]) for (const tr of Object.values(set)) tr.afk = true;
+  Object.assign(TRICKS, ACTS.ambient, ACTS.afk, ...ACTS.afkMonths);
+
   /** Set the scene for a trick (or clear it away: no name). */
   function dress(name) {
+    quitting = null;
     if (trick) for (const n of bodyG.children) n.style.display = ''; // plucked petals, a stolen cherry
+    for (const [n, tr] of moved) { if (tr === null) n.removeAttribute('transform'); else n.setAttribute('transform', tr); }
+    moved.clear();
+    svg.style.clipPath = '';
     const had = !!trick;
     loose = false;
     trick = TRICKS[name] || null;
@@ -1375,7 +1405,7 @@
     if (!trick && !had) return;
     const W = document.documentElement.clientWidth, EDGE = 34;
     originX = x;
-    dir = x <= W / 2 ? 1 : -1;
+    dir = trick?.way ? (targetX < x ? -1 : 1) : x <= W / 2 ? 1 : -1;
     const end = dir > 0 ? W - EDGE : EDGE;
     far = Math.max(60, (end - x) * dir); rear = Math.max(0, dir > 0 ? x - 16 : W - 16 - x); tall = Math.max(90, base() - 70);
     if (trick?.run > 1) far = Math.min(far, trick.run);
@@ -1383,13 +1413,14 @@
     wearG.innerHTML = trick?.wear || ''; trickHat.innerHTML = trick?.hat || '';
     holdG.innerHTML = trick?.hold || ''; holdG2.innerHTML = trick?.hold2 || '';
     arms[dir > 0 ? 1 : 0].append(holdG); arms[dir > 0 ? 0 : 1].append(holdG2);
-    K = {}; S = {};
+    for (const o of [K, S]) for (const k of Object.keys(o)) delete o[k];
     for (const g of [sceneBack, sceneFront, wearG, holdG]) for (const n of g.querySelectorAll('[data-k]')) K[n.dataset.k] = n;
     if (trick) D = typeof trick.d === 'function' ? trick.d() : trick.d;
   }
   /** Arms and legs for the current trick, mirrored when the scene is. */
   function trickLimbs(usual) {
     const sh = shoulderX(), sy = shoulderY();
+    if (quitting) return usual;
     const want = trick.arms(actT, { L: (px, py) => aim(-sh, sy, px, py), R: (px, py) => aim(sh, sy, px, py) });
     const mine = dir > 0 ? want : [want[1], want[0], want[3], want[2]].map((v) => v === undefined ? v : -v);
     return usual.map((v, i) => mine[i] ?? v);
@@ -1397,13 +1428,63 @@
 
   // ---------- Things to do ----------
   const sitFor = () => ({ do: 'sit', d: rand(25, 55) }); // mostly it just sits
-  let lastSpecial = '';
-  /** One of this month's specials, not the same one twice in a row. */
-  const special = () => (lastSpecial = pick(ch.special.filter((s) => s !== lastSpecial && !(s === 'shades' && shadesGoal))));
+  // Scenes are drawn from a pool: rarer ones come up less and rest longer before they
+  // can come back, and never the same one twice in a row.
+  const RARITY = { common: [4, 240], uncommon: [2, 480], rare: [1, 900] }; // weight, seconds of rest
+  const rarity = (n) => RARITY[TRICKS[n]?.rarity || 'common'];
+  const playedAt = {}, lastOf = {};
+  function drawLot(pool, names) {
+    const others = names.filter((n) => n !== lastOf[pool]), rested = others.filter((n) => !(t - playedAt[n] < rarity(n)[1]));
+    const from = rested.length ? rested : others.length ? others : names;
+    let k = Math.random() * from.reduce((sum, n) => sum + rarity(n)[0], 0), got = from[from.length - 1];
+    for (const n of from) { k -= rarity(n)[0]; if (k < 0) { got = n; break; } }
+    playedAt[got] = t; lastOf[pool] = got;
+    return got;
+  }
+  /** One of this month's specials. */
+  const special = () => drawLot('special', ch.special.filter((s) => !(s === 'shades' && shadesGoal)));
+  const ONCE_WALKING = ['tripup', 'gustback'], REACTIONS = ['startle', 'caught'];
+  const IDLE = Object.keys(ACTS.ambient).filter((n) => !ONCE_WALKING.includes(n) && !REACTIONS.includes(n));
+
+  // ---------- While you're away ----------
+  // Its own clock, apart from the specials: after a minute or two without you it makes
+  // up its mind: doze off, find something to do, or just carry on and think again later.
+  const afterAWhile = () => rand(60, 120);
+  let afkAt = afterAWhile(), undecided = 0, quitting = null, startledAt = -99;
+  function whileAway() {
+    if (idleSecs() < afkAt) return false;
+    const roll = Math.random(), nap = isNight() ? 0.7 : 0.4, busy = nap + (isNight() ? 0.2 : 0.4);
+    const names = [...Object.keys(ACTS.afk), ...Object.keys(ACTS.afkMonths[month] || {}).flatMap((n) => [n, n, n])]; // the month's own more often
+    plan = [];
+    if (roll >= nap && roll < busy && names.length) {
+      begin({ do: drawLot('afk', names) });
+      plan = [sitFor()];
+      afkAt = idleSecs() + actDur + afterAWhile();
+    } else if (roll < nap || ++undecided > 2) begin({ do: 'sleep' });
+    else { afkAt = idleSecs() + afterAWhile(); return false; }
+    return true;
+  }
+  /** You're back: drop what it's doing (everything folds away in calmStep), and react. */
+  function dropIt() {
+    if (quitting) return;
+    quitting = { t: 0, from: { ...pose }, hop: hopY };
+    setFace('surprised', 0.9); squashV -= 5; flail = Math.max(flail, 0.35);
+    puff(...at(26, -6), 5, '#c9c2b6');
+  }
+  function foldAway(dt) {
+    quitting.t += dt;
+    const { from, hop } = quitting, p = ease(quitting.t, 0, 0.4), rest = { y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1 };
+    for (const k in rest) pose[k] = from[k] + (rest[k] - from[k]) * p;
+    pose.y += 12 * Math.sin(p * Math.PI); hopY = hop * (1 - p); pose.twirl = 0; pose.top = ''; pose.glow = false;
+    if (quitting.t < 0.45) return;
+    plan = [{ do: pick(['caught', 'caught', 'wave', 'startle']) }, sitFor()];
+    advance();
+  }
   /** A little routine of a few steps, e.g. walk, pause, wave, walk, sit. */
   function routine() {
     const r = [];
     if (Math.random() < 0.3) { r.push({ do: special() }, sitFor()); return r; }
+    if (IDLE.length && Math.random() < 0.16) { r.push({ do: drawLot('idle', IDLE) }, sitFor()); return r; }
     if (hasMug() && Math.random() < 0.3) { r.push({ do: 'sip' }, sitFor()); return r; }
     if (prop === 'sticky' && !propL && Math.random() < 0.3) { r.push({ do: 'scribble' }, sitFor()); return r; } // needs both hands
     if ((isNight() || isMorning()) && Math.random() < 0.15) { r.push({ do: 'yawn' }, sitFor()); return r; }
@@ -1414,7 +1495,7 @@
       let px = x;
       for (let i = 0; i < n; i++) {
         px = Math.random() < 0.3 ? randomFree() : strollSpot(px);
-        r.push({ do: 'walk', x: px });
+        r.push({ do: 'walk', x: px, amble: true });
         if (i < n - 1) r.push(Math.random() < 0.3 ? { do: pick(['look', 'scratch', 'stretch']) } : { do: 'pause', d: rand(0.8, 2) });
       }
     } else if (roll < 0.6) r.push({ do: 'turn' });
@@ -1436,12 +1517,13 @@
       plan.unshift({ ...step, ready: true });
       step = { do: 'walk', x: nearEnd };
     }
-    act = step.do; actT = 0; turn = 0; twirl = 0; hopY = 0; emitT = 0;
+    act = step.do; actT = 0; turn = 0; twirl = 0; hopY = 0; emitT = 0; mishapAt = 0;
+    if (act !== 'walk') { walking = false; walkPhase = 0; }
     actDur = step.d || 2;
     dress(act);
     svg.classList.remove('bd-glow', 'bd-twinkle');
     const stand = () => { sitGoal = 0; leanGoal = 0; };
-    if (trick) { actDur = D; sitGoal = trick.sit ? 1 : 0; leanGoal = 0; swingUntil = 0; if (face === 'sleep') setFace('normal'); return; }
+    if (trick) { actDur = D; sitGoal = trick.sit ? 1 : 0; leanGoal = 0; swingUntil = 0; if (face === 'sleep') setFace('normal'); trick.go(0, 0, () => false); return; } // (in place before anything looks at it)
     switch (act) {
       case 'sit':
         sitGoal = 1; leanGoal = (Math.random() < 0.5 ? -1 : 1) * rand(0.18, 0.26);
@@ -1450,7 +1532,11 @@
         sitGoal = 1; leanGoal = (Math.random() < 0.5 ? -1 : 1) * rand(0.1, 0.2);
         actDur = step.d || rand(3, 6); swingUntil = t + actDur;
         break;
-      case 'walk': targetX = step.x; walking = true; stand(); break;
+      case 'walk':
+        targetX = step.x; walking = true; stand();
+        // Now and then something happens halfway (and then it walks on).
+        if (step.amble && ACTS.ambient.tripup && Math.abs(targetX - x) > 140 && Math.random() < 0.14) mishapAt = targetX + (x - targetX) * rand(0.35, 0.65);
+        break;
       case 'pause': stand(); break;
       case 'wave': stand(); actDur = 1.9; setFace('happy', 1.8); break;
       case 'scratch': leanGoal = 0; actDur = 2.4; break;
@@ -1499,10 +1585,10 @@
     emitT += dt;
     const once = (at) => actT >= at && actT - dt < at; // true on the step that passes time `at`
     if (trick) {
-      trick.go(actT, dt, once);
+      if (quitting) { foldAway(dt); if (!trick || !quitting) return; } else trick.go(actT, dt, once);
       if (S.crash) { letGo(); return; }
       x = Math.min(Math.max(originX + dir * pose.x, 16), window.innerWidth - 16);
-      if (actT > actDur) {
+      if (actT > actDur && !quitting) {
         if (trick.run) plan.unshift({ do: 'pause', d: rand(0.4, 1.2) }, { do: 'walk', x: elsewhere() });
         advance();
       }
@@ -1512,7 +1598,10 @@
           const dist = Math.abs(targetX - x), speed = Math.min(170, 45 + dist * 0.35); // hurries when far away
           x += Math.sign(targetX - x) * Math.min(dist, speed * dt);
           walkPhase += dt * (8 + speed / 15);
-          if (Math.abs(targetX - x) < 0.5) { walking = false; walkPhase = 0; advance(); }
+          if (mishapAt && (targetX - mishapAt) * (targetX - x) >= 0 && Math.abs(targetX - x) <= Math.abs(targetX - mishapAt)) {
+            plan.unshift({ do: 'walk', x: targetX });
+            begin({ do: drawLot('walk', ONCE_WALKING) });
+          } else if (Math.abs(targetX - x) < 0.5) { walking = false; walkPhase = 0; advance(); }
         }
         break;
       case 'turn':
@@ -1522,7 +1611,7 @@
       case 'sit': case 'swing': {
         // Now and then, swing the legs for a bit; doze off if left alone a while.
         if (act === 'sit' && t > swingUntil && swing < 0.05 && every(dt, 1 / 25)) swingUntil = t + rand(2.5, 5);
-        if (idleSecs() > (isNight() ? 60 : 180)) { plan = []; begin({ do: 'sleep' }); break; }
+        if (whileAway()) break;
         if (actT > actDur) advance();
         break;
       }
@@ -1630,7 +1719,7 @@
     swing += ((t < swingUntil && (act === 'sit' || act === 'swing') && sit > 0.8 ? 1 : 0) - swing) * k;
     swingPhase += dt * 6;
     a = lean * sit + dir * pose.r;
-    y = base() - 20 + 7 * sit - hopY;
+    y = base() - 20 + 7 * sit - hopY - pose.y;
     vx = 0; vy = 0; w = 0;
   }
 
@@ -1842,7 +1931,7 @@
     if (dizzy > 0) f = 'dizzy';
     else if (mode === 'held' || mode === 'rocket' || (mode === 'air' && !faceUntil)) f = 'surprised';
     else if (mode === 'calm' && act === 'sleep') f = 'sleep';
-    const back = turn > 0.5 || (twirl > 0.25 && twirl < 0.75);
+    const tw = twirl || pose.twirl, back = turn > 0.5 || (tw > 0.25 && tw < 0.75);
     if (f !== shownFace) {
       shownFace = f;
       faceG.innerHTML = FACES[f];
@@ -1865,19 +1954,20 @@
     if (propL) propsLG.setAttribute('transform', `translate(0 ${ARM + 1}) rotate(${(-(limb[0] + a) * 180 / Math.PI).toFixed(1)})`);
     if (ch.hat) hatG.setAttribute('transform', `translate(0 ${hatY.toFixed(1)}) rotate(${(hatR * 57.3).toFixed(1)} 0 -21)`);
     if (ch.back) backG.setAttribute('transform', `translate(0 1) scale(${(1 + tail * 0.28).toFixed(3)}) translate(0 -1)`);
-    svg.classList.toggle('bd-glow', (mode === 'calm' && act === 'glow') || (!!ch.glowsAtNight && isNight()));
+    svg.classList.toggle('bd-glow', (mode === 'calm' && act === 'glow') || (!!ch.glowsAtNight && isNight()) || pose.glow);
     // Blink now and then; look at the cursor, or wherever the current step says.
     const eyes = faceG.querySelector('.bd-eyes');
     if (eyes) {
       if (t > blinkAt + 0.13) blinkAt = t + 2 + Math.random() * 4;
       const blink = t > blinkAt ? 0.12 : 1;
       let gx = 0, gy = 0;
-      if (trick) { if (trick.gaze) { [gx, gy] = trick.gaze(actT); gx *= dir; } }
+      const close = mouseX >= 0 && Math.hypot(mouseX - x, mouseY - y) < 130; // you're right there
+      if (trick) { if (trick.gaze && !quitting) { [gx, gy] = trick.gaze(actT); gx *= dir; } }
       else if (mode === 'calm' && (act === 'scratch' || act === 'stretch' || act === 'twinkle')) gy = -0.9;
       else if (mode === 'calm' && act === 'fuse') { gx = -0.8; gy = 1; }
       else if (mode === 'calm' && (act === 'scribble' || act === 'melt' || act === 'puddle')) gy = 1;
-      else if (mode === 'calm' && (act === 'look' || act === 'pause')) gx = Math.sin(actT * 2.2) * 1.3;
-      else if (mode === 'calm' && walking) gx = Math.sign(targetX - x) * 1.1;
+      else if (mode === 'calm' && !close && (act === 'look' || act === 'pause')) gx = Math.sin(actT * 2.2) * 1.3;
+      else if (mode === 'calm' && !close && walking) gx = Math.sign(targetX - x) * 1.1;
       else if (mouseX >= 0 && mode === 'calm') {
         const dx = mouseX - x, dy = mouseY - y, d = Math.hypot(dx, dy) || 1;
         gx = dx / d; gy = dy / d * 0.8;
@@ -1893,13 +1983,16 @@
       : mode === 'calm' && act === 'gobble' && actT < 1.6 ? -Math.abs(Math.sin(t * 20)) * 1.4 : 0;
     const shake = mode === 'calm' && act === 'launch' ? Math.sin(t * 70) * 0.9 : 0;
     const spin = turn > 0 ? Math.max(0.08, Math.abs(Math.cos(turn * Math.PI)))
-      : twirl > 0 ? Math.max(0.08, Math.abs(Math.cos(twirl * Math.PI * 2))) : 1;
-    const sy = (1 + squash * 0.06 + breathe) * pose.s, sx = (1 - squash * 0.04 - breathe * 0.5) * spin * pose.s;
+      : tw > 0 ? Math.max(0.08, Math.abs(Math.cos(tw * Math.PI * 2))) : 1;
+    const sy = (1 + squash * 0.06 + breathe) * pose.s * pose.sy, sx = (1 - squash * 0.04 - breathe * 0.5) * spin * pose.s * pose.sx;
     svg.style.transform = `translate(${(x - 40 + shake).toFixed(1)}px, ${(y - 40 + bob).toFixed(1)}px)`;
     root.setAttribute('transform', `rotate(${(a * 180 / Math.PI).toFixed(2)}) translate(0 20) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(0 -20)`);
     bodyG.style.filter = pose.tint;
+    root.style.opacity = pose.o < 1 ? pose.o.toFixed(2) : '';
+    topG.setAttribute('transform', pose.top);
+    if (trick?.sink) svg.style.clipPath = `inset(-400px -400px ${(40 - base() + y).toFixed(1)}px -400px)`; // underground
     if (trick) { // scenery stays put while it moves about; everything fades in and out
-      const shown = Math.min(1, actT / 0.25, Math.max(0, (actDur - actT) / 0.3)).toFixed(2);
+      const shown = Math.min(1, actT / 0.25, Math.max(0, (actDur - actT) / 0.3), quitting ? Math.max(0, 1 - quitting.t / 0.3) : 1).toFixed(2);
       const spot = `translate(${(originX - x).toFixed(1)} ${(base() - y).toFixed(1)}) scale(${dir} 1)`;
       sceneBack.setAttribute('transform', spot); sceneFront.setAttribute('transform', spot);
       holdG.setAttribute('transform', `translate(0 ${ARM}) rotate(${(-(limb[dir > 0 ? 1 : 0] + a) * 180 / Math.PI).toFixed(1)}) scale(${dir} 1)`);
@@ -1977,8 +2070,26 @@
   hit.addEventListener('pointerup', release);
   hit.addEventListener('pointercancel', release);
   // Anything you do counts as being around (it dozes off when you're away).
-  const active = () => { lastActive = performance.now(); if (mode === 'calm' && act === 'sleep') wake(); };
-  addEventListener('pointermove', (e) => { mouseX = e.clientX; mouseY = e.clientY; active(); }, { passive: true });
+  const active = () => { lastActive = performance.now(); afkAt = afterAWhile(); undecided = 0;
+    if (mode !== 'calm') return;
+    if (act === 'sleep') wake(); else if (trick?.afk) dropIt();
+  };
+  /** The cursor whizzing right over it makes it jump (a slow one may be about to pick it up). */
+  function whizz(e) {
+    const ox = mouseX, oy = mouseY, secs = Math.max(0.004, (e.timeStamp - movedAt) / 1000);
+    movedAt = e.timeStamp;
+    if (ox < 0 || secs > 0.1 || e.pointerType === 'touch' || e.buttons || mode !== 'calm' || t - startledAt < 30 || !['sit', 'swing', 'pause', 'walk'].includes(act) || !TRICKS.startle) return;
+    const dx = e.clientX - ox, dy = e.clientY - oy, len = Math.hypot(dx, dy);
+    if (len < 12 || len / secs < 900) return;
+    const u = Math.min(1, Math.max(0, ((x - ox) * dx + (y - oy) * dy) / (len * len))); // nearest it came on the way
+    if (Math.hypot(ox + dx * u - x, oy + dy * u - y) > 20) return;
+    startledAt = t;
+    if (Math.random() < 0.4) return;
+    plan = act === 'walk' ? [{ do: 'walk', x: targetX }, sitFor()] : [sitFor()];
+    begin({ do: 'startle' });
+  }
+  let movedAt = 0;
+  addEventListener('pointermove', (e) => { whizz(e); mouseX = e.clientX; mouseY = e.clientY; active(); }, { passive: true });
   for (const type of ['keydown', 'pointerdown', 'wheel']) addEventListener(type, active, { passive: true, capture: true });
 
   function goHome() {
@@ -2033,6 +2144,7 @@
     setMonth, setEnabled, celebrate,
     status: () => ({ mode, act, prop, propL, cap: capOn, next: plan.map((p) => p.do) }),
     /** For trying things out: TallyBuddy.play('wave'), play('launch')… */
+    acts: () => ({ specials: [...ch.special], idle: Object.keys(ACTS.ambient), away: [...Object.keys(ACTS.afk), ...Object.keys(ACTS.afkMonths[month] || {})] }),
     play: (name, extra = {}) => { if (mode === 'calm') { plan = [sitFor()]; begin({ do: name, ...extra }); } },
     /** For trying things out: pretend it's another time (prop: 'mug' | 'cap' | 'sticky' | null). */
     setProp: (p) => { propOverride = p; chooseProps(); },
