@@ -1,7 +1,7 @@
 /* Tally phone app: works offline. Pages and assets come from the network when the
    site can be reached (so updates show up at once) and from the cache when it can't.
    Sync calls (/api/) always go to the network: sync.js handles being offline. */
-const CACHE = 'tally-mobile-v7';
+const CACHE = 'tally-mobile-v8';
 const SHELL = ['mobile.html', 'assets/mobile.css', 'assets/mobile.js', 'assets/core.js', 'assets/sync.js', 'assets/buddy-acts.js', 'assets/buddy.js', 'assets/tour.js', 'assets/rich.js', 'assets/rich.css',
   'assets/vendor/supabase.js', 'assets/cloud.js',
   'assets/mobile.webmanifest', 'assets/icon-180.png', 'assets/tally-logo.svg'];

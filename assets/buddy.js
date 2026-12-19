@@ -290,8 +290,8 @@
   const shoulderX = () => ch.shoulders + (1.5 - ch.shoulders) * pose.tuck, shoulderY = () => ch.shoulderY + (7.5 - ch.shoulderY) * pose.tuck;
   const hipX = () => ch.hips * (1 - 0.55 * pose.tuck);
   /** The right hand, in page coordinates. */
-  const rightHand = () => toWorld(shoulderX() - Math.sin(limb[1]) * ARM, shoulderY() + Math.cos(limb[1]) * ARM);
-  const leftHand = () => toWorld(-shoulderX() - Math.sin(limb[0]) * ARM, shoulderY() + Math.cos(limb[0]) * ARM);
+  const rightHand = () => toWorld(shoulderX() - Math.sin(limb[1]) * ARM * pose.reach, shoulderY() + Math.cos(limb[1]) * ARM * pose.reach);
+  const leftHand = () => toWorld(-shoulderX() - Math.sin(limb[0]) * ARM * pose.reach, shoulderY() + Math.cos(limb[0]) * ARM * pose.reach);
   /** Height of hops at time tt for a list of [start, duration, height]. */
   const hops = (tt, list) => { for (const [s, d, h] of list) if (tt >= s && tt < s + d) { const p = (tt - s) / d; return 4 * h * p * (1 - p); } return 0; };
   const hour = () => new Date().getHours();
@@ -482,7 +482,8 @@
   // pose.s is its size: one number, so it always keeps its proportions. pose.sx and
   // pose.sy are for squashing and stretching on purpose, pose.y lifts it (below 0 it
   // sinks: use sink: true to hide what's under the floor), pose.o fades it, pose.twirl
-  // turns it round, pose.top moves its head. Also: way (face the way it was walking),
+  // turns it round, pose.top moves its head, pose.reach is
+  // how long its arms are (1 as usual). Also: way (face the way it was walking),
   // rarity ('uncommon' or 'rare'), afk (for when you're away).
   // S is the trick's own notebook, emptied each time.
   const K = {}, S = {};
@@ -490,7 +491,7 @@
   let loose = false, tumble = 0;             // crashed out of its own trick (the scenery plays on); 1: flying, 2: has hit something
   let far = 0, rear = 0, tall = 0, D = 0;   // px to the far end, px behind it, height of the sky, length of the trick
   const pose = {};
-  const resetPose = () => Object.assign(pose, { x: 0, y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1, twirl: 0, top: '', glow: false, tint: '', tuck: 0 });
+  const resetPose = () => Object.assign(pose, { x: 0, y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1, twirl: 0, top: '', glow: false, tint: '', tuck: 0, reach: 1 });
   resetPose();
   const TAU = Math.PI * 2, HALF = Math.PI / 2;
   const span = (T, p, q) => Math.min(1, Math.max(0, (T - p) / (q - p)));            // 0 to 1 between two times
@@ -509,7 +510,7 @@
   const burst = (sx, sy, n, colors, kind, speed = 110, r = 1.8) => {
     for (let i = 0; i < n; i++) fx(sx, sy, rand(-speed, speed), rand(-speed * 1.6, -speed * 0.3), rand(0.7, 1.3), rand(r * 0.7, r * 1.2), pick(colors), kind);
   };
-  const handSpot = () => { const [hx, hy] = dir > 0 ? rightHand() : leftHand(); return [(hx - originX) * dir, hy - base()]; };
+  const handSpot = (other) => { const [hx, hy] = (dir > 0) !== !!other ? rightHand() : leftHand(); return [(hx - originX) * dir, hy - base()]; }; // (the hand that holds things, or the other)
   const trip = (speed, least, most) => Math.min(most, Math.max(least, far / speed));   // seconds to cross the bar
   /** 0 to 1 between two times at a steady pace, with r seconds of speeding up and slowing down. */
   const glide = (T, p, q, r = 0.5) => {
@@ -1379,7 +1380,7 @@
     K, S, pose, TAU, HALF, SPARK, SNOW, PINK, FALL, GOLD, CANDY, PARTY, rays, cloud, leafPile,
     span, ease, pop, put, at, fx, say, burst, hops, rand, pick, every, setFace, puff, emit, confetti, boom, sparks,
     crash, panic, handSpot, trip, glide, toWorld,
-    get far() { return far; }, get rear() { return rear; }, get tall() { return tall; }, get D() { return D; }, get dir() { return dir; },
+    get far() { return far; }, get rear() { return rear; }, get tall() { return tall; }, get D() { return D; }, get dir() { return dir; }, get body() { return ch; },
     squish: (v) => { squashV -= v; }, daze: (secs) => { dizzy = secs; }, wobble: (v) => { flail = Math.max(flail, v); },
     char: (secs) => { charUntil = t + secs; }, fan: (v) => { tailGoal = v; }, noShades: () => { shadesGoal = 0; },
     bodyPart: (sel) => bodyG.querySelector(sel),
@@ -1414,7 +1415,7 @@
     holdG.innerHTML = trick?.hold || ''; holdG2.innerHTML = trick?.hold2 || '';
     arms[dir > 0 ? 1 : 0].append(holdG); arms[dir > 0 ? 0 : 1].append(holdG2);
     for (const o of [K, S]) for (const k of Object.keys(o)) delete o[k];
-    for (const g of [sceneBack, sceneFront, wearG, holdG]) for (const n of g.querySelectorAll('[data-k]')) K[n.dataset.k] = n;
+    for (const g of [sceneBack, sceneFront, wearG, holdG, holdG2]) for (const n of g.querySelectorAll('[data-k]')) K[n.dataset.k] = n;
     if (trick) D = typeof trick.d === 'function' ? trick.d() : trick.d;
   }
   /** Arms and legs for the current trick, mirrored when the scene is. */
@@ -1473,7 +1474,7 @@
   }
   function foldAway(dt) {
     quitting.t += dt;
-    const { from, hop } = quitting, p = ease(quitting.t, 0, 0.4), rest = { y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1 };
+    const { from, hop } = quitting, p = ease(quitting.t, 0, 0.4), rest = { y: 0, r: 0, s: 1, sx: 1, sy: 1, o: 1, reach: 1 };
     for (const k in rest) pose[k] = from[k] + (rest[k] - from[k]) * p;
     pose.y += 12 * Math.sin(p * Math.PI); hopY = hop * (1 - p); pose.twirl = 0; pose.top = ''; pose.glow = false;
     if (quitting.t < 0.45) return;
@@ -2000,8 +2001,8 @@
       for (const g of [sceneBack, sceneFront, wearG, holdG, holdG2, trickHat]) g.setAttribute('opacity', shown);
     }
     const deg = (v) => (v * 180 / Math.PI).toFixed(1);
-    arms[0].setAttribute('transform', `translate(${-shoulderX()} ${shoulderY()}) rotate(${deg(limb[0])})`);
-    arms[1].setAttribute('transform', `translate(${shoulderX()} ${shoulderY()}) rotate(${deg(limb[1])})`);
+    arms[0].setAttribute('transform', `translate(${-shoulderX()} ${shoulderY()}) rotate(${deg(limb[0])}) scale(1 ${pose.reach.toFixed(3)})`);
+    arms[1].setAttribute('transform', `translate(${shoulderX()} ${shoulderY()}) rotate(${deg(limb[1])}) scale(1 ${pose.reach.toFixed(3)})`);
     legs[0].setAttribute('transform', `translate(${-hipX()} ${HIP_Y}) rotate(${deg(limb[2])})`);
     legs[1].setAttribute('transform', `translate(${hipX()} ${HIP_Y}) rotate(${deg(limb[3])})`);
     // Swinging legs come toward you and back: shorten them in turn.

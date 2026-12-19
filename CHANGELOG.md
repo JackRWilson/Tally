@@ -3,6 +3,13 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.42.1
+What the little buddy does while you're away:
+- It keeps a beanbag up with its feet, instead of a soccer ball on its head
+- It chases the butterfly up and down the bar and swings the net at it, until it gets it (briefly)
+- The workout is jumping jacks, a run on a treadmill and a barbell it actually holds on to. It no longer tires itself out
+- The igloo has no missing blocks
+
 ## 1.42.0
 The little buddy:
 - Three new special acts for every month, 36 in all: the snowman loses its head, the pumpkin meets a spider, the turkey plays dead, the firework counts down badly

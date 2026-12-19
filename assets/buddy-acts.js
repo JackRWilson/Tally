@@ -907,24 +907,56 @@ window.TallyBuddyActs = (kit) => {
       arms: (T, to) => [to.L(-6, 10), T > 13.4 && T < 15.5 || T > 30.6 && T < 36 ? -1.9 : -1.15],
       gaze: (T) => T > 31 ? [1.2, -0.6] : [1.2, 0.8],
     },
-    keepy: {
-      d: 30, front: '<g data-k="ball"><circle r="6.4" fill="#fdfcf8" stroke="#3a3a42"/><path d="M0 -3 L2.9 -.9 L1.8 2.5 H-1.8 L-2.9 -.9Z M0 -3 V-6.4 M2.9 -.9 L6 -2 M1.8 2.5 L3.8 5 M-1.8 2.5 L-3.8 5 M-2.9 -.9 L-6 -2" fill="#3a3a42" stroke="#3a3a42" stroke-width=".7"/></g>',
+    keepy: { // a beanbag, kept up with its feet
+      d: 31, front: '<g data-k="bag"><path d="M-4.6 -1 Q-4.2 -4.4 0 -4.4 Q4.2 -4.4 4.6 -1 Q5.2 3.6 0 3.8 Q-5.2 3.6 -4.6 -1Z" fill="#d9574f" stroke="#8f332f" stroke-width=".8"/><path d="M-1.6 -4.3 Q-2.6 0 -1.8 3.7 H1.8 Q2.6 0 1.6 -4.3Z" fill="#f3c64b" stroke="#8f332f" stroke-width=".5"/><path d="M-4.7 .4 Q0 1.8 4.7 .4" fill="none" stroke="#8f332f" stroke-width=".5" stroke-dasharray="1 .8"/></g>',
       go(T, dt, once) {
-        const beat = 0.85, n = Math.floor(T / beat), u = (T % beat) / beat, kicks = T < 11, heads = T >= 11 * 1 && T < 22.1, b = T - 22.1;
-        const toHead = n === 12;
-        if (n !== S.n) { S.n = n; if (T < 22.2 && n) squish(n > 12 ? 4 : 1.5); if (T < 22.2 && n === 13) setFace('happy', 9); }
-        let px = 13 + Math.sin(T * 1.3) * 2, py = -10 - 4 * 34 * u * (1 - u);
-        if (toHead) { px = 13 * (1 - u); py = -10 - 36 * u - 4 * 34 * u * (1 - u); } else if (n > 12) { px = Math.sin(T * 1.7) * 3; py = -47 - 4 * (n % 4 === 3 ? 46 : 22) * u * (1 - u); }
-        if (b > 0) { const r = Math.min(1, b / 3); px = 8 + 70 * Math.sin(r * Math.PI); py = -7 - hops(b, [[0, 0.5, 0], [0.5, 0.4, 16], [0.9, 0.3, 7]]) - 40 * (1 - span(b, 0, 0.5) ** 2); }
-        if (b > 3) { px = 12; py = -7; }
-        put(K.ball, px, py, b > 0 ? px * 9 : T * 160, 1);
-        pose.x = b > 0 ? 0 : Math.sin(T * 1.7) * 3 * (n > 12 ? 1 : 0); S.kick = kicks && (u > 0.85 || u < 0.15);
-        if (once(22.1)) setFace('surprised', 1.2);
-        if (once(25.2)) { setFace('happy', 4); pose.y = 0; }
-        pose.y = hops(T, [[25.4, 0.4, 12], [25.9, 0.4, 12]]);
+        const foot = kit.body.hips + 7.5, hand = handSpot();
+        S.lx ??= 0;
+        // Kicked at these times by the right (1) or left (-1) foot, until the last one lands
+        const runs = [
+          [[1.6, 1], [2.35, 1], [3.1, 1], [4.3, -1], [5.05, -1], [5.8, -1], [7, 1], [7.7, 1], [8.9, -1], [10.1, 1]],
+          [[12, 1], [12.7, 1], [13.85, -1], [15, 1], [17.1, 1], [18.25, -1]],
+          [[23.2, 1], [23.95, 1], [25.1, -1], [26.25, 1]]];
+        const tosses = [0.8, 12, 22.4], ends = [[10.1, foot, -8], [19.8, 27, -4], [27.6, 0, 0]]; // a catch on the foot, one that gets away, a catch in the hand
+        let px = hand[0], py = hand[1] - 2, deg = 0, flat = 0;
+        S.leg = [0, 0];
+        runs.forEach((run, r) => {
+          const pts = [[tosses[r], ...(r === 1 ? [foot, -8] : [S['hx' + r] ?? hand[0], S['hy' + r] ?? hand[1] - 2])], ...run.filter(([s]) => s > tosses[r]).map(([s, side]) => [s, side * foot + pose.x, -8.5])];
+          if (T >= tosses[r] && S['hx' + r] === undefined) { S['hx' + r] = hand[0]; S['hy' + r] = hand[1] - 2; }
+          const [te, ex, ey] = ends[r], last = pts[pts.length - 1];
+          if (te > last[0]) pts.push([te, r === 2 ? hand[0] : ex, r === 2 ? hand[1] - 2 : ey]);
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [t0, x0, y0] = pts[i], [t1, x1, y1] = pts[i + 1];
+            if (T < t0 || T >= t1) continue;
+            const u = (T - t0) / (t1 - t0), cross = x0 * x1 < 0, high = Math.min(kit.tall - 10, 38 * (t1 - t0) ** 2); // longer in the air, higher up: from foot to foot it clears the head
+            px = x0 + (x1 - x0) * u + (cross || i === pts.length - 2 ? 0 : Math.sign(x1) * 9 * Math.sin(u * Math.PI)); py = y0 + (y1 - y0) * u - 4 * high * u * (1 - u); deg = u * 360 * (i % 2 ? -1 : 1);
+          }
+          for (const [s, side] of run) { // swing that leg up to meet it
+            const k = Math.max(0, 1 - Math.abs(T - s + 0.03) / 0.2); if (k) S.leg[side > 0 ? 1 : 0] = Math.max(S.leg[side > 0 ? 1 : 0], k);
+            const hit = T - s; if (hit > 0 && hit < 0.14) flat = 1 - hit / 0.14;
+            if (once(s)) squish(1.5);
+          }
+        });
+        const stall = T >= 10.1 && T < 12, down = T >= 19.8 && T < 21.6;
+        if (stall) { S.leg[1] = 1; px = foot + Math.sin(T * 9) * 0.6; py = -8; pose.r = Math.sin(T * 5) * 0.05; } else pose.r = 0;
+        pose.twirl = span(T, 15.5, 16.5); // a spin while it's up there
+        if (down) { px = 27; py = -3.6; flat = 0.45 + 0.5 * Math.max(0, 1 - (T - 19.8) / 0.2); }
+        pose.x = 11 * ease(T, 20.6, 21.1) * (1 - ease(T, 21.9, 22.4));
+        const bend = ease(T, 21.1, 21.5) * (1 - ease(T, 21.7, 22.1)); if (bend) pose.r = 0.55 * bend;
+        put(K.bag, px, py, deg, 1 + 0.25 * flat, 1, 1 - 0.35 * flat);
+        pose.y = hops(T, [[28, 0.4, 12], [28.5, 0.4, 12]]);
+        if (once(1.6)) setFace('happy', 8);
+        if (once(10.3)) setFace('tongue', 1.6);
+        if (once(12.2)) setFace('happy', 6);
+        if (once(19.8)) { squish(2); setFace('surprised', 1.2); puff(...at(27, -2), 3, '#c9c2b6'); }
+        if (once(22.4)) setFace('happy', 8);
       },
-      arms: (T) => [T > 25.2 && T < 26.6 ? 2.4 : 0.9 + Math.sin(T * 4) * 0.2, T > 25.2 && T < 26.6 ? -2.4 : -0.9 + Math.sin(T * 4) * 0.2, 0, S.kick ? -0.95 : T > 25 ? -0.5 : 0],
-      gaze: (T) => T < 11 ? [0.8, 0.4] : T < 22 ? [0, -1.3] : [1.1, 0.8],
+      arms: (T, to) => {
+        const [l, r] = S.leg, hold = T < 0.8 || (T > 21.6 && T < 22.4) || T > 27.4;
+        const sway = Math.sin(T * 4) * 0.15;
+        return [T > 28 && T < 29 ? 2.4 : 0.9 + sway, T > 20.9 && T < 21.7 ? -0.5 : T > 28 && T < 29 ? -2.4 : hold ? -1.1 : -0.9 + sway, 1.25 * l, -1.25 * r];
+      },
+      gaze: (T) => T > 10.1 && T < 12 ? [0.9, 1] : T > 15 && T < 17 ? [0.3, -1.3] : T > 19.5 && T < 22 ? [1.2, 1] : [Math.sin(T * 4) * 0.7, 0.3],
     },
     stargazing: {
       d: 38, back: '<g data-k="moon"><path d="M4 -9 A10 10 0 1 0 9 5 A8.4 8.4 0 0 1 4 -9Z" fill="#ffe9a8" stroke="#e0bf5a" stroke-width=".7"/></g>',
@@ -943,25 +975,50 @@ window.TallyBuddyActs = (kit) => {
       arms: (T, to) => T > 22 && T < 23.4 ? [0.4, -2.3] : T > 23.4 && T < 26 ? [to.L(3, 4), to.R(-3, 4)] : [0.4, to.R(18, -4)],
       gaze: (T) => T > 22 && T < 23.4 ? [0.8 - span(T, 22, 23.2), -1.2] : [1.2, -0.9],
     },
-    workout: {
-      d: 34, front: '<g data-k="bar"><path d="M-19 0 H19" stroke="#8793a3" stroke-width="1.8"/><path d="M-19 -7 V7 M-22 -5 V5 M19 -7 V7 M22 -5 V5" stroke="#3a3a42" stroke-width="3" stroke-linecap="round"/></g>',
+    workout: { // jumping jacks, the treadmill, the barbell
+      d: 37,
+      back: '<g data-k="mill"><path d="M31 -3 L36 -38" stroke="#6b7280" stroke-width="2.6" stroke-linecap="round"/><path d="M34.4 -27 L25 -28.5" stroke="#4b5563" stroke-width="2.2" stroke-linecap="round"/><rect x="29" y="-46" width="13" height="9" rx="1.8" transform="rotate(9 35 -41)" fill="#374151" stroke="#1f2937" stroke-width=".8"/><path data-k="pulse" d="M31.5 -41.5 h2 l1.2 -2 l1.4 4 l1 -2 h2" transform="rotate(9 35 -41)" fill="none" stroke="#7dff8a" stroke-width=".8"/><rect x="-37" y="-7" width="74" height="7" rx="3.5" fill="#4b5563" stroke="#1f2937" stroke-width=".8"/><path data-k="belt" d="M-34 -6.6 H33" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="7 5"/><circle cx="-33" cy="-3.5" r="1.8" fill="#9ca3af"/><circle cx="33" cy="-3.5" r="1.8" fill="#9ca3af"/></g>',
+      front: '<g data-k="bar"><path d="M-35 0 H35" stroke="#8793a3" stroke-width="2"/><g fill="#3a3a42" stroke="#1f1f25" stroke-width=".6"><rect x="-30.5" y="-9" width="4" height="18" rx="1.4"/><rect x="26.5" y="-9" width="4" height="18" rx="1.4"/></g><g fill="#d9574f" stroke="#8f332f" stroke-width=".6"><rect x="-33.6" y="-6.5" width="3" height="13" rx="1.2"/><rect x="30.6" y="-6.5" width="3" height="13" rx="1.2"/></g><g data-k="fists"><circle data-k="fl" r="2.1"/><circle data-k="fr" r="2.1"/></g></g>',
       go(T, dt, once) {
-        const jacks = T > 0.6 && T < 9, push = T > 10 && T < 18.5, lift = T > 20 && T < 28.4, flat = ease(T, 28.5, 28.8) * (1 - ease(T, 33, 33.5));
-        const j = Math.abs(Math.sin(T * 5)); S.j = jacks ? j : 0;
-        if (jacks) pose.y = j * 9;
-        const down = ease(T, 9.6, 10) * (1 - ease(T, 18.5, 19)), tired = span(T, 10, 18.5), dip = push ? 0.5 + 0.5 * Math.sin((T - 10) * (5 - 2.4 * tired)) : 0;
-        pose.r = 0; if (down) { lie(down, -1); pose.y += 7 * dip * down; pose.r -= 0.18 * dip * down; }
-        S.up = lift ? Math.max(0, Math.sin((T - 20) * 1.5)) : 0;
-        const wob = lift ? S.up * span(T, 22, 28) * Math.sin(T * 34) * 1.6 : 0;
-        put(K.bar, 2 + wob, T > 28.4 ? -7 : -8 - 44 * ease(S.up, 0, 1) * (lift ? 1 : 0), wob * 2, 1, ease(T, 19, 19.8) * (1 - ease(T, 31, 32)));
-        if (lift) pose.x = wob;
-        if (flat) { lie(flat); pose.x = -8 * flat; pose.s = 1 + 0.04 * Math.sin(T * 9) * flat; }
-        if (T > 6 && T < 32 && every(dt, 2.4)) fx(rand(-12, 12), -36, rand(-50, 50), rand(-70, -20), 0.6, rand(0.9, 1.4), '#7cb8e8', 'drop');
-        if (once(0.6)) setFace('happy', 6); if (once(10)) setFace('oof', 8.4); if (once(20)) setFace('oof', 8.4);
-        if (once(28.8)) { squish(9); puff(...at(-16, -2), 6, '#c9c2b6'); setFace('tongue', 4.4); }
+        const GRIP = 6, { shoulders, shoulderY, limb, face } = kit.body;
+        const j = T > 0.6 && T < 8.1 ? Math.abs(Math.sin((T - 0.6) * Math.PI / 0.75)) : 0; // ten jacks
+        S.j = j;
+        // The treadmill: a jog, then faster than it bargained for, then it catches up
+        const on = ease(T, 9.3, 9.7) * (1 - ease(T, 20, 20.4)), v = track(T, [[9.9, 0], [10.8, 0.5], [13.4, 0.5], [14.2, 1], [17.6, 1], [19.6, 0]]);
+        S.v = v; S.ph = (S.ph || 0) + dt * (4 + 13 * v) * (v > 0.02 ? 1 : 0); S.belt = (S.belt || 0) + dt * 150 * v;
+        put(K.mill, 0, 0, 0, T < 20.4 ? pop(T, 8.6) : 1, T > 8.6 ? 1 - ease(T, 20.5, 20.9) : 0);
+        K.belt.setAttribute('stroke-dashoffset', (S.belt % 12).toFixed(1));
+        pose.x = track(T, [[13.6, 0], [14.7, -15], [15.2, -15], [16.6, 4], [17.6, 0]]);
+        if (v > 0.5 && every(dt, 5)) fx(pose.x - 14, rand(-30, -12), -90, 0, 0.3, 0.9, '#c9c2b6');
+        if (v > 0.8 && every(dt, 3)) fx(pose.x - 8, -36, rand(-70, -20), rand(-60, -20), 0.6, 1.1, '#7cb8e8', 'drop');
+        // The barbell: its hands are put where the bar should be, and the bar goes where the hands are
+        const LOW = -10, CHEST = -20 + Math.max(shoulderY + 4, face[1] + 9), TOP = -43, lifts = [23.4, 25.5, 27.6, 29.7];
+        const squat = Math.max(ease(T, 21.2, 21.8) * (1 - ease(T, 22.2, 22.7)), ease(T, 32.1, 32.6) * (1 - ease(T, 33, 33.4)), ...lifts.map((s) => 0.6 * ease(T, s - 0.35, s - 0.1) * (1 - ease(T, s - 0.1, s + 0.15))));
+        const want = track(T, [[22, LOW], [22.7, CHEST], ...lifts.flatMap((s, i) => [[s, CHEST], [s + 0.45, TOP], [s + 1.1, TOP], [s + (i < 3 ? 1.65 : 1.7), CHEST]]), [32.1, CHEST], [32.8, LOW]]);
+        S.squat = squat;
+        pose.y = j * 9 + 7 * on + (v > 0 ? Math.abs(Math.sin(S.ph)) * 3.2 * Math.min(1, v * 2) : 0) + hops(T, [[9.25, 0.4, 7], [20, 0.4, 5]]) - 3 * squat;
+        pose.r = 0.13 * v;
+        const grab = ease(T, 21.2, 21.9) * (1 - ease(T, 32.9, 33.3)), held = T > 22 && T < 32.8, dy = want + 20 - shoulderY + pose.y;
+        S.grab = grab; S.aim = Math.atan2(GRIP, dy); pose.reach = 1 + (Math.hypot(GRIP, dy) / 10 - 1) * grab;
+        const [rx, ry] = handSpot(), [lx, ly] = handSpot(true);
+        const mid = held ? (ly + ry) / 2 : LOW, tip = held ? Math.atan2(ry - ly, rx - lx) * R : 0;
+        put(K.bar, 0, mid, tip, 1, ease(T, 20.6, 21.1) * (1 - ease(T, 33.8, 34.4)));
+        K.fists.style.fill = limb || 'var(--buddy-limb)'; K.fists.setAttribute('opacity', held ? 1 : 0);
+        K.fl.setAttribute('cx', (-shoulders - GRIP).toFixed(1)); K.fr.setAttribute('cx', (shoulders + GRIP).toFixed(1));
+        if (once(0.6)) setFace('happy', 7);
+        if (once(10)) setFace('happy', 3.6); if (once(14)) setFace('surprised', 1.6); if (once(15.8)) setFace('happy', 4);
+        for (const s of lifts) { if (once(s - 0.1)) setFace('oof', 0.6); if (once(s + 0.5)) { setFace('happy', 1.1); squish(2); } }
+        if (once(32.8)) { squish(3); puff(...at(-28, -2), 3, '#c9c2b6'); puff(...at(28, -2), 3, '#c9c2b6'); }
+        if (once(34)) { setFace('happy', 3); burst(0, -42, 8, GOLD, 'twinkle', 60, 1.5); }
       },
-      arms: (T) => T < 9 ? [0.4 + 2.3 * S.j, -0.4 - 2.3 * S.j, 0.5 * S.j, -0.5 * S.j] : T < 18.5 ? [-1.4, 1.4] : T > 20 && T < 28.4 ? [0.7 + 2 * S.up, -0.7 - 2 * S.up] : [1.5, -1.5],
-      gaze: () => [0, 0],
+      arms: (T) => {
+        const s = Math.sin(S.ph), n = Math.min(1, S.v * 2.2);
+        if (T < 9) return [0.4 + 2.3 * S.j, -0.4 - 2.3 * S.j, 0.55 * S.j, -0.55 * S.j];
+        if (T < 20.6) return [0.35 - 0.8 * s * n, -0.35 - 0.8 * s * n, 0.85 * s * n, -0.85 * s * n];
+        if (T > 34) { const f = Math.sin(T * 7) * 0.18; return [2.1 + f, -2.1 - f]; } // look at those
+        return [0.35 + (S.aim - 0.35) * S.grab, -0.35 - (S.aim - 0.35) * S.grab, 0.2 + 0.6 * S.squat, -0.2 - 0.6 * S.squat];
+      },
+      gaze: (T) => T > 9 && T < 20 ? [0.9, 0] : T > 20.8 && T < 22 ? [0, 1.2] : [0, 0],
     },
     picnic: {
       d: 36, sit: true,
@@ -983,55 +1040,116 @@ window.TallyBuddyActs = (kit) => {
       arms: (T, to) => T > 2 && T < 20.4 ? [0.5, [5, 10, 15, 20].some((b) => T > b - 0.5 && T < b + 0.2) ? to.R(7, 1) : to.R(14, 5)] : T > 23.4 && T < 27 ? [0.5, -1.6] : T > 29 ? [to.L(-5, 7) + Math.sin(T * 5) * 0.12, to.R(5, 7) - Math.sin(T * 5) * 0.12] : [0.6, -0.6],
       gaze: (T) => T > 23 && T < 28 ? [1.3, 0.5] : [0.7, 0.6],
     },
-    netting: {
-      d: 34, front: '<g data-k="fly"><g data-k="wl"><path d="M0 0 Q-9 -10 -10 -2 Q-9 4 0 1Z" fill="#8fb4f0" stroke="#4f6fb0" stroke-width=".7"/></g><g data-k="wr"><path d="M0 0 Q9 -10 10 -2 Q9 4 0 1Z" fill="#8fb4f0" stroke="#4f6fb0" stroke-width=".7"/></g><ellipse rx="1" ry="4" fill="#3a3a42"/></g>',
-      hold: '<g data-k="net"><path d="M0 4 V-18" stroke="#8a5a35" stroke-width="1.5"/><path d="M-6.5 -22 Q-5 -33 5 -31 Q9 -27 6.5 -22Z" fill="#ffffff70" stroke="#b9b2a6" stroke-width=".6"/><ellipse cy="-22" rx="6.8" ry="2.4" fill="none" stroke="#8a5a35" stroke-width="1.3"/></g>',
-      go(T, dt, once) {
-        const swings = [7, 12.5, 18], miss = swings.find((s) => T > s - 0.15 && T < s + 0.7), sit = ease(T, 24.4, 26.4) * (1 - ease(T, 31, 33.4));
-        const hop = swings.reduce((n, s) => n + Math.sin(span(T, s - 0.1, s + 0.5) * Math.PI), 0);
-        let px = 46 + Math.sin(T * 0.9) * 24 + 14 * hop, py = -62 + Math.sin(T * 1.7) * 12 - 34 * hop;
-        pose.x = 16 * Math.sin(T * 0.45) ** 2 * (1 - ease(T, 19, 22));
-        px = px + (pose.x - px) * sit + (1 - ease(T, 0, 2)) * 120 + 150 * ease(T, 31.5, 34); py = py + (-46 - py) * sit - 60 * ease(T, 31.5, 34);
-        const flap = sit > 0.95 ? 0.65 + 0.35 * Math.sin(T * 3) : 0.3 + 0.7 * Math.abs(Math.sin(T * 17));
-        put(K.fly, px, py, 12 * Math.sin(T * 2), 0.95, ease(T, 0, 1) * (1 - ease(T, 33, 34)));
-        for (const k of ['wl', 'wr']) K[k].setAttribute('transform', `scale(${flap.toFixed(2)} 1)`);
-        S.fly = [(px - pose.x) / 40, (py + 30) / 30]; S.swing = miss ? span(T, miss - 0.15, miss + 0.3) : -1;
-        K.net.setAttribute('opacity', (1 - ease(T, 22.6, 23)).toFixed(2));
-        pose.y = hops(T, swings.map((s) => [s, 0.45, 26]));
-        for (const s of swings) if (once(s + 0.45)) { squish(5); setFace('oof', 1); }
-        if (once(1.5)) setFace('surprised', 1.5);
-        if (once(19.5)) setFace('sad', 4); // gives up
-        if (once(26.4)) setFace('love', 4.6); // oh
-        if (once(31.4)) setFace('happy', 2.4);
+    netting: { // up and down the bar after a butterfly
+      run: 560,
+      d() {
+        // Chases: off at `go`, there and swinging at `hit`, from one spot to the next
+        S.runs = []; let when = 2, from = 0;
+        for (const f of [0.5, 0.95, 0.4, 0.8, 0.12, 1]) {
+          const to = kit.far * f, hit = when + Math.max(0.9, Math.abs(to - from) / 185);
+          S.runs.push({ go: when, hit, from, to, side: Math.sign(to - from) }); when = hit + 1; from = to;
+        }
+        S.got = from = S.runs[5].hit + 0.2;
+        return from + 10.5;
       },
-      arms: (T) => S.swing >= 0 ? [1.2, -3 + 2.2 * S.swing] : T < 22.6 ? [0.6, -2.3 + Math.sin(T * 3) * 0.15] : T > 31.4 ? [0.4, -2.4 + Math.sin(T * 11) * 0.35] : [0.3, -0.3],
-      gaze: (T) => T > 26 && T < 31 ? [0, -1.4] : [Math.max(-1.3, Math.min(1.3, S.fly[0])), Math.max(-1.3, Math.min(1, S.fly[1]))],
+      front: '<g data-k="fly"><g data-k="wl"><path d="M0 0 Q-9 -10 -10 -2 Q-9 4 0 1Z" fill="#8fb4f0" stroke="#4f6fb0" stroke-width=".7"/></g><g data-k="wr"><path d="M0 0 Q9 -10 10 -2 Q9 4 0 1Z" fill="#8fb4f0" stroke="#4f6fb0" stroke-width=".7"/></g><ellipse rx="1" ry="4" fill="#3a3a42"/></g>',
+      hold: '<g data-k="net"><path d="M0 6 V-18" stroke="#8a5a35" stroke-width="1.7" stroke-linecap="round"/><path d="M0 -36 Q-9 -38 -16 -29 Q-10 -18 0 -18Z" fill="#ffffffb0" stroke="#a9b4c0" stroke-width=".7"/><path d="M-4 -36.4 Q-7 -27 -4 -18.4 M-9 -35 Q-11 -27 -8.5 -20.6 M-1 -31 L-14.8 -30.6 M-1 -24 L-12.6 -24.6" fill="none" stroke="#a9b4c0" stroke-width=".6"/><ellipse cy="-27" rx="2.8" ry="9.2" fill="none" stroke="#8a5a35" stroke-width="1.5"/></g>',
+      hold2: '<g data-k="net2"><path d="M0 6 V-18" stroke="#8a5a35" stroke-width="1.7" stroke-linecap="round"/><path d="M0 -36 Q-9 -38 -16 -29 Q-10 -18 0 -18Z" fill="#ffffffb0" stroke="#a9b4c0" stroke-width=".7"/><path d="M-4 -36.4 Q-7 -27 -4 -18.4 M-9 -35 Q-11 -27 -8.5 -20.6 M-1 -31 L-14.8 -30.6 M-1 -24 L-12.6 -24.6" fill="none" stroke="#a9b4c0" stroke-width=".6"/><ellipse cy="-27" rx="2.8" ry="9.2" fill="none" stroke="#8a5a35" stroke-width="1.5"/></g>',
+      go(T, dt, once) {
+        const { runs, got } = S, n = Math.max(0, runs.findLastIndex((r) => T >= r.hit - 0.001) + 1), cur = runs[Math.min(n, 5)], prev = runs[n - 1];
+        // It: running, jumping, swinging
+        const u = ease(T, cur.go, cur.hit), px = n > 5 ? cur.to : cur.from + (cur.to - cur.from) * u, moving = n < 6 && T > cur.go && T < cur.hit;
+        const speed = moving ? Math.min(1, 6 * u * (1 - u) + 0.15) : 0;
+        S.ph = (S.ph || 0) + dt * 15 * speed; S.run = speed;
+        const turning = prev && n < 6 && prev.side !== cur.side, tw = turning ? span(T, prev.hit + 0.55, prev.hit + 0.9) : 0;
+        pose.twirl = tw < 1 ? tw / 2 : 0; // turns round, and the net with it
+        const side = S.side = prev && (n > 5 || tw < 0.5) ? prev.side : cur.side;
+        const near = runs.reduce((m, r) => Math.abs(T - r.hit) < Math.abs(T - m.hit) ? r : m), k = T - near.hit, last = near === runs[5];
+        const wind = ease(k, -0.35, -0.1), swish = span(k, -0.06, 0.16), back = last ? ease(T, got + 1.7, got + 2.3) : ease(k, 0.4, 0.75);
+        const jump = runs.indexOf(near) % 2 ? 20 : 0;
+        S.wind = wind * (1 - back); S.swish = swish * (1 - back); S.last = last;
+        const tilt = last ? 112 : 100, deg = 12 - 62 * wind * (1 - swish) * (1 - back) + (tilt - 12) * S.swish;
+        const away = 1 - ease(T, got + 3, got + 3.5);
+        K.net.setAttribute('transform', `rotate(${deg.toFixed(1)})`); K.net2.setAttribute('transform', `scale(-1 1) rotate(${deg.toFixed(1)})`);
+        K.net.setAttribute('opacity', side > 0 ? away.toFixed(2) : 0); K.net2.setAttribute('opacity', side > 0 ? 0 : away.toFixed(2));
+        pose.x = px; pose.r = side * (0.17 * speed + 0.22 * S.swish * (jump ? 0.5 : 1));
+        pose.y = Math.abs(Math.sin(S.ph)) * 4 * speed + jump * Math.sin(span(k, -0.2, 0.4) * Math.PI) + hops(T, [[got + 0.4, 0.35, 8]]);
+        if (speed > 0.6 && every(dt, 7)) puff(...at(px - side * 10, -2), 1, '#c9c2b6');
+        // The butterfly: just ahead, then up and over its head and off again
+        let bx, by;
+        if (n < 6) {
+          const after = prev ? T - prev.hit : 9;
+          const slip = prev ? ease(after, 0.02, 0.85) : 1, p0 = prev ? prev.side * 42 : 130;
+          const lead = cur.side * (74 - 32 * ease(T, cur.go + 0.3, cur.hit));
+          const enter = prev ? 0 : 150 * (1 - ease(T, 0, 1.8));
+          const low = ease(T, cur.hit - 0.5, cur.hit), lift = runs.indexOf(cur) % 2 ? 22 : 0;
+          bx = px + (prev ? p0 + (lead - p0) * slip : lead) + enter + Math.sin(T * 5) * 3 * (1 - low);
+          const y0 = prev ? -26 - (n % 2 ? 0 : 22) : -54, y1 = -54 + Math.sin(T * 6) * 6;
+          by = (y0 + (y1 - y0) * slip) - (prev ? 34 * Math.sin(slip * Math.PI) : 0); by += (-26 - lift - by) * low;
+        } else {
+          // Got it! Until the net comes up again: it goes and sits on its head
+          const out = ease(T, got + 1.8, got + 3.6), off = ease(T, got + 8.4, got + 10.4), buzz = T < got + 1.8 ? 1 : 0;
+          const sx = px + 42 + Math.sin(T * 23) * 2.5 * buzz, sy = -9 + Math.sin(T * 31) * 2 * buzz;
+          bx = sx + (px - sx) * out - 130 * off; by = sy + (-46 - sy) * out - 30 * Math.sin(out * Math.PI) - 70 * off;
+          S.sat = out > 0.97 && off < 0.02;
+        }
+        const flap = S.sat ? 0.65 + 0.35 * Math.sin(T * 3) : 0.3 + 0.7 * Math.abs(Math.sin(T * 17));
+        put(K.fly, bx, by, 12 * Math.sin(T * 2), 0.95, ease(T, 0, 0.6) * (1 - ease(T, got + 9.6, got + 10.4)));
+        for (const w of ['wl', 'wr']) K[w].setAttribute('transform', `scale(${flap.toFixed(2)} 1)`);
+        S.fly = [(bx - px) / 40, (by + 30) / 30];
+        if (once(1)) setFace('surprised', 1);
+        runs.forEach((r, i) => {
+          if (once(r.go)) setFace('happy', r.hit - r.go);
+          if (once(r.hit + 0.2)) { squish(4); if (i < 5) { puff(...at(r.to + r.side * 44, -2), 3, '#c9c2b6'); setFace(i % 2 ? 'oof' : 'surprised', 0.8); } }
+        });
+        if (once(got + 0.3)) { setFace('happy', 1.5); burst(px + 40, -14, 8, GOLD, 'twinkle', 60, 1.5); }
+        if (once(got + 1.9)) setFace('surprised', 1.5); // where did it go?
+        if (once(got + 3.6)) setFace('love', 4.6); // oh
+        if (once(got + 8.5)) setFace('happy', 2);
+      },
+      arms(T) {
+        const s = Math.sin(S.ph) * S.run, got = S.got;
+        if (T > got + 8.4) return [0.4, -2.4 + Math.sin(T * 11) * 0.35]; // bye
+        if (T > got + 3) return [0.3, -0.3];
+        const net = 1.5 + 1.1 * S.wind * (1 - S.swish) - (S.last ? 0.85 : 0.3) * S.swish, free = 0.5 + 0.7 * s + 0.6 * S.swish;
+        return [S.side > 0 ? free : net, S.side > 0 ? -net : -free, 0.85 * s, -0.85 * s];
+      },
+      gaze: () => S.sat ? [0, -1.4] : [Math.max(-1.3, Math.min(1.3, S.fly[0])), Math.max(-1.3, Math.min(1, S.fly[1]))],
     },
   };
 
   // ---------- While you're away: one of each for the months ----------
-  const BLOCKS = [[0, -31], [0, 31], [0, -19], [1, -28], [1, 28], [1, -17], [2, -22], [2, 22], [1, 17], [2, -11], [2, 0], [2, 11], [3, -13], [3, 13], [3, 0]];
+  // The igloo: rows of blocks cut to the dome's outline, so they close up with no gaps.
+  // w: half its width at that height; cuts: where one block ends and the next begins.
+  const ROWS = [
+    { y: 0, w: [38, 37], cuts: [[-1, -0.64, -0.27], [0.27, 0.64, 1]] }, { y: 9, w: [37, 33.6], cuts: [[-1, -0.5, -0.27], [0.27, 0.5, 1]] },
+    { y: 18, w: [33.6, 27.6], cuts: [[-1, -0.5, 0, 0.5, 1]] }, { y: 27, w: [27.6, 17.4], cuts: [[-1, -0.34, 0.34, 1]] }];
+  const BLOCKS = ROWS.flatMap(({ y, w: [w0, w1], cuts }) => cuts.flatMap((c) => c.slice(1).map((v, i) => [c[i], v])).map(([p, q]) => {
+    const cx = (p + q) / 2 * (w0 + w1) / 2, f = (n) => (n - cx).toFixed(1), out = (n) => (Math.abs(n) === 1 ? `Q${f(n * ((w0 + w1) / 2 + 1))} 0 ` : 'L');
+    return { x: cx, y: -y - 4.5, d: `M${f(p * w0)} 4.5 L${f(q * w0)} 4.5 ${out(q)}${f(q * w1)} -4.5 L${f(p * w1)} -4.5 ${out(p)}${f(p * w0)} 4.5Z` };
+  }).sort((p, q) => Math.abs(q.x) - Math.abs(p.x)));
+  BLOCKS.push({ x: 0, y: -39, d: 'M-17.4 3 Q0 -11 17.4 3Z' });
   const AFK_MONTHS = [
     { igloo: { // January, one block at a time
-      d: 46, back: '<path data-k="door" d="M-10 0 V-7 Q0 -21 10 -7 V0Z" fill="#7d93ad"/>',
-      front: BLOCKS.map(([row, px], i) => `<g data-k="b${i}"><rect x="${row === 3 ? -7.5 : -6}" y="-9" width="${row === 3 ? 15 : 12}" height="9" rx="1.6" fill="${i % 2 ? '#eef4fb' : '#e2ecf6'}" stroke="#a9bdd2" stroke-width=".8"/></g>`).join(''),
+      d: 46, back: BLOCKS.map(({ d }, i) => `<g data-k="b${i}"><path d="${d}" fill="${['#eef4fb', '#e2ecf6', '#f6f9fd'][i % 3]}" stroke="#a9bdd2" stroke-width=".8" stroke-linejoin="round"/></g>`).join('')
+        + '<g data-k="door"><path d="M-14 0 V-8 Q-14 -22 0 -22 Q14 -22 14 -8 V0Z" fill="#eef4fb" stroke="#a9bdd2" stroke-width=".8"/><path d="M-13.6 -11 L-8.6 -9.4 M-9.4 -18.4 L-6 -13.6 M0 -22 V-16 M9.4 -18.4 L6 -13.6 M13.6 -11 L8.6 -9.4" stroke="#a9bdd2" stroke-width=".8"/><path d="M-8.8 0 V-7.6 Q-8.8 -16 0 -16 Q8.8 -16 8.8 -7.6 V0Z" fill="#62799a" stroke="#a9bdd2" stroke-width=".8"/></g>',
       go(T, dt, once) {
-        const gap = 2.5, cx = 70;
-        K.door.setAttribute('transform', `translate(${cx} 0)`); K.door.setAttribute('opacity', ease(T, 8, 10));
-        let busy = false;
-        BLOCKS.forEach(([row, px], i) => {
-          const s = 1 + i * gap, u = span(T, s + 1, s + 1.7), [hx, hy] = [14, -24], tx = cx + px, ty = -row * 9;
-          put(K['b' + i], hx + (tx - hx) * u, hy + (ty - hy) * u - 90 * u * (1 - u), px * 0.5 * row * 0.35 * u, T > s ? pop(T, s) : 0);
-          if (T > s && T < s + 1) busy = true;
-          if (once(s + 1)) squish(-3);
-          if (once(s + 1.7)) burst(tx, ty - 4, 4, SNOW, 'spark', 45, 1);
+        const gap = 2.2, cx = 72, all = BLOCKS.length;
+        S.busy = false;
+        range(all + 1).forEach((i) => { // the doorway goes on last
+          const { x: bx, y: by } = BLOCKS[i] || { x: 0, y: 0 }, s = 1 + i * gap, u = span(T, s + 0.9, s + 1.5), tx = cx + bx, hy = i < all ? -24 : -16;
+          put(K[i < all ? 'b' + i : 'door'], 16 + (tx - 16) * u, hy + (by - hy) * u - 4 * 24 * u * (1 - u), 0, T > s ? Math.min(1.1, pop(T, s)) : 0);
+          if (T > s && T < s + 0.9) S.busy = true;
+          if (once(s + 0.9)) squish(-3);
+          if (once(s + 1.5)) burst(tx, by - 2, 4, SNOW, 'spark', 45, 1);
         });
-        S.busy = busy;
-        if (once(20)) { setFace('oof', 1.4); } if (once(1)) setFace('happy', 3);
-        if (once(39)) { setFace('happy', 5); burst(cx, -42, 14, GOLD, 'twinkle', 60, 1.7); }
-        pose.y = hops(T, [[39.2, 0.45, 14], [39.8, 0.45, 14]]);
+        if (once(20)) setFace('oof', 1.4); if (once(1)) setFace('happy', 3);
+        const done = 1 + all * gap + 2;
+        if (once(done)) { setFace('happy', 5); burst(cx, -46, 14, GOLD, 'twinkle', 60, 1.7); }
+        S.done = T > done;
+        pose.y = hops(T, [[done + 0.2, 0.45, 14], [done + 0.8, 0.45, 14]]);
       },
-      arms: (T, to) => T > 39 ? [2.3, -2.3] : S.busy ? [to.L(8, -1), to.R(15, -2)] : [0.5, -1.9],
+      arms: (T, to) => S.done ? [2.3, -2.3] : S.busy ? [to.L(8, -1), to.R(15, -2)] : [0.5, -1.9],
       gaze: (T) => S.busy ? [0.9, 0.2] : [1.2, 0],
     } },
     { loveletter: { // February
