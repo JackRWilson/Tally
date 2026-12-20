@@ -872,7 +872,50 @@ window.TallyBuddyActs = (kit) => {
   const BOOK = '<g><path d="M0 8 Q-6 5 -13 7 V17 Q-6 15 0 18 Q6 15 13 17 V7 Q6 5 0 8Z" fill="#fdfaf1" stroke="#a5434b" stroke-width="1.3" stroke-linejoin="round"/><path d="M-10.5 9.6 q4 -1 8 .8 M-10.5 12 q4 -1 8 .8 M2.5 10.4 q4 -1.8 8 -.8 M2.5 12.8 q4 -1.8 8 -.8" fill="none" stroke="#b4ab9b" stroke-width=".7"/><path data-k="page" d="M0 8 Q6 4 12 6.6 V16.2 Q6 14.4 0 18Z" fill="#fffdf6" stroke="#b4ab9b" stroke-width=".5"/></g>';
   /** Turns a page every so often. */
   const turnPages = (T, gap, until = 1e9) => { const p = (T % gap) / 0.6; K.page.setAttribute('transform', `scale(${(T > gap && T < until && p < 1 ? Math.cos(p * Math.PI) : 1).toFixed(2)} 1)`); };
+  const STRETCH = { bends: [[3.6, 1], [6, -1], [8.4, 1], [10.8, -1]], toes: [14.2, 15.5, 16.8], arms: [[18.8, 1], [22.2, -1]], lunges: [[26, 1], [29, -1]] };
   const AFK = {
+    // A proper stretching routine: reach up, side bends, toes, arms across, lunges, shake it out
+    stretching: {
+      d: 37,
+      go(T, dt, once) {
+        const hold = (p, len) => ease(T, p, p + 0.7) * (1 - ease(T, p + len - 0.6, p + len));
+        const tall = hold(0.6, 2.6);
+        S.tall = tall;
+        S.bend = STRETCH.bends.reduce((v, [p, way]) => v + way * hold(p, 2.3), 0);
+        S.bent = hold(13.4, 4.8); S.toe = Math.max(0, ...STRETCH.toes.map((p) => Math.sin(span(T, p, p + 1) * Math.PI)));
+        S.across = STRETCH.arms.reduce((v, [p, way]) => v + way * hold(p, 3.2), 0);
+        S.lunge = STRETCH.lunges.reduce((v, [p, way]) => v + way * hold(p, 2.8), 0);
+        S.loose = ease(T, 32, 32.4) * (1 - ease(T, 34, 34.4));
+        const deep = Math.abs(S.lunge), pulse = Math.sin(T * 5) * 0.03;
+        pose.r = S.bend * (0.42 + pulse) + 0.1 * S.lunge;
+        pose.x = 12 * Math.sin(S.bend * 0.42) + 9 * S.lunge + Math.sin(T * 40) * S.loose; // tips over at the hips, feet stay put
+        pose.y = 1.5 * tall - 2 * deep + Math.abs(Math.sin(T * 14)) * 2.5 * S.loose;
+        pose.sy = 1 + 0.12 * tall - S.bent * (0.12 + 0.1 * S.toe); pose.sx = 1 - 0.05 * tall + S.bent * (0.05 + 0.04 * S.toe);
+        pose.reach = 1 + 0.25 * tall + 0.3 * Math.abs(S.bend) + 0.35 * S.bent * S.toe + 0.15 * Math.abs(S.across);
+        if (once(0.6)) setFace('yawn', 1.8);
+        for (const [p] of STRETCH.bends) if (once(p + 0.3)) setFace('happy', 1.7);
+        STRETCH.toes.forEach((p, i) => { if (once(p + 0.3)) setFace(i < 2 ? 'oof' : 'happy', 0.9); });
+        if (once(16.8 + 0.5)) burst(0, -4, 6, GOLD, 'twinkle', 45, 1.3); // got there
+        for (const [p] of STRETCH.lunges) if (once(p + 0.6)) { setFace('oof', 0.9); squish(2); }
+        if (once(32)) setFace('tongue', 1.8);
+        if (once(34.8)) { setFace('happy', 2); squish(-4); }
+      },
+      arms(T, to) {
+        const mix = (from, want, v) => from + (want - from) * v, b = Math.abs(S.bend), c = Math.abs(S.across), k = Math.abs(S.lunge);
+        const shaking = Math.sin(T * 34) * 0.5 * S.loose;
+        let l = 0.35 + shaking, r = -0.35 - shaking;
+        l = mix(l, 2.95, S.tall); r = mix(r, -2.95, S.tall);
+        // Bending right: the left arm goes over the top, the right one on the hip
+        l = mix(l, S.bend > 0 ? 3.35 : 0.75, b); r = mix(r, S.bend < 0 ? -3.35 : -0.75, b);
+        l = mix(l, to.L(-6, 19), S.bent); r = mix(r, to.R(6, 19), S.bent);
+        // One arm straight across, the other hooks it
+        l = mix(l, S.across > 0 ? -1.45 : to.L(3, 3), c); r = mix(r, S.across > 0 ? to.R(-3, 3) : 1.45, c);
+        l = mix(l, 0.8, k); r = mix(r, -0.8, k);
+        const leg = -pose.r;
+        return [l, r, leg + (S.lunge > 0 ? 1.05 : 0.7) * k, leg - (S.lunge > 0 ? 0.7 : 1.05) * k];
+      },
+      gaze: () => [S.bend * 0.9 + S.across * 0.8, S.tall > 0.3 ? -1 : S.bent > 0.3 ? 1.1 : 0],
+    },
     reading: {
       d: 38, sit: true, wear: BOOK,
       go(T, dt, once) {

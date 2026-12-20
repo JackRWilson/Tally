@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.42.1'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.43.0'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -2845,6 +2845,8 @@
     $('#page-calendar').setAttribute('aria-pressed', String(page === 'calendar'));
     $('#page-notes').setAttribute('aria-pressed', String(page === 'notes'));
   }
+  let calendarAt = null; // where the calendar was scrolled to when you left it for the notes
+  const calendarSpot = () => JSON.stringify([view, continuousOn()]);
   function setPage(p) {
     if (p === page) return;
     page = p;
@@ -2854,9 +2856,17 @@
       if (findOpen()) closeFind();
       closePicker();
       cursor = null;
-    } else cont = null; // continuous month view rebuilds around the month it was on
+    }
     // Slide like the calendar's next/previous: notes sit to the right of the calendar.
-    const draw = () => { applyPage(); window.scrollTo(0, 0); render(); };
+    const draw = () => {
+      if (p === 'notes') calendarAt = { y: window.scrollY, spot: calendarSpot(), cont };
+      const back = p === 'calendar' && calendarAt?.spot === calendarSpot() && calendarAt.cont === cont ? calendarAt.y : 0;
+      if (p === 'calendar' && !back) cont = null; // continuous month view rebuilds around the month it was on
+      applyPage();
+      window.scrollTo(0, 0);
+      render();
+      if (back) window.scrollTo(0, back);
+    };
     if (!document.startViewTransition || reduceMotion.matches) return draw();
     document.documentElement.dataset.vt = p === 'notes' ? 'next' : 'prev';
     const t = document.startViewTransition(draw);

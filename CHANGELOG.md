@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.43.0
+- Switching from the notes back to the calendar returns to where you were scrolled, instead of the top
+- The little buddy gets its night cap out and puts it on before it falls asleep. When you come back it takes the cap off, and the cap fades away. It only wears it to sleep now, not all night
+- New thing it does while you're away: a stretching routine
+
 ## 1.42.1
 What the little buddy does while you're away:
 - It keeps a beanbag up with its feet, instead of a soccer ball on its head

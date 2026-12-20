@@ -6,7 +6,7 @@
    The older specials are steps in calmStep; the rest are little scenes in TRICKS.
    More scenes live in buddy-acts.js: extra specials, small idle moments, and what it
    gets up to while you're away (or it just dozes off).
-   It has coffee in the morning, a night cap at night, cheers when today's tasks are all done, and holds a sticky note on the
+   It has coffee in the morning, a night cap to sleep in, cheers when today's tasks are all done, and holds a sticky note on the
    Notes page. Grab it and it dangles
    from where you hold it (spin it and it swings out); throw it and it flies,
    bounces, flails and gets back up. Click it and it hops. Settings can turn it off. */
@@ -243,7 +243,8 @@
     extraG.innerHTML = ch.extra || '';
     svg.style.setProperty('--bd-limb', ch.limb || '');
     const [cx, cy, ct, cs] = CAP[m];
-    for (const g of [capG, trickHat]) g.setAttribute('transform', `translate(${cx} ${cy}) rotate(${ct}) scale(${cs})`);
+    capSpot = [cx, cy, ct, cs];
+    trickHat.setAttribute('transform', `translate(${cx} ${cy}) rotate(${ct}) scale(${cs})`);
     shownFace = null;
     shadesGoal = 0; shadesAmt = 0;
     if (!first) {
@@ -272,9 +273,10 @@
   let rocketT = 0, rocketDir = 1;
   let hatY = 0, hatVy = 0, hatR = 0, hatW = 0, tail = 0, tailGoal = 0, emitT = 0;
   // prop: what the right hand holds ('mug' | 'sticky' | null); propL: the left hand
-  // ('mug' | null); capOn: wearing the night cap. Kept apart so going to the Notes
-  // page (sticky) never takes away the cap or the coffee.
-  let prop = null, propL = null, capOn = false, lastActive = performance.now();
+  // ('mug' | null). Kept apart so going to the Notes page (sticky) never takes away the coffee.
+  // The night cap is only for sleeping: capUp is how far it is from its hands (0) to its
+  // head (1), capShow how much of it there is to see.
+  let prop = null, propL = null, capUp = 0, capShow = 0, capFrom = 0, capSpot = [0, 0, 0, 1], lastActive = performance.now();
 
   const SPECIALS = ['unshades', // (buddy-acts.js adds to these)
     ...CHARACTERS.flatMap((c) => c.special)];
@@ -375,15 +377,12 @@
   let propOverride;
   function timeProp() {
     const h = hour(), weekend = [0, 6].includes(new Date().getDay());
-    if (isNight()) return 'cap';
-    if (isMorning()) return weekend && h < 9 ? 'cap' : 'mug'; // sleeping in on weekends
-    return null;
+    return isMorning() && !(weekend && h < 9) ? 'mug' : null; // sleeping in on weekends
   }
   function chooseProps() {
     let time = propOverride !== undefined ? propOverride : timeProp();
     const notes = (host() ? host().page() : document.body.dataset.page) === 'notes' || time === 'sticky';
     if (time === 'sticky') time = null;
-    capOn = time === 'cap';
     prop = notes ? 'sticky' : time === 'mug' ? 'mug' : null;
     propL = notes && time === 'mug' ? 'mug' : null;
   }
@@ -1111,7 +1110,7 @@
       arms: (T) => T < 3 ? [2.3, -2.3] : [1.6 + Math.sin(T * 8) * 0.7, -1.6 + Math.sin(T * 8) * 0.7],
       gaze: (T) => T < 3 ? [0, -1.2] : [0, 0],
     },
-    // August: a seagull takes the cherry, and has to be chased for it (the empty hat is so the night cap comes off)
+    // August: a seagull takes the cherry, and has to be chased for it (the empty hat is so its own comes off)
     gull: {
       run: true, hat: ' ', front: '<g data-k="gull"><path data-k="wing" d="M2 -2 Q-4 -18 -17 -19 Q-11 -10 -9 -1Z" fill="#c3ccd8" stroke="#8793a3" stroke-width=".8"/><path d="M-17 3 Q-6 -8 8 -5 Q12 -10 17 -6 Q19 -3 15 -1 Q8 8 -6 5 Q-12 5 -17 3Z" fill="#fbfbf9" stroke="#8793a3" stroke-width=".8"/><path d="M17 -5 l7 2 l-7 2z" fill="#f0a23a" stroke="#c97f1f" stroke-width=".5"/><circle cx="14.5" cy="-5" r="1" fill="#2a2420"/></g><circle data-k="loot" r="2.6" fill="#d9434f" stroke="#a92f3a" stroke-width=".5"/>',
       d() { S.q = 2 + trip(270, 2.6, 5.5); return S.q + 2.4; },
@@ -1545,7 +1544,8 @@
       case 'look': actDur = 2.8; break;
       case 'turn': stand(); actDur = rand(3, 4.5); break; // turn round, look up at the tasks
       case 'yawn': actDur = 2.4; setFace('yawn', 1.6); break;
-      case 'sleep': sitGoal = 1; leanGoal = (Math.random() < 0.5 ? -1 : 1) * 0.3; actDur = 1e9; setFace('sleep'); break;
+      case 'sleep': sitGoal = 1; leanGoal = (Math.random() < 0.5 ? -1 : 1) * 0.3; actDur = 1e9; setFace('yawn', 1.5); break; // (puts its cap on first)
+      case 'uncap': sitGoal = 1; actDur = 2.1; capFrom = capUp; break;
       case 'cheer': stand(); actDur = 2.4; setFace('happy', 2.4); confetti(...toWorld(0, -10), 40); break;
       case 'sip': actDur = 2.8; break;
       case 'scribble': actDur = 2.8; break;
@@ -1576,8 +1576,8 @@
   }
   function wake() {
     setFace('surprised', 0.9);
-    squashV -= 7; flail = 0.5;
-    plan = [{ do: 'sit', d: rand(4, 8) }];
+    squashV -= 7; flail = 0.2;
+    plan = [{ do: 'uncap' }, { do: 'sit', d: rand(4, 8) }];
     advance();
   }
 
@@ -1617,7 +1617,11 @@
         break;
       }
       case 'sleep':
-        if (emitT > 1.2) { emitT = 0; const [px, py] = toWorld(6, -16); emit(px, py, 0, -18, 2.2, rand(0.55, 0.8), 'currentColor', 'z'); }
+        if (actT > CAP_ON + 1 && emitT > 1.2) { emitT = 0; const [px, py] = toWorld(6, -16); emit(px, py, 0, -18, 2.2, rand(0.55, 0.8), 'currentColor', 'z'); }
+        break;
+      case 'uncap':
+        if (once(1)) setFace('happy', 1);
+        if (actT > actDur) advance();
         break;
       case 'cheer':
         hopY = hops(actT, [[0.05, 0.5, 14], [0.65, 0.5, 14], [1.25, 0.5, 14]]);
@@ -1724,6 +1728,18 @@
     vx = 0; vy = 0; w = 0;
   }
 
+  const CAP_ON = 1.5; // when the cap is on its head and it can fall asleep
+  /** The night cap: x, y, tilt and size, between its hands (in front of it) and its head. */
+  function capPlace() {
+    const [hx, hy, tilt, size] = capSpot, low = 5, over = 9 * Math.sin(capUp * Math.PI) * capUp; // up over the head, then down onto it
+    return [hx * capUp, low + (hy - low) * capUp - over, tilt * capUp, size];
+  }
+  function stepCap(dt) {
+    if (mode === 'calm' && act === 'sleep') { capShow = Math.max(capShow, ease(actT, 0, 0.4)); capUp = Math.max(0, ease(actT, 0.55, CAP_ON)); }
+    else if (mode === 'calm' && act === 'uncap') { capUp = capFrom * (1 - ease(actT, 0.4, 1.15)); capShow = Math.min(capShow, 1 - ease(actT, 1.35, 1.9)); }
+    else if (capShow) capShow = Math.max(0, capShow - dt / 0.4); // interrupted: fades where it is
+  }
+
   /** Where each limb wants to point while calm (radians, 0 = straight down). */
   function calmTargets() {
     let aL = -a + 0.3, aR = -a - 0.3, lL = -a * sit, lR = -a * sit;
@@ -1746,7 +1762,16 @@
       case 'yawn': if (actT < 1.6) { aL = up; aR = -up; } break;
       case 'turn': aL = 0.45; aR = -0.45; break;
       case 'cheer': aL = up + Math.sin(t * 14) * 0.3; aR = -up - Math.sin(t * 14) * 0.3; break;
-      case 'sleep': aL = 0.15; aR = -0.15; lL = 0; lR = 0; break;
+      case 'sleep': case 'uncap': {
+        if (act === 'sleep') { aL = 0.15; aR = -0.15; lL = 0; lR = 0; }
+        // Both hands on the brim, as long as the cap isn't just sitting on its head
+        const grip = act === 'sleep' ? ease(actT, 0, 0.3) * (1 - ease(actT, CAP_ON, CAP_ON + 0.35)) : ease(actT, 0.05, 0.35) * (1 - ease(actT, 1.65, 2));
+        const [px, py, , size] = capPlace(), half = 6 * size;
+        const l = aim(-sh, sy, px - half, py), r = aim(sh, sy, px + half, py);
+        aL += (l - aL) * grip; aR += (r - aR) * grip;
+        pose.reach = 1 + (Math.min(1.9, Math.max(0.6, Math.hypot(px + half - sh, py - sy) / ARM)) - 1) * grip;
+        break;
+      }
       case 'sip':
         if (actT > 0.4 && actT < 2.1) {
           if (prop === 'mug') aR = aim(sh, sy, fx + 1.5, fy + 2); else aL = aim(-sh, sy, fx - 1.5, fy + 2);
@@ -1886,6 +1911,7 @@
         if (!lying && Math.abs(vx) < 15 && groundT > 0.6) { a = 0; w = 0; settle(); }
       }
     }
+    stepCap(dt);
     stepParts(dt);
     // Smoothed acceleration, for how the limbs swing.
     const ax = (vx - pvx) / dt, ay = (vy - pvy) / dt;
@@ -1931,7 +1957,7 @@
     if (faceUntil && t > faceUntil) { face = 'normal'; faceUntil = 0; f = 'normal'; }
     if (dizzy > 0) f = 'dizzy';
     else if (mode === 'held' || mode === 'rocket' || (mode === 'air' && !faceUntil)) f = 'surprised';
-    else if (mode === 'calm' && act === 'sleep') f = 'sleep';
+    else if (mode === 'calm' && act === 'sleep' && actT > CAP_ON) f = 'sleep';
     const tw = twirl || pose.twirl, back = turn > 0.5 || (tw > 0.25 && tw < 0.75);
     if (f !== shownFace) {
       shownFace = f;
@@ -1944,12 +1970,17 @@
       shadesG.setAttribute('transform', `translate(${ch.face[0]} ${(ch.face[1] - (1 - shadesAmt) * 10).toFixed(2)}) scale(${ch.face[2]})`);
       shadesG.setAttribute('opacity', Math.min(1, shadesAmt * 1.5).toFixed(2));
     }
-    const capped = capOn || (mode === 'calm' && act === 'sleep') || !!trick?.hat;
-    capG.style.display = capped && !trick?.hat ? '' : 'none';
-    svg.classList.toggle('bd-capped', capped); // the night cap replaces a hat or star
-    mugG.style.display = prop === 'mug' && !trick ? '' : 'none';
-    stickyG.style.display = prop === 'sticky' && !trick ? '' : 'none';
-    mugLG.style.display = propL === 'mug' && !trick ? '' : 'none';
+    capG.style.display = capShow > 0.01 && !trick?.hat ? '' : 'none';
+    if (capShow > 0.01) {
+      const [px, py, tilt, size] = capPlace();
+      capG.setAttribute('transform', `translate(${px.toFixed(2)} ${py.toFixed(2)}) rotate(${(+tilt).toFixed(1)}) scale(${size})`);
+      capG.setAttribute('opacity', capShow.toFixed(2));
+    }
+    const handsFull = !!trick || (mode === 'calm' && (act === 'sleep' || act === 'uncap')); // puts its mug or sticky down
+    svg.classList.toggle('bd-capped', (capShow > 0.5 && capUp > 0.6) || !!trick?.hat); // the night cap replaces a hat or star
+    mugG.style.display = prop === 'mug' && !handsFull ? '' : 'none';
+    stickyG.style.display = prop === 'sticky' && !handsFull ? '' : 'none';
+    mugLG.style.display = propL === 'mug' && !handsFull ? '' : 'none';
     // Held things stay upright whatever the arm is doing.
     propsG.setAttribute('transform', `translate(0 ${ARM + 1}) rotate(${(-(limb[1] + a) * 180 / Math.PI).toFixed(1)})`);
     if (propL) propsLG.setAttribute('transform', `translate(0 ${ARM + 1}) rotate(${(-(limb[0] + a) * 180 / Math.PI).toFixed(1)})`);
@@ -1965,6 +1996,7 @@
       const close = mouseX >= 0 && Math.hypot(mouseX - x, mouseY - y) < 130; // you're right there
       if (trick) { if (trick.gaze && !quitting) { [gx, gy] = trick.gaze(actT); gx *= dir; } }
       else if (mode === 'calm' && (act === 'scratch' || act === 'stretch' || act === 'twinkle')) gy = -0.9;
+      else if (mode === 'calm' && (act === 'sleep' || act === 'uncap')) gy = capUp > 0.5 ? -0.9 : 0.9; // watches the cap
       else if (mode === 'calm' && act === 'fuse') { gx = -0.8; gy = 1; }
       else if (mode === 'calm' && (act === 'scribble' || act === 'melt' || act === 'puddle')) gy = 1;
       else if (mode === 'calm' && !close && (act === 'look' || act === 'pause')) gx = Math.sin(actT * 2.2) * 1.3;
@@ -2143,11 +2175,11 @@
 
   window.TallyBuddy = {
     setMonth, setEnabled, celebrate,
-    status: () => ({ mode, act, prop, propL, cap: capOn, next: plan.map((p) => p.do) }),
+    status: () => ({ mode, act, prop, propL, cap: capShow > 0 && capUp > 0.6, next: plan.map((p) => p.do) }),
     /** For trying things out: TallyBuddy.play('wave'), play('launch')… */
     acts: () => ({ specials: [...ch.special], idle: Object.keys(ACTS.ambient), away: [...Object.keys(ACTS.afk), ...Object.keys(ACTS.afkMonths[month] || {})] }),
     play: (name, extra = {}) => { if (mode === 'calm') { plan = [sitFor()]; begin({ do: name, ...extra }); } },
-    /** For trying things out: pretend it's another time (prop: 'mug' | 'cap' | 'sticky' | null). */
+    /** For trying things out: pretend it's another time (prop: 'mug' | 'sticky' | null). */
     setProp: (p) => { propOverride = p; chooseProps(); },
     /** Walk over to x (clamped to the screen) if it's free to. */
     walkTo: (tx) => {

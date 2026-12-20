@@ -58,7 +58,7 @@ Tally then opens full screen like an app, works offline, and syncs whenever it's
 - Jot and edit sticky notes.
 
 ### And a little buddy
-A small character sits on the bottom bar, a different one each month. It has coffee in the morning, wears a night cap at night, dozes or finds something to do when you're away (fishing, reading, building an igloo) and cheers when today's tasks are done. Click it and it hops; pick it up, swing it and toss it. On the phone it hangs out on empty days. You can turn it off in Settings.
+A small character sits on the bottom bar, a different one each month. It has coffee in the morning, puts on a night cap and dozes or finds something to do when you're away (fishing, reading, stretching, building an igloo) and cheers when today's tasks are done. Click it and it hops; pick it up, swing it and toss it. On the phone it hangs out on empty days. You can turn it off in Settings.
 
 ---
 

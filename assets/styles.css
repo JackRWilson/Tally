@@ -1276,7 +1276,8 @@ html.buddy-held, html.buddy-held * { cursor: grabbing !important; user-select: n
 .buddy.bd-twinkle .bd-orn { animation: bd-twinkle .45s steps(1) infinite; }
 .buddy.bd-twinkle .bd-orn:nth-of-type(2n) { animation-delay: .22s; }
 @keyframes bd-twinkle { 50% { filter: brightness(1.9) drop-shadow(0 0 1.5px #fff6b0); } }
-.buddy.bd-capped .bd-star, .buddy.bd-capped .bd-hat { display: none; }
+.buddy .bd-star, .buddy .bd-hat { transition: opacity .2s; }
+.buddy.bd-capped .bd-star, .buddy.bd-capped .bd-hat { opacity: 0; }
 .buddy-fx .bd-z { font: italic 700 9px/1 var(--font); }
 .buddy-fx { color: var(--text-dim); }
 .buddy-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; pointer-events: none; overflow: visible; }
