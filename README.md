@@ -97,9 +97,10 @@ Without step 2 below, Tally runs with no accounts: each person's tasks stay in t
      updated_at timestamptz not null default now()
    );
    alter table public.tally_data enable row level security;
-   create policy "read own"   on public.tally_data for select using (auth.uid() = user_id);
-   create policy "insert own" on public.tally_data for insert with check (auth.uid() = user_id);
-   create policy "update own" on public.tally_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+   create policy "read own"   on public.tally_data for select to authenticated using (auth.uid() = user_id);
+   create policy "insert own" on public.tally_data for insert to authenticated with check (auth.uid() = user_id);
+   create policy "update own" on public.tally_data for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+   revoke all on public.tally_data from anon, authenticated; -- only what's needed:
    grant select, insert, update on public.tally_data to authenticated;
 
    -- Lets the daily GitHub Action keep the free project from pausing.
@@ -108,7 +109,7 @@ Without step 2 below, Tally runs with no accounts: each person's tasks stay in t
    ```
 2. In [Google Cloud](https://console.cloud.google.com), create an OAuth client (Web application) with the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`, and publish the consent screen. Put its client ID and secret into Supabase under **Authentication → Sign In / Providers → Google**.
 3. In Supabase **Authentication → URL Configuration**, set the Site URL to your Pages address and add `https://<your-username>.github.io/Tally/**` to the redirect URLs.
-4. Put your project URL and **publishable key** (Project Settings → API Keys) at the top of `assets/cloud.js`. The publishable key is meant to be public; the table's security rules protect the data.
+4. Put your project URL and **publishable key** (Project Settings → API Keys) at the top of `assets/cloud.js`, and put the same project URL in the `Content-Security-Policy` line near the top of `tally.html`, `mobile.html`, `quick.html` and `index.html` (browsers block the connection otherwise). The publishable key is meant to be public; the table's security rules protect the data.
 
 **Keeping it awake:** Supabase's free plan pauses a project after about a week without use. The **Keep Supabase awake** GitHub Action (`.github/workflows/keep-supabase-awake.yml`) calls `keepalive()` once a day and re-enables itself each run, so GitHub's 60-day limit on scheduled workflows doesn't stop it.
 
@@ -198,7 +199,8 @@ Personal data is never committed: spreadsheets, `assets/import-data.js`, `backup
 | `mobile.html`, `sw.js` | The phone app and its offline cache |
 | `quick.html` | The Quick Sticky window (hotkey) |
 | `assets/app.js`, `assets/mobile.js` | Computer and phone app logic |
-| `assets/core.js` | Shared date, repeat and time-parsing helpers |
+| `assets/core.js` | Shared date, repeat and time-parsing helpers, and the saved copy (repairing it, sharing it between tabs) |
+| `assets/boot.js`, `assets/front.js`, `assets/quick.js` | Small scripts for `tally.html` (theme, phones), `index.html` and `quick.html` |
 | `assets/rich.js`, `assets/rich.css` | Formatting and tables in full notes |
 | `assets/sync.js` | Three-way merge sync between devices |
 | `assets/cloud.js` | Google sign-in and syncing through Supabase |

@@ -22,7 +22,7 @@ import threading
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import datetime as dt
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,10 +37,12 @@ KEEP = 30
 MAX_BODY = 20 * 1024 * 1024
 NAME_RE = re.compile(r"^(tally|todo)-backup-\d{4}-\d{2}-\d{2}\.json$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-HIDDEN = ("/backups", "/data", "/tools", "/.git", "/.claude")
+# The only files served: the pages and what's in assets/. Everything else in the
+# folder (backups, data, spreadsheets, .git) stays private, however it's spelled.
+PAGES = {"/tally.html", "/mobile.html", "/quick.html", "/index.html", "/sw.js"}
+ASSET_RE = re.compile(r"^/assets/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:js|css|svg|png|ico|webmanifest)$")
 # Tailscale names look like pc-name.tailnet-name.ts.net
 TS_HOST_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$", re.I)
-TS_ORIGIN_RE = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$", re.I)
 sync_lock = threading.Lock()
 
 handoff = {"data": None}  # tasks passed over from a file:// copy of the page
@@ -97,6 +99,10 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # Always serve the latest page/code after edits.
         self.send_header("Cache-Control", "no-cache")
+        # Other websites can't load these files or show the page inside theirs.
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
     def _host_ok(self):
@@ -104,9 +110,16 @@ class Handler(SimpleHTTPRequestHandler):
         return host in (f"{HOST}:{PORT}", f"localhost:{PORT}") or bool(TS_HOST_RE.match(host))
 
     def _origin_ok(self):
-        """Writes come from the PC page or the phone page (through Tailscale)."""
-        origin = self.headers.get("Origin") or ""
-        return origin == ORIGIN or bool(TS_ORIGIN_RE.match(origin))
+        """Writes come from the PC page or the phone page (through Tailscale): the
+        very address this request went to, not just any *.ts.net site."""
+        origin = (self.headers.get("Origin") or "").lower()
+        host = (self.headers.get("Host") or "").lower()
+        return origin == ORIGIN or (bool(TS_HOST_RE.match(host)) and origin == f"https://{host}")
+
+    def _from_elsewhere(self):
+        """Another website asking for something in the background (opening the page is fine)."""
+        return (self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+                and self.headers.get("Sec-Fetch-Mode") != "navigate")
 
     def _json(self, code, obj):
         body = json.dumps(obj).encode()
@@ -122,8 +135,11 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("bad size")
         return self.rfile.read(n)
 
+    def do_HEAD(self):
+        self._json(405, {"error": "not supported"})
+
     def do_GET(self):
-        if not self._host_ok():
+        if not self._host_ok() or self._from_elsewhere():
             return self._json(403, {"error": "forbidden"})
         path = urlparse(self.path).path
         if path == "/":
@@ -153,7 +169,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/handoff":
             data, handoff["data"] = handoff["data"], None
             return self._json(200, data) if data else self._json(404, {"error": "nothing waiting"})
-        if path.startswith(HIDDEN) or path.endswith(".xlsx"):
+        name = unquote(path)
+        if name not in PAGES and not ASSET_RE.match(name):
             return self._json(404, {"error": "not found"})
         return super().do_GET()
 

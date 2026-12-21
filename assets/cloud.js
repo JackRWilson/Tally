@@ -12,7 +12,10 @@
 
   const available = !!window.supabase && !KEY.startsWith('PASTE') && location.protocol !== 'file:';
   const client = available ? window.supabase.createClient(URL, KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'tally.auth' },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'tally.auth',
+      // Only a sign-in started in this browser can be finished here. Without this, a link
+      // carrying someone else's sign-in could put this person's tasks in that account.
+      flowType: 'pkce' },
   }) : null;
 
   let user = null;
@@ -38,7 +41,10 @@
       if (e.key === 'tally.auth') setTimeout(() => client.auth.getSession().then(({ data }) => changed(data.session)).catch(() => {}), 50);
     });
     // Tidy the address bar after coming back from Google.
-    if (/access_token=|error_description=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+    const q = new URLSearchParams(location.search), left = ['code', 'error', 'error_code', 'error_description', 'state'].filter((k) => q.has(k));
+    left.forEach((k) => q.delete(k));
+    const hash = /access_token=|error_description=/.test(location.hash) ? '' : location.hash;
+    if (left.length || hash !== location.hash) history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + hash);
     return user;
   }
 
@@ -77,6 +83,11 @@
     if (client) await client.auth.signOut({ scope: 'local' });
     user = null;
     listeners.forEach((fn) => fn(null));
+  }
+
+  /** Forget what this device kept of the account (after signing out on a shared computer). */
+  function forgetDevice() {
+    for (const k of [`${SYNC_KEY}.syncBase`, `${SYNC_KEY}.syncVersion`, LAST_USER]) localStorage.removeItem(k);
   }
 
   /** The shared copy for TallySync: one row per person, with a version number
@@ -137,6 +148,7 @@
     signInInPopup,
     signInReturn,
     signOut,
+    forgetDevice,
     startSync,
     // For automated tests only (password accounts made in the Supabase dashboard).
     _signInWithPassword: (email, password) => client.auth.signInWithPassword({ email, password }),

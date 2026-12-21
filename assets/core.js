@@ -116,5 +116,112 @@
     return out;
   }
 
-  window.TallyCore = { pad, dateKey, parseKey, addDays, dayDiff, todayKey, uid, fmtTime, occursOn, itemsFor, parseTime, capitalize, withAutoTime };
+  // ---------- Saved data ----------
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const isDay = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && dateKey(parseKey(k)) === k;
+  const COLOR = /^#[0-9a-f]{6}$/i;
+  /** Repair saved data so the pages can always draw it. It may come from a damaged or
+      hand-edited backup file, or from two devices' changes merged together. Good data
+      is left exactly as it is; only parts that can't be used are fixed or dropped. */
+  function repair(s) {
+    const text = (o, k) => { if (typeof o[k] !== 'string') o[k] = o[k] == null || typeof o[k] === 'object' ? '' : String(o[k]); };
+    const color = (o) => { if (o.color != null && !COLOR.test(o.color)) o.color = null; };
+    /** Objects only, each with an id of its own ("|" separates the parts of sync's keys). */
+    const list = (a, seen = new Set()) => (Array.isArray(a) ? a : []).filter(isObj).map((x) => {
+      if (typeof x.id === 'number') x.id = String(x.id);
+      if (typeof x.id !== 'string' || !x.id || x.id.includes('|') || seen.has(x.id)) x.id = uid();
+      seen.add(x.id);
+      return x;
+    });
+    const task = (t) => {
+      text(t, 'text');
+      if (t.notes != null) text(t, 'notes');
+      if (t.time != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time)) t.time = null;
+    };
+    const days = (o, k) => {
+      if (!isObj(o[k])) o[k] = {};
+      for (const d of Object.keys(o[k])) if (!isDay(d)) delete o[k][d];
+    };
+    const folder = (f) => { text(f, 'name'); color(f); };
+    const note = (n) => {
+      text(n, 'text'); color(n);
+      for (const k of ['created', 'updated']) if (n[k] != null && Number.isNaN(Date.parse(n[k]))) n[k] = new Date().toISOString();
+    };
+
+    s.tasks = isObj(s.tasks) ? s.tasks : {};
+    for (const [k, l] of Object.entries(s.tasks)) {
+      const ok = isDay(k) ? list(l) : [];
+      ok.forEach(task);
+      if (ok.length) s.tasks[k] = ok; else delete s.tasks[k];
+    }
+    s.recurring = list(s.recurring).filter((r) => isDay(r.start));
+    for (const r of s.recurring) {
+      task(r); days(r, 'done'); days(r, 'skip');
+      if (r.end != null && !isDay(r.end)) r.end = null;
+      if (r.days != null && !Array.isArray(r.days)) r.days = [];
+    }
+
+    if (!isObj(s.settings)) s.settings = {};
+    const set = s.settings;
+    if (set.minRows != null) set.minRows = Math.max(1, Math.min(20, Math.round(Number(set.minRows)) || 8));
+    if (Array.isArray(set.tags)) { set.tags = list(set.tags); set.tags.forEach((t) => { text(t, 'name'); color(t); }); }
+    if (Array.isArray(set.monthColors) && !set.monthColors.every((c) => COLOR.test(c))) delete set.monthColors;
+    if (!isObj(s.meta)) s.meta = {};
+
+    const notes = s.notes = isObj(s.notes) ? s.notes : {};
+    notes.folders = list(notes.folders);
+    notes.items = list(notes.items);
+    notes.folders.forEach(folder);
+    notes.items.forEach(note);
+    // A folder whose parent is gone, or folders inside each other in a circle (moved on
+    // two devices at once), would be out of reach: back to the top with those.
+    const byId = new Map(notes.folders.map((f) => [f.id, f]));
+    for (const f of notes.folders) {
+      const seen = new Set([f.id]);
+      for (let p = f; p.parent; p = byId.get(p.parent)) {
+        if (!byId.has(p.parent)) { p.parent = null; break; }
+        if (seen.has(p.parent)) { p.parent = null; break; }
+        seen.add(p.parent);
+      }
+    }
+    for (const n of notes.items) if (n.folder && !byId.has(n.folder)) n.folder = null;
+    notes.trash = list(notes.trash);
+    for (const t of notes.trash) {
+      if (t.folders != null) { t.folders = list(t.folders); t.folders.forEach(folder); if (!t.folders.length) delete t.folders; }
+      t.notes = list(t.notes); t.notes.forEach(note);
+      if (Number.isNaN(Date.parse(t.deleted))) t.deleted = new Date().toISOString();
+    }
+    notes.trash = notes.trash.filter((t) => t.folders || t.notes.length);
+    return s;
+  }
+
+  /** This browser's saved copy, shared by every open Tally tab. Each tab remembers what
+      it last read or wrote, so a change made in another tab is merged in, never written over.
+      opts: key, get() -> state, set(state), normalize, onChange() after another tab's change came in. */
+  function savedCopy({ key, get, set, normalize, onChange }) {
+    let last = localStorage.getItem(key);
+    /** Take in what another tab saved since. */
+    function catchUp() {
+      const now = localStorage.getItem(key);
+      if (now === last || now === null) return false;
+      let theirs, base = null;
+      try { theirs = JSON.parse(now); base = JSON.parse(last); } catch (e) { if (!theirs) return false; }
+      const same = JSON.stringify(get()) === last;
+      set(normalize(same || !base || !window.TallySync ? theirs : TallySync.merge3(base, theirs, get())));
+      last = now;
+      onChange();
+      return true;
+    }
+    function write() {
+      catchUp();
+      const str = JSON.stringify(get());
+      localStorage.setItem(key, str);
+      last = str;
+    }
+    window.addEventListener('storage', (e) => { if (e.key === key) catchUp(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) catchUp(); }); // back from the browser's page cache
+    return { catchUp, write };
+  }
+
+  window.TallyCore = { repair, savedCopy, pad, dateKey, parseKey, addDays, dayDiff, todayKey, uid, fmtTime, occursOn, itemsFor, parseTime, capitalize, withAutoTime };
 })();

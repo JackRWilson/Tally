@@ -4,7 +4,7 @@
   'use strict';
 
   // ---------- Constants ----------
-  const APP_VERSION = '1.43.0'; // shown in the bottom bar; see CHANGELOG.md
+  const APP_VERSION = '1.43.1'; // shown in the bottom bar; see CHANGELOG.md
   const STORAGE_KEY = 'todoCalendar.v1';
   const VIEW_KEY = 'todoCalendar.view';
   const BACKUPS_TO_KEEP = 30;
@@ -86,7 +86,7 @@
 
   function normalize(s) {
     const d = defaultState();
-    s = s && typeof s === 'object' ? s : {};
+    s = TallyCore.repair(s && typeof s === 'object' ? s : {});
     return tagNotes(migrate({
       version: s.version || 1,
       tasks: s.tasks && typeof s.tasks === 'object' ? s.tasks : {},
@@ -177,11 +177,23 @@
   const undoStack = [];
   const redoStack = [];
   let sync = null; // phone sync, set up once the page is ready (see "Sync with the phone")
+  // Another tab's changes came in: redraw, but not under someone typing.
+  let redrawTimer = null, othersChanges = 0;
+  function redrawWhenFree() {
+    clearTimeout(redrawTimer);
+    if (syncOpts.isBusy()) { redrawTimer = setTimeout(redrawWhenFree, 1500); return; }
+    applyTheme(); render();
+  }
+  const saved = TallyCore.savedCopy({
+    key: STORAGE_KEY, get: () => state, set: (s) => { state = s; }, normalize,
+    // Older undo steps would quietly take back what the other tab did.
+    onChange: () => { othersChanges++; undoStack.length = redoStack.length = 0; redrawWhenFree(); },
+  });
   function persist() {
     showSaving();
     if (sync) sync.schedule();
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saved.write();
       showSaved();
     } catch (e) {
       showSaveError();
@@ -212,8 +224,15 @@
   function mutate(fn, message) {
     undoStack.push(JSON.stringify(state));
     if (undoStack.length > 100) undoStack.shift();
+    try { fn(); } catch (e) {
+      // Whatever it was about is gone (deleted in another tab or on another device): leave everything as it was.
+      console.error(e);
+      state = normalize(JSON.parse(undoStack.pop()));
+      render();
+      toast('That didn’t work, so nothing was changed. Try again.');
+      return;
+    }
     redoStack.length = 0;
-    fn();
     persist();
     render();
     if (message) toast(message, true);
@@ -294,7 +313,8 @@
     }
     document.documentElement.dataset.vt = kind;
     const t = document.startViewTransition(draw);
-    t.finished.finally(() => { delete document.documentElement.dataset.vt; });
+    t.ready.catch(() => {}); // skipped when another change comes right after: fine
+    t.finished.finally(() => { delete document.documentElement.dataset.vt; }).catch(() => {});
     return t.updateCallbackDone.catch(() => {});
   }
   /** Arrows step a week, month or year at a time, depending on the view. */
@@ -1263,9 +1283,11 @@
   function removeTask(k, kind, id, message) {
     if (kind === 'rec') {
       const r = findRule(id);
+      if (!r) return render(); // already gone
       mutate(() => { (r.skip = r.skip || {})[k] = true; if (r.done) delete r.done[k]; }, message || `Skipped "${r.text}" on ${shortDate(k)}`);
     } else {
       const t = findTask(k, id);
+      if (!t) return render(); // already gone
       mutate(() => {
         state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
         if (!state.tasks[k].length) delete state.tasks[k];
@@ -1706,6 +1728,7 @@
   $('#task-delete').addEventListener('click', () => {
     const { k, id } = editing;
     const t = findTask(k, id);
+    if (!t) return taskDialog.close(); // already gone
     mutate(() => {
       state.tasks[k] = state.tasks[k].filter((x) => x.id !== id);
       if (!state.tasks[k].length) delete state.tasks[k];
@@ -1728,7 +1751,8 @@
   });
   $('#task-end').addEventListener('click', () => {
     const { k, id } = editing;
-    const name = findRule(id).text;
+    const name = findRule(id)?.text;
+    if (name === undefined) return taskDialog.close(); // already gone
     mutate(() => endRule(findRule(id), k), `"${name}" no longer repeats from ${shortDate(k)} on`);
     taskDialog.close();
   });
@@ -1914,6 +1938,7 @@
           state.settings.tags = state.settings.tags.filter((x) => x !== t);
           for (const list of Object.values(state.tasks)) for (const x of list) if (x.tag === t.id) x.tag = defaultTag();
           for (const r of state.recurring) if (r.tag === t.id) r.tag = defaultTag();
+          tagNotes(state);
         }, `Removed tag "${t.name}"`);
         renderTagEditor();
       } }, '✕'))));
@@ -2052,7 +2077,7 @@
       // Only mark as backed up once the file is really written.
       state.meta.lastBackupDate = snapshot.meta.lastBackupDate;
       state.meta.lastBackupAt = snapshot.meta.lastBackupAt;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saved.write();
       backupState = 'ok';
       backupFails = 0;
       clearTimeout(backupRetry);
@@ -2095,10 +2120,10 @@
     n.setAttribute('aria-label', tip);
   }
   const syncOpts = {
-    getState: () => state,
+    getState: () => { saved.catchUp(); return state; },
     setState: (s) => {
       state = normalize(s);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saved.write();
       // Older undo steps would quietly take back what came in from the phone.
       undoStack.length = 0;
       redoStack.length = 0;
@@ -2158,8 +2183,15 @@
     $('#signin-google').addEventListener('click', signIn);
     $('#account-signout').addEventListener('click', async () => {
       if (!confirm('Sign out on this device? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
-      if (sync) await sync.syncNow(); // send the last changes up first
+      // Send the last changes up first. (It waits while a window is open, so close this one.)
+      for (const d of document.querySelectorAll('dialog[open]')) d.close();
+      if (document.activeElement) document.activeElement.blur();
+      const safe = !!sync && await sync.flush();
       await cloud.signOut();
+      if (safe && onWeb && confirm('Also remove your tasks and notes from this browser? Choose OK on a shared computer. They stay in your account.')) {
+        cloud.forgetDevice();
+        syncOpts.setState(defaultState());
+      }
       toast('Signed out');
     });
     $('#signin-dialog').addEventListener('close', () => {
@@ -2233,9 +2265,8 @@
       const res = await fetch('/api/handoff');
       if (!res.ok) return false;
       const data = await res.json();
-      const hasTasks = Object.keys(state.tasks).length || state.recurring.length;
-      if (hasTasks && !isFirstRun &&
-        !confirm('Replace the tasks on this page with the ones you just moved over? (Ctrl+Z undoes it.)')) return false;
+      // Always ask: another website could have sent these.
+      if (!confirm('Replace the tasks on this page with the ones you just moved over? Choose Cancel if you didn’t move any. (Ctrl+Z undoes it.)')) return false;
       mutate(() => { state = normalize(data); }, 'Your tasks were moved over. Backups are on.');
       return true;
     } catch (e) { return false; }
@@ -2394,7 +2425,7 @@
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!data || typeof data.tasks !== 'object') throw new Error('not a Tally backup file');
+      if (!data || !data.tasks || typeof data.tasks !== 'object' || Array.isArray(data.tasks)) throw new Error('not a Tally backup file');
       if (!confirm(`Replace everything with the backup "${file.name}"? (You can undo with Ctrl+Z.)`)) return;
       mutate(() => { state = normalize(data); }, `Restored ${file.name}`);
       applyTheme();
@@ -2583,7 +2614,7 @@
     // Forget acknowledgements for days that are long gone.
     const cutoff = addDays(todayKey(), -2);
     for (const key of Object.keys(seen)) if (key.slice(0, 10) < cutoff) delete seen[key];
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* ignore */ }
+    try { saved.write(); } catch (err) { /* ignore */ }
     $('#notif-dot').hidden = !appointments().some((a) => apptInfo(a).unseen);
   });
 
@@ -2870,7 +2901,8 @@
     if (!document.startViewTransition || reduceMotion.matches) return draw();
     document.documentElement.dataset.vt = p === 'notes' ? 'next' : 'prev';
     const t = document.startViewTransition(draw);
-    t.finished.finally(() => { delete document.documentElement.dataset.vt; });
+    t.ready.catch(() => {}); // skipped when another change comes right after: fine
+    t.finished.finally(() => { delete document.documentElement.dataset.vt; }).catch(() => {});
   }
   $('#page-calendar').addEventListener('click', () => setPage('calendar'));
   $('#page-notes').addEventListener('click', () => setPage('notes'));
@@ -3491,11 +3523,12 @@
   /** Typing saves as you go; leaving the note makes it one undo step. A sticky
       left empty disappears; a new full note left empty too. */
   function wireEditing(text, card, n, date, onRemoved) {
-    let before = null, startText = '', held = false;
+    let before = null, startText = '', held = false, others = 0;
     const stamp = (x) => JSON.stringify([x.text, x.rich, x.va]);
     text.addEventListener('focus', () => {
       if (held) { held = false; return; } // back from picking a color
       before = JSON.stringify(state);
+      others = othersChanges;
       startText = stamp(noteById(n.id) || n);
       card.classList.add('editing');
     });
@@ -3529,14 +3562,14 @@
         // A new one goes as if it was never made.
         state.notes.items = state.notes.items.filter((x) => x.id !== n.id);
         if (fresh) undoStack.pop();
-        else { undoStack.push(before); redoStack.length = 0; }
+        else if (others === othersChanges) { undoStack.push(before); redoStack.length = 0; }
         persist();
         syncUndoButtons();
         renderFolderTree();
         onRemoved();
         return;
       }
-      if (stamp(item) !== startText && !fresh) {
+      if (stamp(item) !== startText && !fresh && others === othersChanges) {
         undoStack.push(before);
         if (undoStack.length > 100) undoStack.shift();
         redoStack.length = 0;
@@ -3554,6 +3587,8 @@
     });
   }
   let noteSaveTimer = null, nsPaintTimer = null;
+  // Closing the tab right after typing: save the last words too.
+  window.addEventListener('pagehide', () => { if (document.activeElement?.closest?.('#notes-grid .note-text')) { clearTimeout(noteSaveTimer); persist(); } });
   document.addEventListener('mouseup', () => {
     document.querySelectorAll('.sticky[draggable="true"]:not(.dragging)').forEach((c) => { c.draggable = false; });
   });
@@ -4411,7 +4446,7 @@
   // ---------- Start ----------
   (async () => {
     // Save right away so any data-format upgrade (migrate) sticks.
-    if (!isFirstRun) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!isFirstRun) { try { saved.write(); } catch (e) { showSaveError(); } }
     let loaded = false;
     if (viaHelper && new URLSearchParams(location.search).has('handoff')) loaded = await takeHandoff();
     if (!loaded && isFirstRun && viaHelper) loaded = await restoreLatestBackup();

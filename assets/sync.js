@@ -178,6 +178,13 @@
       }
     }
 
+    /** Sync right now, after one that's already under way. True if this device's data is in the shared copy. */
+    async function flush() {
+      while (running) await new Promise((r) => setTimeout(r, 50));
+      await syncNow();
+      return !stopped && JSON.stringify(opts.getState()) === localStorage.getItem(BASE);
+    }
+
     function schedule(ms = 1500) {
       clearTimeout(timer);
       if (stopped) return;
@@ -191,7 +198,7 @@
     const tick = setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 20000);
     const stop = () => { stopped = true; clearTimeout(timer); clearInterval(tick); };
 
-    return { syncNow, schedule, stop, lastOk: () => lastOk };
+    return { syncNow, flush, schedule, stop, lastOk: () => lastOk };
   }
 
   window.TallySync = { create, merge3, flatten, unflatten, same };

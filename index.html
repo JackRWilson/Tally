@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Only Tally's own files run here, and data only goes to this site and the account server (cloud.js). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://vyckrfabtcdlgjzxynpq.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self' http://127.0.0.1:8765">
   <title>Tally</title>
   <!-- The app is tally.html; this sends the site's front page there (e.g. on GitHub Pages). -->
   <meta http-equiv="refresh" content="0; url=tally.html">
-  <script>location.replace('tally.html' + location.search + location.hash);</script>
+  <script src="assets/front.js"></script>
 </head>
 <body><a href="tally.html">Open Tally</a></body>
 </html>

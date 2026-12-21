@@ -3,6 +3,20 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.43.1
+Fixed:
+- Two Tally tabs open at once no longer undo each other's changes. Each tab takes in what the other saved
+- A damaged backup file can't stop Tally from opening. What can be read is kept and the rest is repaired
+- Folders moved into each other on two devices no longer freeze the notes. A folder whose parent was deleted shows up at the top again
+- The last words typed in a note are saved when the tab is closed right after
+- Signing out sends your last changes to your account first, also from the settings window
+
+Security:
+- A sign-in can only be finished in the browser that started it, so a link from someone else can't sign you in to their account
+- Signing out offers to remove your tasks and notes from that device, for shared computers
+- Pages only run Tally's own files and only send data to this site and the account server
+- The PC helper only serves the app's own files, only takes changes from its own address, and other websites can't load anything from it. Restart the helper to get this
+
 ## 1.43.0
 - Switching from the notes back to the calendar returns to where you were scrolled, instead of the top
 - The little buddy gets its night cap out and puts it on before it falls asleep. When you come back it takes the cap off, and the cap fades away. It only wears it to sleep now, not all night

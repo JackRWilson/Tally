@@ -3,6 +3,8 @@
 
 <head>
   <meta charset="utf-8">
+  <!-- Only Tally's own files run here, and data only goes to this site and the account server (cloud.js). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://vyckrfabtcdlgjzxynpq.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self' http://127.0.0.1:8765">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tally</title>
   <link rel="icon" type="image/svg+xml" href="assets/tally-logo.svg">
@@ -10,23 +12,7 @@
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/rich.css">
-  <script>
-    // Phones get the phone page (add ?desktop to stay on this one).
-    try {
-      if (/[?&]desktop\b/.test(location.search)) localStorage.setItem('tally.desktopOnPhone', '1');
-      if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600
-        && !localStorage.getItem('tally.desktopOnPhone')) location.replace('mobile.html' + location.hash);
-    } catch (e) { }
-    // Set the theme before first paint so dark mode doesn't flash white.
-    try {
-      var s = JSON.parse(localStorage.getItem('todoCalendar.v1') || '{}').settings || {};
-      var t = s.theme && s.theme !== 'system' ? s.theme
-        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      // "seasonal-dark" is the dark base plus the seasonal tint.
-      document.documentElement.dataset.theme = /dark$/.test(t) ? 'dark' : 'light';
-      if (/^seasonal/.test(t)) document.documentElement.dataset.seasonal = '';
-    } catch (e) { }
-  </script>
+  <script src="assets/boot.js"></script>
 </head>
 
 <body>
@@ -631,7 +617,7 @@
     </form>
   </dialog>
 
-  <script src="assets/import-data.js" onerror="void 0"></script>
+  <script src="assets/import-data.js"></script>
   <script src="assets/core.js"></script>
   <script src="assets/vendor/supabase.js"></script>
   <script src="assets/cloud.js"></script>

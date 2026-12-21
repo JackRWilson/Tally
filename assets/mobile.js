@@ -32,7 +32,7 @@
   // The PC page owns the full clean-up of old data; here we only fill in gaps.
   function normalize(s) {
     s = s && typeof s === 'object' ? s : {};
-    return {
+    return TallyCore.repair({
       ...s,
       version: s.version || 7,
       tasks: s.tasks && typeof s.tasks === 'object' ? s.tasks : {},
@@ -44,7 +44,7 @@
         items: Array.isArray(s.notes?.items) ? s.notes.items : [],
         trash: Array.isArray(s.notes?.trash) ? s.notes.trash : [],
       },
-    };
+    });
   }
   let state = normalize((() => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return null; } })());
   let day = todayKey();
@@ -55,8 +55,19 @@
   const tagById = (id) => tags().find((t) => t.id === id);
   const defaultTag = () => (tagById('normal') ? 'normal' : tags()[0].id);
 
+  // Another tab's changes: redraw, but not under someone typing.
+  let redrawTimer = null;
+  function redrawWhenFree() {
+    clearTimeout(redrawTimer);
+    if (syncOpts.isBusy()) { redrawTimer = setTimeout(redrawWhenFree, 1500); return; }
+    applyTheme(); render();
+  }
+  const saved = TallyCore.savedCopy({
+    key: STORAGE_KEY, get: () => state, set: (s) => { state = s; }, normalize,
+    onChange: () => { undoSnap = null; redrawWhenFree(); },
+  });
   function save() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try { saved.write(); } catch (e) { toast('Could not save on this phone: ' + e.message); }
     if (sync) sync.schedule(800);
   }
   /** Change the data, save it and redraw. Keeps one step to undo for the toast. */
@@ -634,8 +645,8 @@
     }[syncState] || '';
   }
   const syncOpts = {
-    getState: () => state,
-    setState: (s) => { state = normalize(s); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); undoSnap = null; applyTheme(); render(); },
+    getState: () => { saved.catchUp(); return state; },
+    setState: (s) => { state = normalize(s); saved.write(); undoSnap = null; applyTheme(); render(); },
     isBusy: () => {
       const a = document.activeElement;
       // Settings and the date picker don't edit tasks, so syncing can go on under them.
@@ -753,8 +764,12 @@
     $('#set-signout').addEventListener('click', async () => {
       if (!confirm('Sign out on this phone? Your tasks stay here and in your account, but stop syncing until you sign in again.')) return;
       $('#settings-sheet').close();
-      if (sync) await sync.syncNow(); // send the last changes up first
+      const safe = !!sync && await sync.flush(); // send the last changes up first
       await cloud.signOut();
+      if (safe && confirm('Also remove your tasks and notes from this phone? They stay in your account.')) {
+        cloud.forgetDevice();
+        syncOpts.setState(null);
+      }
       toast('Signed out');
     });
     $('#account-sheet').addEventListener('close', () => {
@@ -764,6 +779,7 @@
 
   // A new day at midnight: move "today" along if it was showing.
   let lastToday = todayKey();
+  addEventListener('pagehide', () => { if (openId) save(); }); // the last words typed in an open note
   setInterval(() => {
     const t = todayKey();
     if (t !== lastToday) { if (day === lastToday && !document.querySelector('dialog[open]')) goDay(t); lastToday = t; }
