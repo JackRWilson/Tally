@@ -3,6 +3,11 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.44.0
+For the Life Dashboard, which runs Tally in one of its tabs. On its own, Tally works as before.
+- The little buddy treats the dashboard's sidebar as a wall: it bounces off it instead of sliding behind it
+- Theme and settings can be chosen in the dashboard, once for every app
+
 ## 1.43.1
 Fixed:
 - Two Tally tabs open at once no longer undo each other's changes. Each tab takes in what the other saved
