@@ -2087,7 +2087,7 @@
   });
   hit.addEventListener('pointermove', (e) => {
     if (!grab) return;
-    grab.tx = Math.max(e.clientX, wall + (wall && 20)); grab.ty = e.clientY; // not over a sidebar
+    grab.tx = Math.max(e.clientX, wall + (wall && 34)); grab.ty = e.clientY; // not over a sidebar
     if (Math.hypot(e.clientX - grab.sx, e.clientY - grab.sy) > 5) grab.moved = true;
   });
   function release() {
