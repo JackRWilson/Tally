@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.44.1
+Fixed:
+- The settings button uses the same gear icon as Orbit, Tempo and Plateful
+
 ## 1.44.0
 For the Life Dashboard, which runs Tally in one of its tabs. On its own, Tally works as before.
 - The little buddy treats the dashboard's sidebar as a wall: it bounces off it instead of sliding behind it
