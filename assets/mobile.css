@@ -272,6 +272,10 @@ dialog.sheet.full {
 dialog.sheet.full[open] { display: flex; }
 .note-bar { display: flex; align-items: center; gap: 8px; padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
 .note-bar .chip { padding: 4px 9px; font-size: 12px; }
+/* Done, the tags and three buttons on one line, even on a narrow phone. */
+.note-bar { gap: 6px; }
+.note-bar .icon { width: 32px; }
+#note-tags { flex-wrap: nowrap; justify-content: flex-start; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .link { color: var(--accent); font-weight: 600; font-size: 17px; padding: 6px 0; }
 .icon { width: 36px; height: 36px; display: grid; place-items: center; font-size: 20px; color: var(--dim); }
 .icon.on { color: #e0a43a; }
