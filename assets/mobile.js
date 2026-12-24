@@ -593,8 +593,11 @@
   function updateBuddy() {
     if (!window.TallyBuddy) return;
     const on = buddyOn() && emptyView() && !document.documentElement.classList.contains('kb-up');
-    TallyBuddy.setEnabled(on);
-    TallyBuddy.setMonth(parseKey(day).getMonth());
+    // Inside another app (Orbit) the buddy is that app's, on its own bar on every page: turning it
+    // off whenever this list has tasks made it vanish there, and re-appear somewhere else later.
+    if (!window.TALLY_HOST) TallyBuddy.setEnabled(on);
+    // Kept between visits while another page is up: only dress it for this month while on screen.
+    if (!window.TALLY_HOST || $('#view-day').isConnected) TallyBuddy.setMonth(parseKey(day).getMonth());
     const hint = on && !localStorage.getItem(BUDDY_PLAYED);
     for (const h of document.querySelectorAll('.buddy-hint')) h.hidden = !hint;
   }
