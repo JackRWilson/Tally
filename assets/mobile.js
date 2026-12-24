@@ -859,6 +859,8 @@
   (async () => {
     if (cloud) await cloud.init();
     await startSync();
+    // Started off screen (the dashboard opening a task): no prompts until it's shown.
+    if (!$('#install-sheet').isConnected) return;
     // In the browser: suggest the Home Screen first; signing in comes after, in the app.
     if (!standalone && !localStorage.getItem(INSTALL_PROMPT_OFF) && !(cloud && cloud.user())) {
       if (await askInstall() === 'installed') return;

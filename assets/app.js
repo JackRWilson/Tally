@@ -4488,6 +4488,8 @@
     startSync();
     takeInbox();
     // First visit with the cloud set up: offer to sign in (once).
+    // Started off screen (the dashboard opening a task): no prompts until it's shown.
+    if (!$('#signin-dialog').isConnected) return;
     if (cloud && !cloud.user() && !localStorage.getItem(SIGNIN_PROMPT_OFF)) $('#signin-dialog').showModal();
     else maybeTour();
   })();
