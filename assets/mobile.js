@@ -717,7 +717,20 @@
     openSettings();
   });
   /** For the dashboard's settings: what only Tally itself can do. */
-  window.TallyApp = { openTools() { $('#settings-sheet').classList.add('tools'); openSettings(); } };
+  window.TallyApp = {
+    openTools() { $('#settings-sheet').classList.add('tools'); openSettings(); },
+    /** The task sheet, for a task the dashboard shows. Resolves false if the task isn't here. */
+    taskEditor: '#task-sheet',
+    async editTask(k, kind, id) {
+      // Catch up first: it may have just been added or ticked on the dashboard.
+      if (sync && sync.syncNow) await Promise.race([sync.syncNow().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
+      const it = itemsFor(state, k).find((x) => x.kind === kind && x.id === id);
+      if (!it) return false;
+      if (day !== k) goDay(k);
+      openTask(it);
+      return true;
+    },
+  };
   for (const b of document.querySelectorAll('#set-theme button')) {
     b.addEventListener('click', () => {
       if (HOST) HOST.setTheme(b.dataset.v); else localStorage.setItem(PHONE_THEME, b.dataset.v);
