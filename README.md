@@ -214,3 +214,7 @@ Personal data is never committed: spreadsheets, `assets/import-data.js`, `backup
 | `tools/import_xlsx.py` | One-time importer for an old Google Sheet |
 | `Open Tally.cmd` | Starts the helper and opens the app |
 | `CHANGELOG.md` | What changed in each version |
+
+## License
+
+[MIT](LICENSE)

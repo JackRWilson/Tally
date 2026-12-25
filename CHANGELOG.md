@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.45.1
+- Tally is open source under the MIT license (see LICENSE)
+
 ## 1.45.0
 - Notes take photos and videos: from the note's menu on the desktop, the camera button on phones. They're kept on the device and in your account, so they show everywhere
 - Weeks can start on Monday, following the dashboard's setting
