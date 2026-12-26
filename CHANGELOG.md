@@ -3,6 +3,10 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.45.2
+- On phones, a note's top bar (Done and its tags) stays on screen while you type, instead of now and then sliding up out of sight
+- The little buddy glides back down onto its bar when the keyboard closes, instead of waiting a moment and then jumping
+
 ## 1.45.1
 - Tally is open source under the MIT license (see LICENSE)
 
