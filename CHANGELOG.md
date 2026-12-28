@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.45.4
+- The bar above your notes is just the rounded bar: the box behind it, whose edges showed around it, is gone
+
 ## 1.45.3
 - The bar above your notes (the folder's name, sorting, layout and search) is a rounded bar with room around its text, instead of ending abruptly at its edges
 
