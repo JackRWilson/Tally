@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.45.3
+- The bar above your notes (the folder's name, sorting, layout and search) is a rounded bar with room around its text, instead of ending abruptly at its edges
+
 ## 1.45.2
 - On phones, a note's top bar (Done and its tags) stays on screen while you type, instead of now and then sliding up out of sight
 - The little buddy glides back down onto its bar when the keyboard closes, instead of waiting a moment and then jumping
