@@ -3,6 +3,9 @@
 Tally's version is shown in the bottom bar (`APP_VERSION` in `assets/app.js`).
 New features bump the middle number; fixes and styling bump the last.
 
+## 1.46.0
+- Tally opens with today's box in view, as close to the middle of the window as it can be, instead of at the top of the month
+
 ## 1.45.4
 - The bar above your notes is just the rounded bar: the box behind it, whose edges showed around it, is gone
 
